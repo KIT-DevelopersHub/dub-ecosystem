@@ -1,0 +1,20 @@
+{
+  "name": "@dub/infra-scripts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DevHub (Dub) infra #27 — naming registry (SVC_*/worker names), wrangler config lint, deploy-order topology.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dub/db": "workspace:*",
+    "@dub/events": "workspace:*"
+  }
+}

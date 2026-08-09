@@ -1,0 +1,21 @@
+{
+  "name": "@dub/svc-auth",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DevHub (Dub) auth-service (#2) — opaque session tokens + KV, entry-point verify authority.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dub/errors": "workspace:*",
+    "@dub/http": "workspace:*"
+  },
+  "peerDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "@dub/types": "workspace:*",
+    "hono": "^4"
+  }
+}
