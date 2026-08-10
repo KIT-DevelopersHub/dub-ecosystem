@@ -20,21 +20,24 @@ database_id = "PLACEHOLDER_DUB_CORE_D1_ID"
 binding = "SVC_IDENTITY"
 service = "identity-roster"      # POST /authz/check (mail:send / mail:read / mail:admin)
 
-# --- Queue producers ---
+# --- Queue producers (DISABLED for Workers FREE plan) ---
+# Cloudflare Queues require the Workers PAID plan. The event/audit fan-out is
+# best-effort (publish failures are swallowed), so outbound send still works with
+# these commented out. Re-enable (and provision the 3 queues) when going Paid.
 # Domain events (frozen catalog): mail.message.received -> mail-automation,
 # mail.message.sent / send_failed -> notification.
-[[queues.producers]]
-queue = "dub-q-evt-mail-automation"
-binding = "EVT_MAIL_AUTOMATION"
-
-[[queues.producers]]
-queue = "dub-q-evt-notification"
-binding = "EVT_NOTIFICATION"
-
+# [[queues.producers]]
+# queue = "dub-q-evt-mail-automation"
+# binding = "EVT_MAIL_AUTOMATION"
+#
+# [[queues.producers]]
+# queue = "dub-q-evt-notification"
+# binding = "EVT_NOTIFICATION"
+#
 # publishAudit channel (theme#13) — send success/failure audit records.
-[[queues.producers]]
-queue = "dub-q-audit-record"
-binding = "AUDIT_QUEUE"
+# [[queues.producers]]
+# queue = "dub-q-audit-record"
+# binding = "AUDIT_QUEUE"
 
 # --- Inbound (9-B: Cloudflare Email Routing -> this Worker's email() handler) ---
 # Bind at Apply: `wrangler.toml` email routing rule maps info@developershub.jp here.
@@ -57,7 +60,12 @@ binding = "AUDIT_QUEUE"
 # If the selected provider's secrets are absent the provider falls back to a LOUD stub
 # (no silent drop) and GET /internal/health/ready returns 503 with the missing config.
 [vars]
-MAIL_OUTBOUND_PROVIDER = "ses"
+# Free-tier first Go-Live via Resend (free 100/day, 3000/mo). The RESEND_API_KEY
+# Workers Secret is set out-of-band once the key is provisioned:
+#   wrangler secret put RESEND_API_KEY
+# Until then the provider falls back to a loud stub and GET /internal/health/ready
+# returns 503 listing the missing credential (wiring is correct; only the key is待ち).
+MAIL_OUTBOUND_PROVIDER = "resend"
 SES_REGION = "ap-northeast-1"
 MAIL_FROM_ADDRESS = "info@developershub.jp"
 # Send resilience tuning (optional; defaults shown). Retries transient provider failures
