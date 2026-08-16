@@ -1,0 +1,137 @@
+/* Showcase page chrome. Everything visual comes from @dub/tokens CSS variables
+   (applied inline by <ThemeProvider>), so this file only lays things out. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+.sc-app {
+  min-height: 100vh;
+  background: var(--dub-color-surface-base);
+  color: var(--dub-color-text-primary);
+  font-family: var(--dub-font-family-sans);
+}
+
+/* Sticky page header with the theme + density controls. */
+.sc-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dub-space-4);
+  flex-wrap: wrap;
+  padding: var(--dub-space-4) var(--dub-space-6);
+  background: var(--dub-color-surface-raised, var(--dub-color-surface-base));
+  border-bottom: 1px solid var(--dub-color-border-default);
+  backdrop-filter: blur(6px);
+}
+
+.sc-topbar h1 {
+  margin: 0;
+  font-size: var(--dub-font-size-lg);
+  font-weight: var(--dub-font-weight-bold);
+}
+
+.sc-topbar .sc-sub {
+  margin: 2px 0 0;
+  font-size: var(--dub-font-size-xs);
+  color: var(--dub-color-text-secondary);
+}
+
+.sc-main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--dub-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-8, 40px);
+}
+
+/* One component group. */
+.sc-section {
+  scroll-margin-top: 88px;
+}
+
+.sc-section > .sc-section-head {
+  border-bottom: 2px solid var(--dub-color-border-default);
+  padding-bottom: var(--dub-space-2);
+  margin-bottom: var(--dub-space-4);
+}
+
+.sc-section-head h2 {
+  margin: 0;
+  font-size: var(--dub-font-size-md, 1rem);
+  font-weight: var(--dub-font-weight-bold);
+}
+
+.sc-section-head p {
+  margin: 4px 0 0;
+  font-size: var(--dub-font-size-xs);
+  color: var(--dub-color-text-secondary);
+}
+
+/* A labelled sub-example inside a section. */
+.sc-example {
+  margin-bottom: var(--dub-space-5, 24px);
+}
+
+.sc-example-label {
+  font-size: var(--dub-font-size-xs);
+  font-weight: var(--dub-font-weight-medium);
+  color: var(--dub-color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: var(--dub-space-2);
+}
+
+/* A flex row of specimens that wraps. */
+.sc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dub-space-4);
+}
+
+.sc-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-4);
+  align-items: flex-start;
+}
+
+/* Table of contents chips in the topbar. */
+.sc-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sc-toc a {
+  font-size: var(--dub-font-size-xs);
+  color: var(--dub-color-text-secondary);
+  text-decoration: none;
+  padding: 2px 8px;
+  border-radius: var(--dub-radius-sm, 6px);
+  border: 1px solid var(--dub-color-border-default);
+}
+
+.sc-toc a:hover {
+  color: var(--dub-color-brand-600);
+  border-color: var(--dub-color-brand-500);
+}
+
+.sc-panel {
+  padding: var(--dub-space-3);
+  border: 1px dashed var(--dub-color-border-default);
+  border-radius: var(--dub-radius-md, 8px);
+  font-size: var(--dub-font-size-sm);
+  color: var(--dub-color-text-secondary);
+}
