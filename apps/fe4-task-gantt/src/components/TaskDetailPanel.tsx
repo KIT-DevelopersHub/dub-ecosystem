@@ -336,7 +336,7 @@ export function TaskDetailPanel({
 
         {confirming && (
           <div className={styles.confirmBox} data-testid="fe4-confirm-delete">
-            <p className={styles.confirmText}>このタスクを削除しますか？この操作は取り消せません。</p>
+            <p className={styles.confirmText}>このタスクを削除しますか？削除後は Ctrl/⌘+Z で元に戻せます。</p>
             <div className={styles.panelActions}>
               <Button variant="danger" onClick={onDelete} testId="fe4-confirm-yes">
                 削除する
