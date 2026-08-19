@@ -15,6 +15,9 @@ import styles from "./TaskSearchSelect.module.css";
 export interface TaskSearchOption<Id extends string = string> {
   id: Id;
   title: string;
+  /** Stable task-ID number (e.g. "TK-0026"), shown and searchable so a task can be
+   *  identified BY ID, not only by title. Optional (absent ⇒ title only). #368 */
+  number?: string;
 }
 
 /** Optional per-chip secondary action (e.g. 先行→親 promote). Multi mode only. */
@@ -125,7 +128,11 @@ export function TaskSearchSelect<Id extends string = string>(props: TaskSearchSe
     const q = query.trim().toLowerCase();
     if (!q) return [] as TaskSearchOption<Id>[];
     return options
-      .filter((o) => !selectedIds.includes(o.id) && o.title.toLowerCase().includes(q))
+      .filter(
+        (o) =>
+          !selectedIds.includes(o.id) &&
+          (o.title.toLowerCase().includes(q) || (o.number ?? "").toLowerCase().includes(q)),
+      )
       .slice(0, 8);
   }, [options, selectedIds, query]);
 
@@ -162,7 +169,7 @@ export function TaskSearchSelect<Id extends string = string>(props: TaskSearchSe
               className={styles.chip}
               data-testid={testId ? `${testId}-chip-${o.id}` : undefined}
             >
-              <span className={styles.chipText}>{o.title}</span>
+              <span className={styles.chipText}>{o.number ? `${o.number} ${o.title}` : o.title}</span>
               {multiple && props.chipAction && (
                 <button
                   type="button"
@@ -238,7 +245,7 @@ export function TaskSearchSelect<Id extends string = string>(props: TaskSearchSe
                 }}
                 data-testid={testId ? `${testId}-opt-${o.id}` : undefined}
               >
-                <span className={styles.optionText}>{o.title}</span>
+                <span className={styles.optionText}>{o.number ? `${o.number} ${o.title}` : o.title}</span>
                 <span className={styles.optionAdd}>{multiple ? "＋" : "選択"}</span>
               </button>
             ))}
