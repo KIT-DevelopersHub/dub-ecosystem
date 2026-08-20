@@ -7,9 +7,15 @@
 // live shell state via hooks (auth, toast, router) rather than props, so a
 // single wrapper instance stays correct as the session/route changes.
 import { useMemo, type ReactNode } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import type { gateway } from "@dub/types";
-import { EventApiProvider, RegistryProvider, actionTypeRegistry } from "@dub/fe3-event-action";
+import {
+  EventApiProvider,
+  RegistryProvider,
+  actionTypeRegistry,
+  NavigationProvider as EventNavigationProvider,
+  type NavigationApi as EventNavigationApi,
+} from "@dub/fe3-event-action";
 import { NotificationProvider, type NotificationDeps } from "@dub/fe5-notification-inbox";
 import { NavigationProvider, RosterProvider } from "@dub/admin-roster";
 // FE4/FE6 deep-import surface via the single boundary (featureEntries.tsx).
@@ -34,10 +40,35 @@ function useMe(): gateway.MeResponse | null {
 /** FE3 events: EventApi injection + the app-global ActionTypeRegistry. */
 export function EventProviders({ api, children }: { api: ApiClient; children: ReactNode }): JSX.Element {
   const eventApi = useMemo(() => createEventApi(api), [api]);
+  // FE3 owns no router; it reads route params / search / navigate through its
+  // NavigationProvider, which the shell MUST feed from the real TanStack router.
+  // Without this the FE3 pages fall back to the no-op nav shim: `params.eventId`
+  // is undefined, so the event detail hub calls getEvent("") → 404 → "イベントが
+  // 見つかりません" (the "詳細が全然載っていない" bug). Mirrors RosterProviders (FE7).
+  const navigate = useNavigate();
+  const params = useParams({ strict: false }) as Record<string, string>;
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigation = useMemo<EventNavigationApi>(
+    () => ({
+      params,
+      search: searchStr,
+      navigate: (path: string) => {
+        void navigate({ to: path });
+      },
+      setSearch: (query: string) => {
+        const search = Object.fromEntries(new URLSearchParams(query)) as Record<string, string>;
+        void navigate({ to: pathname, search });
+      },
+    }),
+    [params, searchStr, pathname, navigate],
+  );
   return (
-    <EventApiProvider api={eventApi}>
-      <RegistryProvider registry={actionTypeRegistry}>{children}</RegistryProvider>
-    </EventApiProvider>
+    <EventNavigationProvider value={navigation}>
+      <EventApiProvider api={eventApi}>
+        <RegistryProvider registry={actionTypeRegistry}>{children}</RegistryProvider>
+      </EventApiProvider>
+    </EventNavigationProvider>
   );
 }
 
