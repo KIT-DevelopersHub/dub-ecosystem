@@ -69,16 +69,27 @@ const DEMO_ME: gateway.MeResponse = {
 const EVENTS: event.EventSummary[] = [
   { id: "evt_1", title: "北陸ITカンファレンス 2026", phase: "preparing", startsAt: "2026-08-05T01:00:00Z" },
   { id: "evt_2", title: "運営定例ミーティング", phase: "planning", startsAt: "2026-08-12T09:00:00Z" },
-  { id: "evt_3", title: "学生ハッカソン Hackit 秋", phase: "open", startsAt: "2026-09-01T00:00:00Z" },
+  { id: "evt_3", title: "学生ハッカソン Hackit 秋", phase: "open", startsAt: "2026-09-20T00:00:00Z" },
 ];
 
+// Every event carries a fleshed-out detail so the event app's詳細ハブ has real content
+// on open AND when the header switcher changes events (previously only evt_1 was seeded,
+// so switching to evt_2/evt_3 404'd → "イベントが見つかりません"). The description holds
+// the free-form 概要/会場/日時/連絡先/関連リンク the "何でも貯める" flow stores (the frozen
+// event contract has no venue/contact columns — P0b dropped them — so they live here).
 const EVENT_DETAIL: Record<string, event.EventDetail> = {
   evt_1: {
     version: 3,
     id: "evt_1",
     orgId: ORG,
     title: "北陸ITカンファレンス 2026",
-    description: "北陸最大級の技術カンファレンス。会場運営・登壇者調整・広報を横断で進行中。",
+    description:
+      "北陸最大級の技術カンファレンス。会場運営・登壇者調整・広報を横断で進行中。\n\n" +
+      "【会場】金沢アートホール 大ホール（金沢市高岡町15-1）\n" +
+      "【日時】2026年8月5日(水) 10:00〜18:00（開場 9:30）\n" +
+      "【定員】現地400名 / オンライン配信あり\n" +
+      "【運営連絡先】contact@developershub.jp ／ Slack #conf-2026\n" +
+      "【関連リンク】公式サイト https://conf.developershub.jp ／ 登壇応募フォーム https://forms.example.com/cfp",
     phase: "preparing",
     startsAt: "2026-08-05T01:00:00Z",
     endsAt: "2026-08-05T09:00:00Z",
@@ -88,6 +99,50 @@ const EVENT_DETAIL: Record<string, event.EventDetail> = {
     actions: [
       { id: "act_1", eventId: "evt_1", kind: "task_management", title: "会場設営タスク" },
       { id: "act_2", eventId: "evt_1", kind: "announcement", title: "参加者への案内メール" },
+    ],
+  },
+  evt_2: {
+    version: 1,
+    id: "evt_2",
+    orgId: ORG,
+    title: "運営定例ミーティング",
+    description:
+      "毎週の運営定例。各チームの進捗共有と意思決定を行う。\n\n" +
+      "【会場】オンライン（Google Meet）＋ 事務局会議室\n" +
+      "【日時】毎週水曜 18:00〜19:00\n" +
+      "【アジェンダ】進捗共有 / 課題の棚卸し / 次週アクション確認\n" +
+      "【連絡先】ops@developershub.jp\n" +
+      "【関連リンク】議事録テンプレート https://docs.example.com/minutes",
+    phase: "planning",
+    startsAt: "2026-08-12T09:00:00Z",
+    endsAt: "2026-08-12T10:00:00Z",
+    archivedAt: null,
+    createdAt: "2026-07-20T00:00:00Z",
+    updatedAt: "2026-08-10T00:00:00Z",
+    actions: [{ id: "act_3", eventId: "evt_2", kind: "task_management", title: "定例アジェンダ整理" }],
+  },
+  evt_3: {
+    version: 2,
+    id: "evt_3",
+    orgId: ORG,
+    title: "学生ハッカソン Hackit 秋",
+    description:
+      "学生向けハッカソン「Hackit 秋」。企画・広報・当日運営を準備中。\n\n" +
+      "【会場】福井県産業会館 展示ホール（福井市問屋町3-105）\n" +
+      "【開催】2026年9月20日(日)〜21日(月) の2日間\n" +
+      "【募集】学生エンジニア 60名（チーム参加可）\n" +
+      "【賞金】最優秀賞 10万円 ほか\n" +
+      "【連絡先】hackit@developershub.jp ／ X @hackit_dev\n" +
+      "【関連リンク】募集ページ https://hackit.developershub.jp",
+    phase: "open",
+    startsAt: "2026-09-20T00:00:00Z",
+    endsAt: "2026-09-21T09:00:00Z",
+    archivedAt: null,
+    createdAt: "2026-06-15T00:00:00Z",
+    updatedAt: "2026-08-05T00:00:00Z",
+    actions: [
+      { id: "act_4", eventId: "evt_3", kind: "task_management", title: "当日運営タスク" },
+      { id: "act_5", eventId: "evt_3", kind: "announcement", title: "参加者募集の告知" },
     ],
   },
 };
@@ -115,6 +170,43 @@ const EVENT_ACTIONS: Record<string, event.DubAction[]> = {
       archivedAt: null,
       createdAt: "2026-06-01T00:00:00Z",
       updatedAt: "2026-08-01T00:00:00Z",
+    },
+  ],
+  evt_2: [
+    {
+      version: 1,
+      id: "act_3",
+      eventId: "evt_2",
+      kind: "task_management",
+      title: "定例アジェンダ整理",
+      sortOrder: 0,
+      archivedAt: null,
+      createdAt: "2026-07-20T00:00:00Z",
+      updatedAt: "2026-08-10T00:00:00Z",
+    },
+  ],
+  evt_3: [
+    {
+      version: 1,
+      id: "act_4",
+      eventId: "evt_3",
+      kind: "task_management",
+      title: "当日運営タスク",
+      sortOrder: 0,
+      archivedAt: null,
+      createdAt: "2026-06-15T00:00:00Z",
+      updatedAt: "2026-08-05T00:00:00Z",
+    },
+    {
+      version: 1,
+      id: "act_5",
+      eventId: "evt_3",
+      kind: "announcement",
+      title: "参加者募集の告知",
+      sortOrder: 1,
+      archivedAt: null,
+      createdAt: "2026-06-15T00:00:00Z",
+      updatedAt: "2026-08-05T00:00:00Z",
     },
   ],
 };

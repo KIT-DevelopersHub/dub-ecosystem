@@ -3,6 +3,7 @@
 // api-client (the adapters translate onto ApiClient.request).
 import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider, createRootRoute, createRouter, createMemoryHistory } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { gateway } from "@dub/types";
@@ -310,14 +311,21 @@ describe("app client adapters feed ApiClient.request", () => {
 });
 
 describe("runtime providers wrap their routes", () => {
-  it("EventProviders mounts and passes children through", () => {
+  it("EventProviders mounts and passes children through", async () => {
     const { api } = fakeApi();
-    render(
-      <EventProviders api={api}>
-        <div data-testid="child">events-child</div>
-      </EventProviders>,
-    );
-    expect(screen.getByTestId("child")).toHaveTextContent("events-child");
+    // EventProviders feeds FE3's NavigationProvider from the real router (route
+    // params / search / navigate), so it must render inside a router — the same
+    // context the shell always supplies. A minimal memory router provides it.
+    const rootRoute = createRootRoute({
+      component: () => (
+        <EventProviders api={api}>
+          <div data-testid="child">events-child</div>
+        </EventProviders>
+      ),
+    });
+    const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) });
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(screen.getByTestId("child")).toHaveTextContent("events-child"));
   });
 
   it("TaskProviders mounts and passes children through", async () => {

@@ -6,7 +6,9 @@ import { useNavigation } from "../contracts/navigation";
 import { useEventsQuery } from "../hooks/useEventQueries";
 import { EventCard } from "../components/EventCard";
 import { EventCreateModal } from "../components/EventCreateModal";
+import { FeaturedEvent } from "../components/FeaturedEvent";
 import { eventRoutes } from "../lib/routes";
+import { loadSelectedEventId } from "../lib/selectedEvent";
 import { parseEventListFilter, serializeEventListFilter } from "../lib/filterState";
 import { phaseLabel } from "../components/PhaseBadge";
 import styles from "../components/components.module.css";
@@ -24,14 +26,23 @@ export function EventListPage() {
   const { data, isLoading } = useEventsQuery(query);
   const items = data?.items ?? [];
 
+  // The event the header's global switcher last selected; fall back to the first
+  // event so the landing always leads with a concrete event's details (never a
+  // bare list). null only when there are genuinely no events to show.
+  const selectedId = loadSelectedEventId();
+  const featuredId = (selectedId && items.some((e) => e.id === selectedId) ? selectedId : items[0]?.id) ?? null;
+
   const updateFilter = (patch: Partial<typeof filter>) => {
     nav.setSearch(serializeEventListFilter({ ...filter, ...patch }));
   };
 
   return (
     <div className={styles.page} data-testid="fe3-eventlist">
+      {/* Header-selected event, shown in full as the star of the event app. */}
+      <FeaturedEvent eventId={featuredId} />
+
       <div className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>イベント</h1>
+        <h1 className={styles.pageTitle}>すべてのイベント</h1>
         {canWrite ? (
           <Button iconLeft={<Icon name="plus" />} variant="primary" onClick={() => setCreateOpen(true)} testId="fe3-eventlist-create">
             イベントを作成
