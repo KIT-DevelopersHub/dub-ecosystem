@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { common, identity, task, team } from "@dub/types";
 import { Modal, Button, TextField, Textarea, Select } from "@dub/ui";
 import { PRIORITY_LABEL, isoFromDateInput } from "../domain/task-form";
@@ -37,6 +37,13 @@ export interface MyTaskDraft {
 /** Per-file cap for the data-URL (meta+URL minimal impl) attachment path. */
 export const MAX_ATTACHMENT_BYTES = 1024 * 1024; // 1 MB
 
+/** Local today as a yyyy-mm-dd string for DateField (feedback ③ default 期限=今日). */
+function todayDateInput(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -60,6 +67,8 @@ export interface MyTaskCreateModalProps {
   onCreate: (draft: MyTaskDraft) => Promise<void>;
   /** preselect the requester's own name in the header hint. */
   requesterName?: string;
+  /** requester's own team — used as the initial チーム selection (feedback ③). */
+  defaultTeamId?: common.TeamId | null;
 }
 
 const PRIORITIES: task.TaskPriority[] = ["low", "medium", "high", "urgent"];
@@ -73,13 +82,14 @@ const PRIORITIES: task.TaskPriority[] = ["low", "medium", "high", "urgent"];
  */
 const NO_EVENT = ""; // sentinel for the "未紐付け" Select option
 
-export function MyTaskCreateModal({ open, onClose, events, people, teams, onCreate, requesterName }: MyTaskCreateModalProps) {
+export function MyTaskCreateModal({ open, onClose, events, people, teams, onCreate, requesterName, defaultTeamId = null }: MyTaskCreateModalProps) {
   const [eventId, setEventId] = useState<common.EventId | "">(NO_EVENT);
   const [title, setTitle] = useState("");
   const [assigneeId, setAssigneeId] = useState<common.UserId | null>(null);
   const [priority, setPriority] = useState<task.TaskPriority>("medium");
-  const [teamId, setTeamId] = useState<common.TeamId | null>(null);
-  const [due, setDue] = useState<string | null>(null);
+  // 期限=今日・チーム=自分の所属チーム を初期値に（feedback ③）。
+  const [teamId, setTeamId] = useState<common.TeamId | null>(defaultTeamId);
+  const [due, setDue] = useState<string | null>(() => todayDateInput());
   const [description, setDescription] = useState("");
   const [files, setFiles] = useState<DraftFileAttachment[]>([]);
   const [urls, setUrls] = useState<DraftUrlAttachment[]>([]);
@@ -93,8 +103,8 @@ export function MyTaskCreateModal({ open, onClose, events, people, teams, onCrea
     setTitle("");
     setAssigneeId(null);
     setPriority("medium");
-    setTeamId(null);
-    setDue(null);
+    setTeamId(defaultTeamId);
+    setDue(todayDateInput());
     setDescription("");
     setFiles([]);
     setUrls([]);
@@ -102,6 +112,15 @@ export function MyTaskCreateModal({ open, onClose, events, people, teams, onCrea
     setUrlName("");
     setAttachError(null);
   };
+
+  // Re-apply the fresh defaults (期限=今日・チーム=自チーム) each time the modal
+  // opens. teams/defaultTeamId may resolve AFTER first mount (async team fetch),
+  // so a one-shot useState initializer alone would miss the requester's team.
+  useEffect(() => {
+    if (!open) return;
+    setDue(todayDateInput());
+    setTeamId(defaultTeamId);
+  }, [open, defaultTeamId]);
 
   const onPickFiles = async (list: FileList | null) => {
     if (!list) return;

@@ -739,6 +739,7 @@ export function GanttView({
   // click (create / clear) — see onCanvasBackgroundClick.
   const onBodyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
+    if (!interactive) return; // fullscreen 閲覧モード is view-only — no marquee select
     if (drag) return; // a bar drag owns the pointer
     // Fresh gesture — clear any stale "a marquee just ended" flag so it can never
     // swallow a later genuine background click (create / clear).
@@ -777,14 +778,22 @@ export function GanttView({
       marqueeConsumedClickRef.current = false;
       return;
     }
-    if (e.target !== e.currentTarget) return; // ignore clicks that bubbled from a bar
-    // An empty-canvas click with an active selection clears it (PowerPoint-style),
-    // taking priority over create so a mis-aimed deselect never spawns a task.
+    // Is the click on an actual task bar? Bars are the only interactive children;
+    // every other child (weekend shading, row lines, 内包ゾーン, today line) is a
+    // decorative aria-hidden layer that counts as empty canvas.
+    const onBar = !!(e.target as HTMLElement).closest('[data-testid^="fe4-gantt-bar-"]');
+    // An empty-canvas click (anything that isn't a bar) with an active selection
+    // clears it (PowerPoint-style). NOTE: the old strict `target === currentTarget`
+    // guard treated those decorative layers as "not background", so in a real
+    // browser a click almost always landed on a child and the marquee selection
+    // never cleared — fixed here by clearing on any non-bar click.
     if (selectedIds.size > 0) {
-      clearSelection();
+      if (!onBar) clearSelection();
       return;
     }
-    // Create-on-date stays gated by the fullscreen/read-only mode (editing).
+    // Create-on-date stays gated by fullscreen/read-only mode (editing) AND to a
+    // direct canvas click, so decorative layers never spawn a task unexpectedly.
+    if (onBar || e.target !== e.currentTarget) return;
     if (!editing || !onCreateOnDate) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -814,7 +823,7 @@ export function GanttView({
         clearSelection();
         return;
       }
-      if (!canWrite) return;
+      if (!editing) return; // view-only / fullscreen: no bulk mutations
       if ((e.key === "Backspace" || e.key === "Delete") && onBulkDelete) {
         e.preventDefault();
         setBulkDeleteOpen(true);
@@ -843,7 +852,7 @@ export function GanttView({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedIds, bulkDeleteOpen, canWrite, sortMode, onBulkDelete, onBulkShiftDays, onBulkMoveVertical, clearSelection]);
+  }, [selectedIds, bulkDeleteOpen, editing, sortMode, onBulkDelete, onBulkShiftDays, onBulkMoveVertical, clearSelection]);
 
   const confirmBulkDelete = () => {
     const ids = [...selectedIds];

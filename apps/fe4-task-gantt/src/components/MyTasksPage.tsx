@@ -77,6 +77,29 @@ export function MyTasksPage({ currentUserId, people, teams, events }: MyTasksPag
     [users, people, currentUserId],
   );
 
+  // Requester's own team for the 発行 modal's initial チーム selection (feedback ③).
+  // No user→team master is wired to this route, so we infer it from the requester's
+  // own tasks (the team they most often appear on as assignee/creator), falling back
+  // to the first team so the field is still pre-selected.
+  const myTeamId = useMemo<common.TeamId | null>(() => {
+    const counts = new Map<common.TeamId, number>();
+    for (const t of tasks) {
+      if (!t.teamId) continue;
+      if (t.assigneeId === currentUserId || t.createdBy === currentUserId) {
+        counts.set(t.teamId, (counts.get(t.teamId) ?? 0) + 1);
+      }
+    }
+    let best: common.TeamId | null = null;
+    let bestN = 0;
+    for (const [id, n] of counts) {
+      if (n > bestN) {
+        best = id;
+        bestN = n;
+      }
+    }
+    return best ?? teams[0]?.id ?? null;
+  }, [tasks, currentUserId, teams]);
+
   // fetch the lens' task set (one or two self-scoped queries, merged + deduped).
   const load = useCallback(async () => {
     const seq = ++reqSeq.current;
@@ -259,6 +282,7 @@ export function MyTasksPage({ currentUserId, people, teams, events }: MyTasksPag
         teams={teams}
         onCreate={onCreate}
         requesterName={currentUserName}
+        defaultTeamId={myTeamId}
       />
     </section>
   );

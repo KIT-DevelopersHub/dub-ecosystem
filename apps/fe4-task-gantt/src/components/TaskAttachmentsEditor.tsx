@@ -28,7 +28,28 @@ export function TaskAttachmentsEditor({ taskId, canWrite }: TaskAttachmentsEdito
   const [urlName, setUrlName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Compact-add UX (feedback ②): the file-picker + URL fields live behind a small
+  // 📎 (paperclip) button so the detail panel isn't dominated by a large always-on
+  // form. The button toggles this popover; outside-click / Esc close it.
+  const [addOpen, setAddOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const addWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!addOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (addWrapRef.current && !addWrapRef.current.contains(e.target as Node)) setAddOpen(false);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAddOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [addOpen]);
 
   useEffect(() => {
     let live = true;
@@ -115,49 +136,62 @@ export function TaskAttachmentsEditor({ taskId, canWrite }: TaskAttachmentsEdito
 
   return (
     <section className={styles.detailSection} data-testid="fe4-detail-attachments">
-      <h3 className={styles.detailHeading}>添付（ファイル・URL）</h3>
-
-      {canWrite && (
-        <div className={styles.attachEditControls}>
-          <div className={styles.attachRow}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              className={styles.attachFileInput}
-              disabled={busy}
-              onChange={(e) => void addFiles(e.target.files)}
-              data-testid="fe4-detail-attach-file"
+      <div className={styles.attachHeaderRow}>
+        <h3 className={styles.detailHeading}>添付</h3>
+        {canWrite && (
+          <div className={styles.attachAddWrap} ref={addWrapRef}>
+            <IconButton
+              name="paperclip"
+              aria-label="ファイル・URLを添付"
+              variant="ghost"
+              onClick={() => setAddOpen((o) => !o)}
+              testId="fe4-detail-attach-toggle"
             />
+            {addOpen && (
+              <div className={styles.attachPopover} role="dialog" aria-label="添付を追加" data-testid="fe4-detail-attach-popover">
+                <div className={styles.attachRow}>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className={styles.attachFileInput}
+                    disabled={busy}
+                    onChange={(e) => void addFiles(e.target.files)}
+                    data-testid="fe4-detail-attach-file"
+                    aria-label="ファイルを添付"
+                  />
+                </div>
+                <div className={styles.attachUrlRow}>
+                  <TextField
+                    id="fe4-detail-attach-url-name"
+                    value={urlName}
+                    onChange={setUrlName}
+                    placeholder="表示名（任意）"
+                    disabled={busy}
+                    testId="fe4-detail-attach-url-name"
+                  />
+                  <TextField
+                    id="fe4-detail-attach-url"
+                    value={urlInput}
+                    onChange={setUrlInput}
+                    placeholder="https://…"
+                    disabled={busy}
+                    testId="fe4-detail-attach-url"
+                  />
+                  <Button variant="ghost" onClick={() => void addUrl()} disabled={busy || !urlInput.trim()} testId="fe4-detail-attach-url-add">
+                    URL追加
+                  </Button>
+                </div>
+                {error && (
+                  <p className={styles.attachError} data-testid="fe4-detail-attach-error">
+                    {error}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
-          <div className={styles.attachUrlRow}>
-            <TextField
-              id="fe4-detail-attach-url-name"
-              value={urlName}
-              onChange={setUrlName}
-              placeholder="表示名（任意）"
-              disabled={busy}
-              testId="fe4-detail-attach-url-name"
-            />
-            <TextField
-              id="fe4-detail-attach-url"
-              value={urlInput}
-              onChange={setUrlInput}
-              placeholder="https://…"
-              disabled={busy}
-              testId="fe4-detail-attach-url"
-            />
-            <Button variant="ghost" onClick={() => void addUrl()} disabled={busy || !urlInput.trim()} testId="fe4-detail-attach-url-add">
-              URL追加
-            </Button>
-          </div>
-          {error && (
-            <p className={styles.attachError} data-testid="fe4-detail-attach-error">
-              {error}
-            </p>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {items === null && !loadFailed ? (
         <SkeletonList rows={2} />
