@@ -212,6 +212,20 @@ export class D1IdentityRepo implements IdentityRepo {
     );
     return rows.map(toUser);
   }
+  async deleteUser(userId: string, reassignGrantedByTo: string): Promise<void> {
+    // FK-safe order: identity_role_assignments references identity_users via BOTH
+    // user_id and granted_by. First re-home the grants this user issued to OTHERS
+    // (keeps granted_by valid), then drop the user's own assignments, then the user
+    // row itself. Batched so the three statements commit atomically.
+    await this.db.batch([
+      {
+        sql: "UPDATE identity_role_assignments SET granted_by = ? WHERE granted_by = ? AND user_id != ?",
+        binds: [reassignGrantedByTo, userId, userId],
+      },
+      { sql: "DELETE FROM identity_role_assignments WHERE user_id = ?", binds: [userId] },
+      { sql: "DELETE FROM identity_users WHERE id = ?", binds: [userId] },
+    ]);
+  }
 
   async getRole(roleId: string): Promise<RoleRow | null> {
     const r = await this.db.first<RoleDb>("SELECT * FROM identity_roles WHERE id = ?", roleId);

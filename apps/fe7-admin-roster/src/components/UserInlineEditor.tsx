@@ -8,11 +8,11 @@
 // props always starts from the freshest saved state (mirrors RolePermissionsEditor).
 import { useState } from "react";
 import type { identity } from "@dub/types";
-import { Button, TextField, ConfirmDialog, FormField, Divider } from "@dub/ui";
+import { Button, TextField, ConfirmDialog, Modal, FormField, Divider } from "@dub/ui";
 import { RoleAssignmentList } from "./RoleAssignmentList";
 import { RoleAssignDialog } from "./RoleAssignDialog";
 import { UserPasswordSection } from "./UserPasswordSection";
-import { usePatchUser } from "../hooks/useRosterApi";
+import { usePatchUser, useDeleteUser } from "../hooks/useRosterApi";
 import { usePermissions } from "../hooks/usePermissions";
 import { useToast } from "../hooks/useToast";
 import { errorMessage } from "../lib/errorDisplay";
@@ -27,6 +27,15 @@ const rolesHeaderStyle: React.CSSProperties = {
   gap: 8,
 };
 const rolesTitleStyle: React.CSSProperties = { fontWeight: 600, fontSize: 14 };
+const dangerZoneStyle: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 8,
+  padding: 12,
+  borderRadius: 8,
+  border: "1px solid var(--dub-color-danger-fg, #cf222e)",
+};
+const dangerTitleStyle: React.CSSProperties = { fontWeight: 600, fontSize: 14, color: "var(--dub-color-danger-fg, #cf222e)" };
 
 export function UserInlineEditor({
   user,
@@ -38,6 +47,7 @@ export function UserInlineEditor({
   events?: { id: string; name: string }[];
 }) {
   const patch = usePatchUser(user.id);
+  const del = useDeleteUser();
   const { can } = usePermissions();
   const { toast } = useToast();
   const canAdmin = can("identity:admin");
@@ -46,9 +56,24 @@ export function UserInlineEditor({
   const [githubLogin, setGithubLogin] = useState(user.githubLogin ?? "");
   const [statusConfirm, setStatusConfirm] = useState<identity.UserStatus | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteText, setDeleteText] = useState("");
 
   // active -> disable; anything else (disabled / invited / rejected) -> reactivate.
   const nextStatus: identity.UserStatus = user.status === "active" ? "disabled" : "active";
+  // Physical delete is the SECOND stage of 論理削除→物理削除: offered only once the
+  // user is already non-active (利用停止 / 招待中 / 却下), and gated by a typed-name match.
+  const canHardDelete = canAdmin && user.status !== "active";
+  const deleteConfirmed = deleteText.trim() === user.displayName;
+
+  function closeDelete() {
+    setDeleteOpen(false);
+    setDeleteText("");
+  }
+  function confirmDelete() {
+    if (!deleteConfirmed) return;
+    del.mutate(user.id, { onSuccess: closeDelete });
+  }
 
   function saveProfile() {
     patch.mutate(
@@ -121,6 +146,23 @@ export function UserInlineEditor({
 
       {canAdmin ? <UserPasswordSection user={user} /> : null}
 
+      {canHardDelete ? (
+        <>
+          <Divider />
+          <div style={dangerZoneStyle} data-testid="fe7-user-danger-zone">
+            <span style={dangerTitleStyle}>危険な操作</span>
+            <p style={metaStyle}>
+              このユーザーは利用停止中です。ロール割当を含めレコードを完全に削除できます（取り消し不可・監査ログには履歴が残ります）。
+            </p>
+            <div style={actionsStyle}>
+              <Button variant="danger" onClick={() => setDeleteOpen(true)} testId="fe7-user-harddelete-open">
+                物理削除（完全削除）
+              </Button>
+            </div>
+          </div>
+        </>
+      ) : null}
+
       <RoleAssignDialog
         open={assignOpen}
         userId={user.id}
@@ -142,6 +184,45 @@ export function UserInlineEditor({
         onCancel={() => setStatusConfirm(null)}
         testId="fe7-user-status-confirm"
       />
+
+      <Modal
+        open={deleteOpen}
+        onClose={closeDelete}
+        title="ユーザーを完全に削除"
+        testId="fe7-user-harddelete-modal"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDelete} testId="fe7-user-harddelete-cancel">
+              キャンセル
+            </Button>
+            <Button
+              variant="danger"
+              onClick={confirmDelete}
+              disabled={!deleteConfirmed || del.isPending}
+              testId="fe7-user-harddelete-confirm"
+            >
+              完全に削除する
+            </Button>
+          </>
+        }
+      >
+        <div style={sectionStyle}>
+          <p style={metaStyle}>
+            この操作は取り消せません。「{user.displayName}」のレコードとロール割当を完全に削除します。監査ログには履歴が残ります。
+          </p>
+          <FormField
+            label={`確認のため表示名「${user.displayName}」を入力してください`}
+            htmlFor={`fe7-user-harddelete-input-${user.id}`}
+          >
+            <TextField
+              id={`fe7-user-harddelete-input-${user.id}`}
+              value={deleteText}
+              onChange={setDeleteText}
+              testId="fe7-user-harddelete-input"
+            />
+          </FormField>
+        </div>
+      </Modal>
     </div>
   );
 }

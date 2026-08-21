@@ -82,6 +82,16 @@ export class MemIdentityRepo implements IdentityRepo {
   async listUsersBySource(orgId: string, source: UserSource): Promise<UserRow[]> {
     return [...this.users.values()].filter((u) => u.orgId === orgId && u.source === source).map((u) => ({ ...u }));
   }
+  async deleteUser(userId: string, reassignGrantedByTo: string): Promise<void> {
+    for (const [id, a] of this.assignments) {
+      if (a.userId === userId) {
+        this.assignments.delete(id); // the user's own assignments go away
+      } else if (a.grantedBy === userId) {
+        this.assignments.set(id, { ...a, grantedBy: reassignGrantedByTo }); // keep granted_by valid
+      }
+    }
+    this.users.delete(userId);
+  }
 
   async getRole(roleId: string): Promise<RoleRow | null> {
     const r = this.roles.get(roleId);

@@ -123,6 +123,13 @@ export function createApp(opts: AppOptions): App {
     return c.json(await svc.updateUser(c.req.param("id"), orgId, body, ctxOf(c)));
   });
 
+  // Physical (hard) delete — the second stage of 論理削除→物理削除. The service
+  // requires the user to be soft-deleted (non-active) first and guards self/last-admin.
+  ext.delete("/users/:id", requirePermission("identity:admin"), async (c) => {
+    await svc.deleteUser(c.req.param("id"), orgId, ctxOf(c));
+    return c.body(null, 204);
+  });
+
   ext.get("/roles", requirePermission("identity:read"), async (c) => {
     return c.json(await svc.listRoles(orgId, numParam(c.req.query("limit")), c.req.query("cursor")));
   });

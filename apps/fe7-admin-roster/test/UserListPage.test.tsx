@@ -50,6 +50,36 @@ describe("UserListPage", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it("hides the physical-delete danger zone for an ACTIVE user", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<UserListPage />);
+    await waitFor(() => expect(screen.getByTestId("fe7-users-open-user_bob")).toBeInTheDocument());
+    await user.click(screen.getByTestId("fe7-users-open-user_bob")); // user_bob is active
+    await screen.findByTestId("fe7-user-pane");
+    expect(screen.queryByTestId("fe7-user-danger-zone")).not.toBeInTheDocument();
+  });
+
+  it("physical-deletes a non-active user only after the typed-name confirmation matches", async () => {
+    const user = userEvent.setup();
+    // user_carol is seeded "invited" (non-active) -> the danger zone is offered.
+    renderWithProviders(<UserListPage />);
+    await waitFor(() => expect(screen.getByTestId("fe7-users-open-user_carol")).toBeInTheDocument());
+    await user.click(screen.getByTestId("fe7-users-open-user_carol"));
+    const pane = await screen.findByTestId("fe7-user-pane");
+
+    await user.click(within(pane).getByTestId("fe7-user-harddelete-open"));
+    const modal = await screen.findByTestId("fe7-user-harddelete-modal");
+    // confirm stays disabled until the display name is typed exactly.
+    const confirmBtn = within(modal).getByTestId("fe7-user-harddelete-confirm");
+    expect(confirmBtn).toBeDisabled();
+    await user.type(within(modal).getByTestId("fe7-user-harddelete-input"), "Carol Invited");
+    expect(confirmBtn).toBeEnabled();
+
+    await user.click(confirmBtn);
+    // the row disappears from the roster once the delete resolves.
+    await waitFor(() => expect(screen.queryByTestId("fe7-users-row-user_carol")).not.toBeInTheDocument());
+  });
+
   it("offers 在籍に戻す for a non-active user, and the pane closes on ×", async () => {
     const user = userEvent.setup();
     // user_carol is seeded with status "invited" -> the status toggle offers reactivation.

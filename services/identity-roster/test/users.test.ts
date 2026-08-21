@@ -155,3 +155,60 @@ describe("update user (PATCH /identity/users/:id)", () => {
     expect(res.status).toBe(404);
   });
 });
+
+// 論理削除→物理削除: hard delete permanently removes a soft-deleted (non-active) user.
+describe("hard delete user (DELETE /identity/users/:id)", () => {
+  it("permanently deletes a disabled user and removes their role assignments", async () => {
+    const h = await makeHarness();
+    // soft-delete (利用停止) the member first, then physically purge.
+    await h.repo.updateUser(h.memberId, { status: "disabled" }, "t");
+    const res = await h.app.request(`/identity/users/${h.memberId}`, { ...asUser(h.adminId), method: "DELETE" });
+    expect(res.status).toBe(204);
+    expect(await h.repo.getUser(h.memberId)).toBeNull();
+    expect(await h.repo.listAssignmentsByUser(h.memberId, ORG_ID)).toHaveLength(0);
+    // audit trail records the destructive act.
+    expect(h.audit.published.some((r) => r.action === "identity.user.deleted" && r.resourceId === h.memberId)).toBe(true);
+  });
+
+  it("re-points assignments the deleted user GRANTED so FK stays valid (granted_by)", async () => {
+    const h = await makeHarness();
+    // A disabled granter X who granted the member role to a fresh user Y.
+    await h.repo.createUser({ id: "user_x", orgId: ORG_ID, email: "x@devhub.jp", displayName: "X", githubLogin: null, avatarUrl: null, status: "disabled", source: "manual", createdAt: "t", updatedAt: "t" });
+    await h.repo.createUser({ id: "user_y", orgId: ORG_ID, email: "y@devhub.jp", displayName: "Y", githubLogin: null, avatarUrl: null, status: "active", source: "manual", createdAt: "t", updatedAt: "t" });
+    await h.repo.createAssignment({ id: "ra_xy", userId: "user_y", roleId: h.memberRoleId, orgId: ORG_ID, resourceType: null, resourceId: null, grantedBy: "user_x", grantedAt: "t" });
+
+    const res = await h.app.request(`/identity/users/user_x`, { ...asUser(h.adminId), method: "DELETE" });
+    expect(res.status).toBe(204);
+    const yAssignments = await h.repo.listAssignmentsByUser("user_y", ORG_ID);
+    expect(yAssignments).toHaveLength(1);
+    expect(yAssignments[0]!.grantedBy).toBe(h.adminId); // re-homed to the actor, not left dangling
+  });
+
+  it("refuses to delete an active user (must be 利用停止 first) with 409", async () => {
+    const h = await makeHarness();
+    const res = await h.app.request(`/identity/users/${h.memberId}`, { ...asUser(h.adminId), method: "DELETE" });
+    expect(res.status).toBe(409);
+    expect(await h.repo.getUser(h.memberId)).not.toBeNull(); // untouched
+  });
+
+  it("refuses to delete your own account with 409 (self-guard)", async () => {
+    const h = await makeHarness();
+    const res = await h.app.request(`/identity/users/${h.adminId}`, { ...asUser(h.adminId), method: "DELETE" });
+    expect(res.status).toBe(409);
+    expect(await h.repo.getUser(h.adminId)).not.toBeNull();
+  });
+
+  it("returns 404 for an unknown user", async () => {
+    const h = await makeHarness();
+    const res = await h.app.request("/identity/users/ghost", { ...asUser(h.adminId), method: "DELETE" });
+    expect(res.status).toBe(404);
+  });
+
+  it("requires identity:admin (403 for a non-admin)", async () => {
+    const h = await makeHarness();
+    await h.repo.updateUser(h.memberId, { status: "disabled" }, "t");
+    // member holds only identity:read via the member role — not identity:admin.
+    const res = await h.app.request(`/identity/users/${h.memberId}`, { ...asUser(h.memberId), method: "DELETE" });
+    expect(res.status).toBe(403);
+  });
+});

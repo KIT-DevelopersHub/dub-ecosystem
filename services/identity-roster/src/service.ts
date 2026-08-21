@@ -252,6 +252,39 @@ export class IdentityService {
     return this.toIdentityUser(updated, assignments);
   }
 
+  /**
+   * Physical (hard) delete of a roster user — the second stage of 論理削除→物理削除.
+   * Two-stage safety: the user must ALREADY be soft-deleted (non-active); an active
+   * user must be 利用停止 first, so a physical purge can never be a one-click mistake.
+   * Guards self-deletion and the last identity:admin holder, delegates FK-safe cleanup
+   * of role assignments to the repo, and audits the destructive act. Irreversible.
+   */
+  async deleteUser(userId: string, orgId: string, ctx: RequestCtx): Promise<void> {
+    if (!ctx.actorId) throw errors.unauthenticated("actor required to delete a user");
+    const user = await this.d.repo.getUser(userId);
+    if (!user || user.orgId !== orgId) throw errors.notFound("user", userId);
+    if (ctx.actorId === userId) {
+      throw errors.conflict("cannot delete your own account", { code: "SELF_DELETE" });
+    }
+    // Enforce 論理削除 → 物理削除: an active member must be 利用停止 before purging.
+    if (user.status === "active") {
+      throw errors.conflict("disable (利用停止) the user before deleting", { code: "USER_ACTIVE" });
+    }
+    // Last-admin guard (defence in depth): a disabled admin is already excluded from
+    // the active-admin count, but never let the org lose its only admin record.
+    const admins = await this.d.repo.usersWithOrgWidePermission(orgId, ADMIN);
+    if (admins.length === 1 && admins[0] === userId) {
+      throw errors.conflict("cannot delete the last identity:admin holder", { code: "LAST_ADMIN" });
+    }
+    await this.d.repo.deleteUser(userId, ctx.actorId);
+    await this.d.audit.publish(
+      this.record("identity.user.deleted", "success", ctx, orgId, "user", userId, {
+        email: user.email,
+        priorStatus: user.status,
+      }),
+    );
+  }
+
   // ---------- Email Routing sync ----------
   /**
    * Reconcile the roster against the Cloudflare Email Routing @developershub.jp

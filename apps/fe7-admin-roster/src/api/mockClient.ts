@@ -323,6 +323,18 @@ export function createMockClient(seed?: MockSeed): ResourceClient {
       s.emailAddresses = s.emailAddresses.filter((a) => a.id !== emailMatch[1]!);
       return;
     }
+    // Physical (hard) delete of a user — mirrors the identity-roster guards so the
+    // demo/E2E surface behaves like production (非在籍のみ・自分は不可).
+    const userMatch = path.match(/\/identity\/users\/([^/]+)$/);
+    if (userMatch) {
+      const u = s.users.get(userMatch[1]!);
+      if (!u) throw err("NOT_FOUND", "user not found");
+      if (u.id === s.me.user.id) throw err("CONFLICT", "cannot delete your own account");
+      if (u.status === "active") throw err("CONFLICT", "disable the user before deleting");
+      s.users.delete(u.id);
+      s.assignments.delete(u.id);
+      return;
+    }
     throw err("NOT_FOUND", `unhandled DELETE ${path}`);
   }
 

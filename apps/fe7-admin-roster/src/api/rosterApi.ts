@@ -38,6 +38,9 @@ export interface RosterApi {
     patch: { displayName?: string; status?: identity.UserStatus; githubLogin?: string | null },
   ): Promise<identity.IdentityUser>;
   inviteUser(req: identity.InviteUserRequest): Promise<identity.IdentityUser>;
+  /** Physical (hard) delete of a roster user — the second stage of 論理削除→物理削除.
+   *  The server requires the user to be soft-deleted (非在籍) first and audits it. */
+  deleteUser(id: common.UserId): Promise<void>;
   /** Roster sync SOURCE: the @developershub.jp RECEIVING addresses (routing rules,
    *  zone-scoped), i.e. every issued address — not the ~1 account-scoped destination. */
   listRosterEmailAddresses(): Promise<{ items: SyncEmailRoutingAddress[] }>;
@@ -81,6 +84,7 @@ export function createRosterApi(client: ResourceClient): RosterApi {
     getUser: (id) => client.get<identity.IdentityUserDetail>(`${IDENTITY}/users/${id}`),
     patchUser: (id, patch) => client.patch<identity.IdentityUser>(`${IDENTITY}/users/${id}`, patch),
     inviteUser: (req) => client.post<identity.IdentityUser>(`${IDENTITY}/users/invite`, req),
+    deleteUser: (id) => client.delete(`${IDENTITY}/users/${id}`),
     listRosterEmailAddresses: () =>
       client.get<{ items: SyncEmailRoutingAddress[] }>(`${EMAIL_ROUTING}/roster-addresses`),
     syncEmailRouting: (addresses) =>

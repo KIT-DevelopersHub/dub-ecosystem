@@ -79,6 +79,12 @@ export interface IdentityRepo {
   /** All users in the org with a given provenance (used by the Email Routing sync to
    *  find rows it owns and logically deactivate the ones no longer present). */
   listUsersBySource(orgId: string, source: UserSource): Promise<UserRow[]>;
+  /** Physically delete a user row and everything that FK-references it: the user's
+   *  own role assignments (user_id) are removed, and any assignments this user
+   *  GRANTED to others (granted_by) are re-pointed to `reassignGrantedByTo` so the
+   *  NOT NULL granted_by FK stays satisfied. Irreversible — the roster hard-delete
+   *  after a soft-delete (利用停止). */
+  deleteUser(userId: string, reassignGrantedByTo: string): Promise<void>;
 
   // roles
   getRole(roleId: string): Promise<RoleRow | null>;

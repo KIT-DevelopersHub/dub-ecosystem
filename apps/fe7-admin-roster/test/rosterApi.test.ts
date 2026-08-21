@@ -66,6 +66,27 @@ describe("rosterApi over mock client — contract adherence", () => {
     expect(patched.status).toBe("disabled");
   });
 
+  it("hard delete: refuses an active user (must 利用停止 first) with CONFLICT", async () => {
+    await expect(api().deleteUser("user_bob")).rejects.toSatisfy((e) =>
+      isErrorResponse(e) && e.error.code === "CONFLICT",
+    );
+  });
+
+  it("hard delete: refuses deleting your own account with CONFLICT", async () => {
+    // mock `me` is user_alice.
+    await expect(api().deleteUser("user_alice")).rejects.toSatisfy((e) =>
+      isErrorResponse(e) && e.error.code === "CONFLICT",
+    );
+  });
+
+  it("hard delete: removes a disabled user from the roster", async () => {
+    const a = api();
+    await a.patchUser("user_bob", { status: "disabled" });
+    await a.deleteUser("user_bob");
+    const all = await a.listUsers(DEFAULT_USER_FILTERS);
+    expect(all.items.some((u) => u.id === "user_bob")).toBe(false);
+  });
+
   it("audit logs are scoped to identity.* actions", async () => {
     const page = await api().auditLogs(DEFAULT_AUDIT_FILTERS);
     expect(page.items.every((r) => r.action.startsWith("identity."))).toBe(true);

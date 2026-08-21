@@ -209,6 +209,25 @@ export function useDeleteRole() {
   });
 }
 
+/** NON-optimistic: physical (hard) delete of a user (destructive; called after a
+ *  typed-name confirmation). Invalidates the roster list so the row disappears. */
+export function useDeleteUser() {
+  const { api } = useRosterContext();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: (userId: common.UserId) => api.deleteUser(userId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [queryKeys.root[0], "users"] });
+      toast({ kind: "success", title: "ユーザーを完全に削除しました" });
+    },
+    onError: (err) => {
+      const p = presentError(err);
+      toast({ kind: "error", title: "削除に失敗しました", description: "message" in p ? p.message : undefined });
+    },
+  });
+}
+
 /** NON-optimistic: invite. */
 export function useInviteUser() {
   const { api } = useRosterContext();
