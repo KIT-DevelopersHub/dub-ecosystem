@@ -14,36 +14,16 @@ type BffHomeResponse = gateway.BffHomeResponse;
 
 export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
-/** Self profile edit payload (display name / avatar). Both fields optional so the caller
- *  can patch just one; `avatarUrl: null` clears the avatar (back to initials). */
-export interface ProfileUpdateInput {
-  displayName?: string;
-  avatarUrl?: string | null;
-}
+// Self-service contract types come from the single source of truth (@dub/types), shared
+// with the gateway handlers ([[dub-api-contract-sot]]) — never re-defined here. Aliased to
+// the FE-local names the shell already imports (AccountSettingsDialog / participation).
+/** Self profile edit payload (display name / avatar). `avatarUrl: null` clears the avatar. */
+export type ProfileUpdateInput = gateway.MeProfileUpdateRequest;
 /** Persisted self profile after an update — the caller reconciles its /me cache with this. */
-export interface ProfileUpdateResult {
-  displayName: string;
-  avatarUrl: string | null;
-}
-
-/** The self-editable slice of the signed-in user's own 参加届 (participation). A subset of
- *  the canonical `member.SubmitParticipationRequest`; the field descriptors that drive the
- *  edit UI live in features/participation/profileFields.ts (single source of truth). */
-export interface SelfParticipation {
-  lastName: string | null;
-  firstName: string | null;
-  lastNameKana: string | null;
-  firstNameKana: string | null;
-  lastNameRomaji: string | null;
-  firstNameRomaji: string | null;
-  schoolEmail: string | null;
-  gmail: string | null;
-  phone: string | null;
-  grade: member.Grade | null;
-  department: string | null;
-  desiredActivity: member.DesiredActivity | null;
-  note: string | null;
-}
+export type ProfileUpdateResult = gateway.MeProfileResponse;
+/** The self-editable slice of the signed-in user's own 参加届 (participation). The field
+ *  descriptors that drive the edit UI live in features/participation (single source). */
+export type SelfParticipation = member.SelfParticipation;
 
 export interface RequestInput<TBody = unknown> {
   method: HttpMethod;
