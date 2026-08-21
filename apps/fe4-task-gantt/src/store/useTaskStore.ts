@@ -42,6 +42,10 @@ export interface TaskStoreState {
   // non-optimistic (create / delete after confirm)
   create: (client: ApiClient, body: task.CreateTaskRequest) => Promise<task.Task | null>;
   removeTask: (client: ApiClient, id: common.TaskId) => Promise<boolean>;
+  // local-only (optimistic create): inject a provisional task with no network call,
+  // then drop it on failure. Success is reconciled by the final authoritative load.
+  injectLocal: (t: task.Task) => void;
+  dropLocal: (id: common.TaskId) => void;
 }
 
 export const useTaskStore = create<TaskStoreState>((set, get) => ({
@@ -109,5 +113,13 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       set({ lastError: mapError(toDisplayableError(e)) });
       return false;
     }
+  },
+
+  injectLocal(t) {
+    set((s) => ({ tasks: upsert(s.tasks, t) }));
+  },
+
+  dropLocal(id) {
+    set((s) => ({ tasks: remove(s.tasks, id) }));
   },
 }));

@@ -53,7 +53,11 @@ export function TaskWorkspaceRoute() {
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
   const eventId = parseEventIdFromPath(pathname);
   if (!eventId) return <p className={styles.banner}>イベントが指定されていません。</p>;
-  return <TaskWorkspacePage eventId={eventId} permissions={permissions} />;
+  return (
+    <ToastProvider>
+      <TaskWorkspacePage eventId={eventId} permissions={permissions} />
+    </ToastProvider>
+  );
 }
 
 /**

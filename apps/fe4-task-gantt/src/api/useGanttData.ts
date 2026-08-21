@@ -40,5 +40,32 @@ export function useGanttData(eventId: common.EventId) {
         : old,
     );
   };
-  return { ...query, currentRows, refetchFresh, setRowScheduleOptimistic };
+  /** Optimistically add a freshly-created row (+ its dependency lines) so the new
+   *  bar appears the same tick 作成 is pressed — before the create/refetch round
+   *  trips resolve. The authoritative refetch later replaces the whole DTO, so this
+   *  provisional row is naturally superseded (no manual swap needed). */
+  const addRowOptimistic = (row: gantt.GanttRow, deps: gantt.GanttDependencyLine[] = []) => {
+    qc.setQueryData<gantt.GanttChartDTO>(ganttQueryKey(eventId), (old) =>
+      old
+        ? {
+            ...old,
+            rows: [...old.rows.filter((r) => r.taskId !== row.taskId), row],
+            dependencies: [...old.dependencies.filter((d) => !deps.some((n) => n.id === d.id)), ...deps],
+          }
+        : old,
+    );
+  };
+  /** Roll back a provisional row + any lines touching it (create failed). */
+  const removeRowOptimistic = (taskId: common.TaskId) => {
+    qc.setQueryData<gantt.GanttChartDTO>(ganttQueryKey(eventId), (old) =>
+      old
+        ? {
+            ...old,
+            rows: old.rows.filter((r) => r.taskId !== taskId),
+            dependencies: old.dependencies.filter((d) => d.fromTaskId !== taskId && d.toTaskId !== taskId),
+          }
+        : old,
+    );
+  };
+  return { ...query, currentRows, refetchFresh, setRowScheduleOptimistic, addRowOptimistic, removeRowOptimistic };
 }

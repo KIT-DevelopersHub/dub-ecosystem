@@ -63,6 +63,60 @@ describe("TaskWorkspacePage — gantt-only workspace", () => {
     fireEvent.change(within(modal).getByTestId("fe4-create-due"), { target: { value: "2026-08-25" } });
     fireEvent.click(within(modal).getByTestId("fe4-create-submit"));
     expect((await screen.findAllByText("新しい打合せ")).length).toBeGreaterThan(0);
+    // optimistic: the modal closes immediately (does not wait on the persist chain).
+    await waitFor(() => expect(screen.queryByTestId("fe4-create-modal")).toBeNull());
+    // and the success toast confirms the background persist reconciled.
+    expect(await screen.findByTestId("toast-success")).toBeInTheDocument();
+  });
+
+  it("optimistically paints the new bar the same tick, before the server responds", async () => {
+    const client = seedClient();
+    // make EVERY request hang so nothing resolves — the row must still appear.
+    const original = client.request.bind(client);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let gatedOnce = false;
+    client.request = (async (req: Parameters<typeof original>[0]) => {
+      // let the initial GETs (gantt/list/users) through, then gate the create POST.
+      if (!gatedOnce && req.method === "POST" && String(req.path).endsWith("/tasks")) {
+        gatedOnce = true;
+        await gate;
+      }
+      return original(req);
+    }) as typeof client.request;
+
+    render(<App client={client} eventId={EVENT} permissions={PERMS} />);
+    await screen.findByTestId("fe4-gantt-row-t1");
+    fireEvent.click(screen.getByTestId("fe4-create-open"));
+    const modal = await screen.findByTestId("fe4-create-modal");
+    fireEvent.change(within(modal).getByTestId("fe4-create-title"), { target: { value: "仮描画タスク" } });
+    fireEvent.change(within(modal).getByTestId("fe4-create-due"), { target: { value: "2026-08-25" } });
+    fireEvent.click(within(modal).getByTestId("fe4-create-submit"));
+    // POST is still hanging, yet the bar is already on the chart (optimistic paint).
+    expect((await screen.findAllByText("仮描画タスク")).length).toBeGreaterThan(0);
+    release();
+  });
+
+  it("rolls the provisional task back and toasts when the create fails", async () => {
+    const client = seedClient();
+    const original = client.request.bind(client);
+    client.request = (async (req: Parameters<typeof original>[0]) => {
+      if (req.method === "POST" && String(req.path).endsWith("/tasks")) {
+        throw Object.assign(new Error("boom"), { status: 500 });
+      }
+      return original(req);
+    }) as typeof client.request;
+
+    render(<App client={client} eventId={EVENT} permissions={PERMS} />);
+    await screen.findByTestId("fe4-gantt-row-t1");
+    fireEvent.click(screen.getByTestId("fe4-create-open"));
+    const modal = await screen.findByTestId("fe4-create-modal");
+    fireEvent.change(within(modal).getByTestId("fe4-create-title"), { target: { value: "失敗するタスク" } });
+    fireEvent.change(within(modal).getByTestId("fe4-create-due"), { target: { value: "2026-08-25" } });
+    fireEvent.click(within(modal).getByTestId("fe4-create-submit"));
+    // error toast shown and the optimistic bar rolled back (title gone from the chart).
+    expect(await screen.findByTestId("toast-error")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("失敗するタスク")).toBeNull());
   });
 
   it("edits a task from the detail panel", async () => {

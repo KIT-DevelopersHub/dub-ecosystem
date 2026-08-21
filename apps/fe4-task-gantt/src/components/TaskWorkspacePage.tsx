@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { task, common, identity } from "@dub/types";
 import type { gantt as ganttNs } from "@dub/types";
-import { Button } from "@dub/ui";
+import { Button, useToast } from "@dub/ui";
 import { useUndoRedo, useUndoRedoHotkeys } from "@dub/app-ui";
 import { useApiClient } from "../api/client-context";
 import { getTask, patchGanttRow, replaceDependencies, resolveUsers, updateTask } from "../api/endpoints";
@@ -18,6 +18,12 @@ import { TeamViewSwitcher } from "./TeamViewSwitcher";
 import { GanttView } from "./GanttView";
 import { TaskDetailPanel, type RelationEdit } from "./TaskDetailPanel";
 import { TaskCreateModal, type TaskDraft } from "./TaskCreateModal";
+import {
+  provisionalTaskId,
+  buildProvisionalTask,
+  buildProvisionalRow,
+  buildProvisionalDeps,
+} from "../domain/provisional";
 import styles from "../styles/app.module.css";
 
 export interface TaskWorkspacePageProps {
@@ -48,6 +54,7 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
   const caps = useMemo(() => taskCapabilities(permissions), [permissions]);
   const gantt = useGanttData(eventId);
   const teams = useTeams().data ?? [];
+  const toast = useToast();
 
   // Undo/redo (判断57). A reusable command stack (@dub/app-ui) — every state-
   // changing gantt action records its inverse, and Ctrl/⌘-Z reverses it. The
@@ -297,54 +304,83 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
     openCreate({ due: predDue, parent, predecessorFor: taskId });
   };
 
+  // Optimistic create. The old flow blocked the modal on a POST + a full task-list
+  // refetch + an uncached full-gantt recompute (3–5 serial round-trips) before the
+  // bar ever showed. Now we paint a provisional task+row the same tick 作成 is
+  // pressed, close the modal immediately, and persist in the background — the
+  // authoritative refetch (which supersedes the provisional row) never makes the
+  // user wait. On failure we roll the provisional artefacts back and toast.
   const onCreate = async (draft: TaskDraft) => {
     const linkPredecessorFor = createPredecessorFor;
-    const created = await store.create(client, {
-      eventId,
-      title: draft.title,
-      ...(draft.priority ? { priority: draft.priority } : {}),
-      ...(draft.assigneeId ? { assigneeId: draft.assigneeId } : {}),
-      ...(draft.teamId ? { teamId: draft.teamId } : {}),
-      ...(draft.dueAt ? { dueAt: draft.dueAt } : {}),
-      ...(draft.parentTaskId ? { parentTaskId: draft.parentTaskId } : {}),
-    });
-    if (!created) return;
-    let version = created.version;
-    if (draft.status !== "todo") {
-      const patched = await store.patchOptimistic(
-        client,
-        created.id,
-        { status: draft.status },
-        version,
-        { version, status: draft.status },
-      );
-      if (patched) version = patched.version;
-    }
-    if (draft.dependsOnIds.length > 0) {
-      try {
-        const withDeps = await replaceDependencies(client, created.id, { version, dependsOnIds: draft.dependsOnIds });
-        version = withDeps.version;
-      } catch {
-        /* dependency cycle / out-of-scope etc. — task is still created; surfaced separately */
+    const tempId = provisionalTaskId();
+    const provisionalTask = buildProvisionalTask(tempId, eventId, draft);
+    const provisionalRow = buildProvisionalRow(provisionalTask, draft.parentTaskId);
+    const provisionalDeps = buildProvisionalDeps(tempId, draft.dependsOnIds, linkPredecessorFor);
+
+    // 1) paint immediately (0 perceived latency) — store row + gantt bar + lines.
+    store.injectLocal(provisionalTask);
+    gantt.addRowOptimistic(provisionalRow, provisionalDeps);
+
+    // 2) persist in the background — the modal has already closed (onCreate resolves).
+    void (async () => {
+      const created = await store.create(client, {
+        eventId,
+        title: draft.title,
+        ...(draft.priority ? { priority: draft.priority } : {}),
+        ...(draft.assigneeId ? { assigneeId: draft.assigneeId } : {}),
+        ...(draft.teamId ? { teamId: draft.teamId } : {}),
+        ...(draft.dueAt ? { dueAt: draft.dueAt } : {}),
+        ...(draft.parentTaskId ? { parentTaskId: draft.parentTaskId } : {}),
+      });
+      if (!created) {
+        // create failed (store.lastError already set): roll the provisional back.
+        store.dropLocal(tempId);
+        gantt.removeRowOptimistic(tempId);
+        toast.show({ kind: "error", title: "タスクの作成に失敗しました", description: "もう一度お試しください。" });
+        return;
       }
-    }
-    // "先行タスクを作成": add the new task as a predecessor of the source task.
-    if (linkPredecessorFor) {
-      const target = tasks.find((t) => t.id === linkPredecessorFor);
-      if (target) {
-        const curDeps = gantt.data?.dependencies.filter((d) => d.toTaskId === linkPredecessorFor).map((d) => d.fromTaskId) ?? [];
+      // drop the provisional task now that the real one is in the store (create upserts it).
+      store.dropLocal(tempId);
+      let version = created.version;
+      if (draft.status !== "todo") {
+        const patched = await store.patchOptimistic(
+          client,
+          created.id,
+          { status: draft.status },
+          version,
+          { version, status: draft.status },
+        );
+        if (patched) version = patched.version;
+      }
+      if (draft.dependsOnIds.length > 0) {
         try {
-          await replaceDependencies(client, linkPredecessorFor, {
-            version: target.version,
-            dependsOnIds: [...curDeps, created.id],
-          });
+          const withDeps = await replaceDependencies(client, created.id, { version, dependsOnIds: draft.dependsOnIds });
+          version = withDeps.version;
         } catch {
-          /* out-of-scope / cycle — surfaced separately; the new task still exists */
+          /* dependency cycle / out-of-scope etc. — task is still created; surfaced separately */
         }
       }
-    }
-    await store.load(client, query);
-    await gantt.refetchFresh();
+      // "先行タスクを作成": add the new task as a predecessor of the source task.
+      if (linkPredecessorFor) {
+        const target = tasks.find((t) => t.id === linkPredecessorFor);
+        if (target) {
+          const curDeps = gantt.data?.dependencies.filter((d) => d.toTaskId === linkPredecessorFor).map((d) => d.fromTaskId) ?? [];
+          try {
+            await replaceDependencies(client, linkPredecessorFor, {
+              version: target.version,
+              dependsOnIds: [...curDeps.filter((id) => id !== tempId), created.id],
+            });
+          } catch {
+            /* out-of-scope / cycle — surfaced separately; the new task still exists */
+          }
+        }
+      }
+      // authoritative reconcile (CPM/critical-path/WBS). Replaces the provisional
+      // row wholesale — runs in the background, so the user never waited on it.
+      await store.load(client, query);
+      await gantt.refetchFresh();
+      toast.show({ kind: "success", title: "タスクを作成しました" });
+    })();
   };
 
   const onSaveDetail = (patch: task.UpdateTaskRequest, relations: RelationEdit) => {
