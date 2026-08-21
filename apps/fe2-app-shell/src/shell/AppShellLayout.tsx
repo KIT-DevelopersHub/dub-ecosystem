@@ -7,7 +7,7 @@
 // (Chrome-waffle style), so mail (Gmail 3-pane) and chat (Slack) render full-width
 // with no nested/double sidebar.
 import { useState, type ComponentType, type ReactNode } from "react";
-import { AppShell, PageHeader, AppLauncher, Menu, Avatar } from "@dub/ui";
+import { AppShell, PageHeader, AppLauncher, Menu } from "@dub/ui";
 import type { AppLauncherItem, MenuItem } from "@dub/ui";
 import type { identity } from "@dub/types";
 import type { NavEntry } from "../modules/types.tsx";
@@ -41,13 +41,6 @@ export function truncateEmail(email: string, maxLen = 30): string {
 // dominating the header (the brand, not the address, is the primary label now).
 function accountEmail(auth: ReturnType<typeof useAuth>): string | null {
   if (auth.status === "authenticated" && auth.me.user.email) return truncateEmail(auth.me.user.email);
-  return null;
-}
-
-// The signed-in user summary (display name + avatar) once /me resolves, else null. Drives
-// the header account chip beside 設定(⚙), which updates optimistically when アカウント設定 saves.
-function accountUser(auth: ReturnType<typeof useAuth>): { displayName: string; avatarUrl: string | null } | null {
-  if (auth.status === "authenticated") return { displayName: auth.me.user.displayName, avatarUrl: auth.me.user.avatarUrl };
   return null;
 }
 
@@ -163,7 +156,6 @@ export function AppShellLayout({
   }
 
   const email = accountEmail(auth);
-  const user = accountUser(auth);
   // Brand-first header: "DevHub" (bold, primary) is the app label AND the home导线
   // — clicking it navigates back to "/" (the ubiquitous logo=home pattern). The
   // account email rides alongside, small & muted, so it never overshadows the brand.
@@ -200,17 +192,6 @@ export function AppShellLayout({
           {leadingHeaderWidgets.map((Widget, i) => (
             <Widget key={`lead-${i}`} />
           ))}
-          {user ? (
-            // Account chip: avatar + display name, docked immediately RIGHT of the event
-            // dropdown (its home on the header's left cluster) — not next to ⚙. Both come
-            // from /me, so a saved アカウント設定 reflects here immediately (optimistic cache).
-            <span className="fe2-account-chip" data-testid="fe2-header-account-chip">
-              <Avatar name={user.displayName} src={user.avatarUrl ?? undefined} size="sm" testId="fe2-header-avatar" />
-              <span className="fe2-account-chip-name" data-testid="fe2-header-display-name">
-                {user.displayName}
-              </span>
-            </span>
-          ) : null}
           <AppLauncher
             testId="fe2-app-launcher"
             title="アプリ"
@@ -224,7 +205,7 @@ export function AppShellLayout({
           {settingsItems.length > 0 ? (
             // Settings (⚙) dropdown — the account self-service container. アカウント設定
             // (display name / avatar / password change) and ログアウト live INSIDE it, so
-            // the header is just 9-dot / bell / account chip / ⚙ (uniform icon row, no bare
+            // the header is just 9-dot / bell / ⚙ (uniform icon row, no bare
             // buttons). パスワード変更 is now nested within アカウント設定 (unified), and the
             // logout flow's behaviour/API/authz are unchanged.
             <Menu
