@@ -11,3 +11,22 @@
 .rowItem {
   display: block;
 }
+
+/* P03 可読性: date sections (今日 / 昨日 / 今週 / それ以前). Each group stacks its
+ * cards with the same tight gap; groups get extra breathing room between them. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-3);
+}
+.group + .group {
+  margin-top: var(--dub-space-5);
+}
+.groupHeader {
+  padding-bottom: var(--dub-space-1);
+  border-bottom: 1px solid var(--dub-color-border-default);
+  font-size: var(--dub-font-size-xs);
+  font-weight: var(--dub-font-weight-bold);
+  color: var(--dub-color-text-muted);
+  letter-spacing: 0.02em;
+}

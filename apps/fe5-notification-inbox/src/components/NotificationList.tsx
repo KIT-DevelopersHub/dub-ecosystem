@@ -9,6 +9,7 @@ import { Button, EmptyState, LoadMore, SkeletonLoader } from "@dub/ui";
 import type { ApiError } from "../contracts/fe2";
 import type { InboxItem } from "../contracts/notification-api";
 import { NotificationCard } from "./NotificationCard";
+import { groupByDate } from "../lib/date-groups";
 import styles from "./NotificationList.module.css";
 
 export interface NotificationListProps {
@@ -53,15 +54,31 @@ export function NotificationList(props: NotificationListProps): ReactNode {
     );
   }
 
+  // P03: date-section headers (今日 / 昨日 / 今週 / それ以前). Items are newest-first,
+  // so groups come out in that order. Headers are role="presentation" so they are
+  // NOT list items — the inbox still reports exactly one listitem per notification.
+  const groups = groupByDate(items);
+
   return (
     <div role="list" className={styles.list} data-testid="fe5-inbox-list">
-      {items.map((item) => (
-        <div role="listitem" className={styles.rowItem} key={item.id}>
-          <NotificationCard
-            item={item}
-            onActivate={props.onActivate}
-            {...(props.onMarkUnread ? { onMarkUnread: props.onMarkUnread } : {})}
-          />
+      {groups.map((group) => (
+        <div className={styles.group} key={group.label}>
+          <div
+            role="presentation"
+            className={styles.groupHeader}
+            data-testid={`fe5-inbox-group-${group.label}`}
+          >
+            {group.label}
+          </div>
+          {group.items.map((item) => (
+            <div role="listitem" className={styles.rowItem} key={item.id}>
+              <NotificationCard
+                item={item}
+                onActivate={props.onActivate}
+                {...(props.onMarkUnread ? { onMarkUnread: props.onMarkUnread } : {})}
+              />
+            </div>
+          ))}
         </div>
       ))}
       <LoadMore
