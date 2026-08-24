@@ -139,7 +139,7 @@ export interface TaskComposeFieldsProps {
   assigneeId: common.UserId | null;
   onAssignee: (v: common.UserId | null) => void;
 
-  // ── 開始日 / 期日 ──
+  // ── 開始日 / 終了日（内部は due のまま・表示ラベルのみ「終了日」） ──
   start: string | null;
   onStart: (v: string | null) => void;
   due: string | null;
@@ -263,8 +263,11 @@ export function TaskComposeFields(p: TaskComposeFieldsProps) {
         />
       </div>
 
-      {/* 開始日 / 期日 */}
-      <div className={styles.formRow}>
+      {/* 開始日 / 終了日: full-width row so the two fields sit side-by-side (左右2カラム)
+         instead of stacking inside a single formGrid column; auto-fit collapses to
+         one column on narrow surfaces. ラベルは「期日」→「終了日」（表示のみ・
+         内部フィールド名/データ/API 契約は due のまま）。*/}
+      <div className={`${styles.formRow} ${styles.formRowFull}`}>
         <div className={styles.formField}>
           <label className={styles.formLabel} htmlFor={`${idp}-start`}>
             開始日
@@ -273,7 +276,7 @@ export function TaskComposeFields(p: TaskComposeFieldsProps) {
         </div>
         <div className={styles.formField}>
           <label className={styles.formLabel} htmlFor={`${idp}-due`}>
-            期日
+            終了日
           </label>
           <DateField id={`${idp}-due`} value={p.due} onChange={p.onDue} testId={`${tid}-due`} />
         </div>

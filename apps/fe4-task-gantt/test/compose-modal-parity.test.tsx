@@ -54,7 +54,7 @@ describe("③ 作成/発行モーダルの完全共通化: 同一フィールド
     expect((screen.getByTestId("fe4-mytask-create-event") as HTMLSelectElement).disabled).toBe(false);
   });
 
-  it("両モーダルは同一のフィールド・ラベル文言を共有する（担当者/期日/内容 の表記ゆれが無い）", () => {
+  it("両モーダルは同一のフィールド・ラベル文言を共有する（担当者/終了日/内容 の表記ゆれが無い）", () => {
     const { unmount } = render(
       <TaskCreateModal
         open
@@ -68,8 +68,11 @@ describe("③ 作成/発行モーダルの完全共通化: 同一フィールド
       />,
     );
     // ラベルは共有コンポーネント由来なので、片方に出る文言はもう片方にも出る。
+    // 期日 → 終了日 に変更（表示ラベルのみ・内部フィールド名/testId=due は不変）。
     expect(screen.getByText("担当者")).toBeInTheDocument();
     expect(screen.getByText("開始日")).toBeInTheDocument();
+    expect(screen.getByText("終了日")).toBeInTheDocument();
+    expect(screen.queryByText("期日")).toBeNull();
     expect(screen.getByText("内容（任意）")).toBeInTheDocument();
     unmount();
     render(
@@ -84,6 +87,32 @@ describe("③ 作成/発行モーダルの完全共通化: 同一フィールド
     );
     expect(screen.getByText("担当者")).toBeInTheDocument();
     expect(screen.getByText("開始日")).toBeInTheDocument();
+    expect(screen.getByText("終了日")).toBeInTheDocument();
+    expect(screen.queryByText("期日")).toBeNull();
     expect(screen.getByText("内容（任意）")).toBeInTheDocument();
+  });
+
+  it("開始日｜終了日 は同一の横並び行に入る（左右2カラム・full-width row）", () => {
+    render(
+      <TaskCreateModal
+        open
+        onClose={() => {}}
+        users={[]}
+        teams={[]}
+        parentOptions={[]}
+        scopeTasks={[]}
+        eventId={EVT}
+        onCreate={async () => {}}
+      />,
+    );
+    const start = screen.getByTestId("fe4-create-start");
+    const due = screen.getByTestId("fe4-create-due");
+    // 両フィールドの最も近い formRow 祖先が同一 = 同じ横並び行に載っている。
+    const startRow = start.closest("[class*='formRow']");
+    const dueRow = due.closest("[class*='formRow']");
+    expect(startRow).not.toBeNull();
+    expect(startRow).toBe(dueRow);
+    // full-width 化されている（formGrid の1カラムに閉じ込めない）。
+    expect(startRow?.className).toMatch(/formRowFull/);
   });
 });
