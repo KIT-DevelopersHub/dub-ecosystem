@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { common, identity, task, team } from "@dub/types";
 import { Modal, Button } from "@dub/ui";
-import { isoFromDateInput } from "../domain/task-form";
+import { isoFromDateInput, todayDateInput } from "../domain/task-form";
 import { dependencyScopeOptions, pruneToScope, teamOf, type ScopeTask } from "../domain/task-hierarchy";
 import {
   TaskComposeFields,
@@ -86,10 +86,13 @@ export function TaskCreateModal({
   // 親子は同一チーム: 親を選んだ子タスクは親のチームに固定する。
   const teamLockedToParent = parentId != null;
 
-  // seed the due date + parent + predecessors when (re)opened.
+  // seed the dates + parent + predecessors when (re)opened. 新規作成なので開始日/
+  // 終了日は既定で「今日」を入れる（タイムラインセルから開いた場合の initialDue は尊重）。
   useEffect(() => {
     if (open) {
-      setDue(initialDue ?? null);
+      const today = todayDateInput();
+      setStart(today);
+      setDue(initialDue ?? today);
       const nextParent = initialParentId ?? null;
       setParentId(nextParent);
       if (nextParent) setTeamId(teamOf(scopeTasks, nextParent));

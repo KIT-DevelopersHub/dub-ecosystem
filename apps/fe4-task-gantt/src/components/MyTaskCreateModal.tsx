@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { common, identity, task, team } from "@dub/types";
 import { Modal, Button } from "@dub/ui";
-import { isoFromDateInput } from "../domain/task-form";
+import { isoFromDateInput, todayDateInput } from "../domain/task-form";
 import { dependencyScopeOptions, pruneToScope, teamOf, type ScopeTask } from "../domain/task-hierarchy";
 import {
   TaskComposeFields,
@@ -92,6 +92,15 @@ export function MyTaskCreateModal({
   const [description, setDescription] = useState("");
   const attach = useAttachmentDraft();
   const [saving, setSaving] = useState(false);
+
+  // 発行モーダルは常に新規作成。開いたら開始日/終了日を既定で「今日」に初期化する。
+  useEffect(() => {
+    if (open) {
+      const today = todayDateInput();
+      setStart(today);
+      setDue(today);
+    }
+  }, [open]);
 
   const reset = () => {
     setEventId(NO_EVENT);
