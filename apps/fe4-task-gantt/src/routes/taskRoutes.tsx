@@ -48,11 +48,11 @@ export function parseEventIdFromPath(pathname: string): common.EventId | null {
  * permissions come from TaskRouteContext.
  */
 export function TaskWorkspaceRoute() {
-  const { permissions } = useTaskRoute();
+  const { permissions, currentUserId } = useTaskRoute();
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
   const eventId = parseEventIdFromPath(pathname);
   if (!eventId) return <p className={styles.banner}>イベントが指定されていません。</p>;
-  return <TaskWorkspacePage eventId={eventId} permissions={permissions} />;
+  return <TaskWorkspacePage eventId={eventId} permissions={permissions} currentUserId={currentUserId} />;
 }
 
 /**

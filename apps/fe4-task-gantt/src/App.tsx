@@ -10,13 +10,15 @@ export interface AppProps {
   client: ApiClient;
   eventId: string;
   permissions: readonly identity.PermissionKey[] | null;
+  /** current user id (FE2 /me) — scopes the persisted gantt view preferences. */
+  currentUserId?: string | null;
 }
 
-export function App({ client, eventId, permissions }: AppProps) {
+export function App({ client, eventId, permissions, currentUserId = null }: AppProps) {
   return (
     <QueryClientProvider client={qc}>
       <ApiClientProvider client={client}>
-        <TaskWorkspacePage eventId={eventId} permissions={permissions} />
+        <TaskWorkspacePage eventId={eventId} permissions={permissions} currentUserId={currentUserId} />
       </ApiClientProvider>
     </QueryClientProvider>
   );

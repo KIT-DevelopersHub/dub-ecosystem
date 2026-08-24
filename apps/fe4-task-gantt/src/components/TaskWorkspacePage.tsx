@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { task, common, identity } from "@dub/types";
 import type { gantt as ganttNs } from "@dub/types";
 import { Button } from "@dub/ui";
@@ -8,6 +8,15 @@ import { useGanttData } from "../api/useGanttData";
 import { useTeams } from "../api/useTeams";
 import { useTaskStore } from "../store/useTaskStore";
 import { emptyFilter, toListTasksQuery, type TaskFilterState } from "../domain/task-query";
+import {
+  applyPrefsToFilter,
+  clearPrefs,
+  defaultZoom,
+  filterToPrefs,
+  loadPrefs,
+  prefsScope,
+  savePrefs,
+} from "../domain/view-prefs";
 import { createUserCache, ensureUsers, type UserCache } from "../domain/user-cache";
 import { taskCapabilities } from "../domain/permissions";
 import { fieldErrorMap } from "../domain/error-mapping";
@@ -22,6 +31,12 @@ export interface TaskWorkspacePageProps {
   eventId: common.EventId;
   /** effectivePermissions from GET /api/v1/me (null = still loading -> deny). */
   permissions: readonly identity.PermissionKey[] | null;
+  /**
+   * Current user id (FE2 /me). Scopes the persisted gantt view preferences so a
+   * revisit restores *this* user's granularity/filter/team choice. null while
+   * /me is loading (falls back to an anonymous scope until it resolves).
+   */
+  currentUserId?: common.UserId | null;
 }
 
 /**
@@ -30,10 +45,21 @@ export interface TaskWorkspacePageProps {
  * edit/delete) wired through the optimistic store. The former list/board view
  * switch was removed — the gantt is the one canvas.
  */
-export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePageProps) {
+export function TaskWorkspacePage({ eventId, permissions, currentUserId = null }: TaskWorkspacePageProps) {
   const client = useApiClient();
   const store = useTaskStore();
-  const [filter, setFilter] = useState<TaskFilterState>(() => emptyFilter(eventId));
+  // Hydrate the view from this user+event's persisted preferences (granularity,
+  // status filter, archive toggle, team selection) so a revisit restores it.
+  const initialPrefs = useMemo(
+    () => loadPrefs(currentUserId, eventId),
+    // load once for the initial scope; scope changes are handled by the effect below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [filter, setFilter] = useState<TaskFilterState>(() =>
+    applyPrefsToFilter(emptyFilter(eventId), initialPrefs),
+  );
+  const [zoom, setZoom] = useState<ganttNs.GanttZoom>(() => initialPrefs?.zoom ?? defaultZoom());
   const [selected, setSelected] = useState<common.TaskId | null>(null);
   const [creating, setCreating] = useState(false);
   const [createPresetDue, setCreatePresetDue] = useState<string | null>(null);
@@ -49,6 +75,54 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
     void store.load(client, query);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
+
+  // ── View-preference persistence (per user + per event) ──────────────────────
+  // The persisted scope is (currentUserId, eventId). When it changes — most often
+  // when /me resolves null -> real user on a fresh load — re-hydrate the view from
+  // that scope's saved prefs. `skipNextPersist` swallows the one persist tick that
+  // fires on the scope-change commit *before* the reloaded state is applied, so we
+  // never clobber a scope's saved prefs with the previous scope's values.
+  const scope = prefsScope(currentUserId, eventId);
+  const hydratedScope = useRef(scope);
+  // Start true so the initial mount doesn't re-write the (already-persisted or
+  // untouched-default) state — a passive viewer never leaves a stored blob.
+  const skipNextPersist = useRef(true);
+
+  useEffect(() => {
+    if (hydratedScope.current === scope) return;
+    hydratedScope.current = scope;
+    skipNextPersist.current = true;
+    const p = loadPrefs(currentUserId, eventId);
+    setFilter(applyPrefsToFilter(emptyFilter(eventId), p));
+    setZoom(p?.zoom ?? defaultZoom());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope]);
+
+  useEffect(() => {
+    if (skipNextPersist.current) {
+      skipNextPersist.current = false;
+      return;
+    }
+    savePrefs(currentUserId, eventId, filterToPrefs(filter, zoom));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, filter, zoom]);
+
+  const onResetView = () => {
+    // Forget the saved view; swallow the persist tick the state reset would fire
+    // so storage stays cleared (a true reset, not "defaults re-saved").
+    skipNextPersist.current = true;
+    clearPrefs(currentUserId, eventId);
+    setFilter(emptyFilter(eventId));
+    setZoom(defaultZoom());
+  };
+
+  // Show the reset affordance only when the view actually deviates from defaults.
+  const viewChanged =
+    zoom !== defaultZoom() ||
+    filter.status.length > 0 ||
+    filter.includeArchived ||
+    filter.teamId !== undefined ||
+    filter.assigneeId !== undefined;
 
   const tasks = store.list();
 
@@ -205,6 +279,17 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
           onClear={() => setFilter(emptyFilter(eventId))}
           disabled={!caps.canRead}
         />
+        {viewChanged && (
+          <button
+            type="button"
+            className={styles.filterClear}
+            onClick={onResetView}
+            data-testid="fe4-viewprefs-reset"
+            title="表示設定（粒度・フィルタ・チーム）を初期状態に戻します"
+          >
+            表示設定をリセット
+          </button>
+        )}
       </div>
 
       {store.lastError && (
@@ -216,7 +301,8 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
       {filteredDto && (
         <GanttView
           dto={filteredDto}
-          zoom="week"
+          zoom={zoom}
+          onZoomChange={setZoom}
           truncated={filteredDto.rows.length >= 2000}
           onSchedule={caps.canWrite ? onSchedule : undefined}
           onSelect={setSelected}

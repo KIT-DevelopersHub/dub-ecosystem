@@ -79,3 +79,6 @@ export function createDevClient(): MockApiClient {
 }
 
 export const DEMO_PERMISSIONS: identity.PermissionKey[] = ["task:read", "task:write", "task:delete"];
+
+/** Standalone-dev "current user" — scopes the persisted gantt view preferences. */
+export const DEMO_USER_ID = "usr_alice";

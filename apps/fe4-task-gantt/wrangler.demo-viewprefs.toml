@@ -1,0 +1,24 @@
+# dub-demo-gantt-viewprefs — per-feature DEMO for the FE4 gantt "per-user view
+# preferences" change. Backend-free: the standalone FE4 build (src/main.tsx +
+# dev-seed MockApiClient) ships seeded events/tasks/gantt/teams and never calls a
+# real gateway — so this demo costs nothing and touches no shared slot.
+#
+# This is a DEDICATED, one-feature demo Worker (name below). It is NOT fe2-demo,
+# NOT staging, NOT production — deploying it never affects any shared environment.
+#
+# Build + deploy (assets-only, no `main`):
+#   pnpm --filter @dub/fe4-task-gantt build
+#   export CLOUDFLARE_API_TOKEN=$(cat /Users/kota/DubVault/secrets/cf-token.txt)
+#   npx wrangler@4.35.0 deploy --config apps/fe4-task-gantt/wrangler.demo-viewprefs.toml
+#
+# Liveness marker (in dist/index.html): gantt-viewprefs-persist-20260824
+name = "dub-demo-gantt-viewprefs"
+compatibility_date = "2026-08-01"
+
+[assets]
+directory = "./dist"
+# SPA fallback so a hard refresh on any client route still boots the app.
+not_found_handling = "single-page-application"
+
+[observability]
+enabled = true
