@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "gantt-enddate",
+  "worker": "dub-demo-gantt-enddate",
+  "url": "https://dub-demo-gantt-enddate.developershub-site.workers.dev",
+  "deployedSha": "5d9e881",
+  "branch": "feat/fe4-enddate-label-37",
+  "actor": "Claude (kota)",
+  "markers": ["終了日・依存・進捗をひとつのタイムラインで管理します"],
+  "live": true,
+  "verifiedAt": "2026-08-26T04:33:30Z",
+  "updatedAt": "2026-08-26T04:33:30Z",
+  "note": "判断37: 期日/期限ラベルを終了日に統一(fe4 detail panel + 全画面)"
+}
