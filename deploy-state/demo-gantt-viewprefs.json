@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "gantt-viewprefs",
+  "worker": "dub-demo-gantt-viewprefs",
+  "url": "https://dub-demo-gantt-viewprefs.developershub-site.workers.dev",
+  "deployedSha": "7ebe6ad",
+  "branch": "fe-gantt-viewpref-1787970207",
+  "actor": "ko-tarou",
+  "markers": ["fe4-view-reset"],
+  "live": true,
+  "verifiedAt": "2026-08-29T02:31:06Z",
+  "updatedAt": "2026-08-29T02:31:06Z",
+  "note": "gantt view prefs persistence (zoom/filter/team/archive + reset)"
+}
