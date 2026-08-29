@@ -247,6 +247,42 @@ describe("TaskListView LoadMore (design test 1)", () => {
   });
 });
 
+describe("TaskListView rich empty state + CTA (goal ⑥)", () => {
+  it("renders the rich empty state at 0 tasks and the CTA opens create when allowed", () => {
+    const onCreate = vi.fn();
+    render(
+      <TaskListView
+        tasks={[]}
+        users={createUserCache()}
+        hasMore={false}
+        onLoadMore={() => {}}
+        onOpen={() => {}}
+        canCreate
+        onCreate={onCreate}
+      />,
+    );
+    expect(screen.getByTestId("fe4-tasks-empty")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("fe4-tasks-empty-create"));
+    expect(onCreate).toHaveBeenCalledOnce();
+  });
+
+  it("hides the CTA when the user cannot create, but still shows the empty state", () => {
+    render(
+      <TaskListView tasks={[]} users={createUserCache()} hasMore={false} onLoadMore={() => {}} onOpen={() => {}} onCreate={() => {}} />,
+    );
+    expect(screen.getByTestId("fe4-tasks-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("fe4-tasks-empty-create")).toBeNull();
+  });
+
+  it("shows a skeleton (not the empty state) while first-loading", () => {
+    render(
+      <TaskListView tasks={[]} users={createUserCache()} hasMore={false} onLoadMore={() => {}} onOpen={() => {}} loading />,
+    );
+    expect(screen.getByTestId("fe4-list-loading")).toBeInTheDocument();
+    expect(screen.queryByTestId("fe4-tasks-empty")).toBeNull();
+  });
+});
+
 describe("TaskBoardView (design test 10)", () => {
   it("renders all 5 columns; read-only disables cards", () => {
     render(
@@ -261,5 +297,31 @@ describe("TaskBoardView (design test 10)", () => {
       expect(screen.getByTestId(`fe4-column-${col}`)).toBeInTheDocument();
     }
     expect(screen.getByTestId("fe4-column-todo")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("renders the rich empty state + CTA when every column is empty (goal ⑥)", () => {
+    const onCreate = vi.fn();
+    render(
+      <TaskBoardView
+        tasksByStatus={() => []}
+        getTask={() => undefined}
+        onMove={() => {}}
+        canWrite
+        onCreate={onCreate}
+      />,
+    );
+    expect(screen.getByTestId("fe4-board-empty")).toBeInTheDocument();
+    // the five columns are replaced by the onboarding empty state
+    expect(screen.queryByTestId("fe4-column-todo")).toBeNull();
+    fireEvent.click(screen.getByTestId("fe4-board-empty-create"));
+    expect(onCreate).toHaveBeenCalledOnce();
+  });
+
+  it("hides the empty-state CTA for read-only users", () => {
+    render(
+      <TaskBoardView tasksByStatus={() => []} getTask={() => undefined} onMove={() => {}} canWrite={false} onCreate={() => {}} />,
+    );
+    expect(screen.getByTestId("fe4-board-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("fe4-board-empty-create")).toBeNull();
   });
 });

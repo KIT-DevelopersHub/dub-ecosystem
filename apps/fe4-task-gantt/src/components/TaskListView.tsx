@@ -1,4 +1,5 @@
 import type { task, common } from "@dub/types";
+import { Button, EmptyState, SkeletonTable } from "@dub/ui";
 import type { UserCache } from "../domain/user-cache";
 import { displayName } from "../domain/user-cache";
 import { TaskStatusBadge } from "./TaskStatusBadge";
@@ -13,10 +14,48 @@ export interface TaskListViewProps {
   loading?: boolean;
   /** taskId -> WBS number label (e.g. "AA-1-1"); absent ⇒ no badge column. */
   numberById?: ReadonlyMap<common.TaskId, string>;
+  /** Open the task-create flow from the empty-state CTA. Absent ⇒ no CTA (still shows
+   *  the rich empty state). */
+  onCreate?: () => void;
+  /** Gate the empty-state CTA the same way the toolbar「作成」button is gated
+   *  (task:write). false/absent hides the CTA but keeps the explanatory empty state. */
+  canCreate?: boolean;
 }
 
 /** Table list + cursor "さらに読み込む" (no auto infinite-scroll — FE1 LoadMore). */
-export function TaskListView({ tasks, users, hasMore, onLoadMore, onOpen, loading, numberById }: TaskListViewProps) {
+export function TaskListView({ tasks, users, hasMore, onLoadMore, onOpen, loading, numberById, onCreate, canCreate }: TaskListViewProps) {
+  // Loading is judged FIRST — never flash the empty state while the first page is in
+  // flight (FE1 §5): show a table skeleton until rows (or a confirmed empty) arrive.
+  if (loading && tasks.length === 0) {
+    return (
+      <div data-testid="fe4-list-loading">
+        <SkeletonTable rows={6} columns={4} />
+      </div>
+    );
+  }
+
+  // Rich empty state doubles as first-run onboarding: icon + what this view is + a
+  // primary CTA into the existing create flow (gated like the toolbar button).
+  if (tasks.length === 0) {
+    return (
+      <EmptyState
+        icon="list"
+        title="タスクがまだありません"
+        description="このイベントのタスクはまだ登録されていません。最初のタスクを作成すると、一覧・ボード・ガントに反映されます。"
+        testId="fe4-tasks-empty"
+        {...(canCreate && onCreate
+          ? {
+              action: (
+                <Button iconLeft={<span aria-hidden>＋</span>} onClick={onCreate} testId="fe4-tasks-empty-create">
+                  タスクを作成
+                </Button>
+              ),
+            }
+          : {})}
+      />
+    );
+  }
+
   return (
     <div data-testid="fe4-list-view">
       <table className={styles.table}>

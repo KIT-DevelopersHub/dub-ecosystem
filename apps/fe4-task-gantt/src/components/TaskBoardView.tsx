@@ -1,5 +1,6 @@
 import { DndContext, useDraggable, useDroppable, type DragEndEvent } from "@dnd-kit/core";
 import type { task, common } from "@dub/types";
+import { Button, EmptyState } from "@dub/ui";
 import { BOARD_COLUMNS, canTransition } from "../domain/status-transitions";
 import { TaskStatusBadge } from "./TaskStatusBadge";
 import styles from "../styles/app.module.css";
@@ -60,9 +61,11 @@ export interface TaskBoardViewProps {
   getTask: (id: common.TaskId) => task.Task | undefined;
   onMove: (id: common.TaskId, to: task.TaskStatus) => void;
   canWrite: boolean;
+  /** Open the task-create flow from the empty-state CTA. Absent ⇒ no CTA. */
+  onCreate?: () => void;
 }
 
-export function TaskBoardView({ tasksByStatus, getTask, onMove, canWrite }: TaskBoardViewProps) {
+export function TaskBoardView({ tasksByStatus, getTask, onMove, canWrite, onCreate }: TaskBoardViewProps) {
   // active card's status decides which columns are drop-eligible (TASK_STATUS_TRANSITIONS)
   const onDragEnd = (e: DragEndEvent) => {
     const id = String(e.active.id);
@@ -72,6 +75,30 @@ export function TaskBoardView({ tasksByStatus, getTask, onMove, canWrite }: Task
     if (!t || !canTransition(t.status, to) || t.status === to) return;
     onMove(id, to);
   };
+
+  // Every column empty ⇒ rich empty state instead of five bare columns (first-run
+  // onboarding). CTA gated by canWrite (drag/move already is), mirroring the list view.
+  const isEmpty = BOARD_COLUMNS.every((s) => tasksByStatus(s).length === 0);
+  if (isEmpty) {
+    return (
+      <EmptyState
+        icon="check-square"
+        title="タスクがまだありません"
+        description="ボードに表示するタスクがありません。タスクを作成すると、状態ごとの列（未着手・進行中・完了…）に並びます。"
+        testId="fe4-board-empty"
+        {...(canWrite && onCreate
+          ? {
+              action: (
+                <Button iconLeft={<span aria-hidden>＋</span>} onClick={onCreate} testId="fe4-board-empty-create">
+                  タスクを作成
+                </Button>
+              ),
+            }
+          : {})}
+      />
+    );
+  }
+
   return (
     <DndContext onDragEnd={onDragEnd}>
       <div className={styles.board} data-testid="fe4-board-view">
