@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { event } from "@dub/types";
-import { Button, Icon, LoadMore, SkeletonCard } from "@dub/ui";
+import { Button, Icon, EmptyState, LoadMore, SkeletonCard } from "@dub/ui";
 import { useCan } from "../contracts/fe2";
 import { useNavigation } from "../contracts/navigation";
 import { useEventsQuery } from "../hooks/useEventQueries";
@@ -73,7 +73,33 @@ export function EventListPage() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className={styles.emptyState}>イベントがありません</div>
+        // Rich, guiding empty state doubles as first-run onboarding (FRONTEND_GUIDE §5):
+        // icon + one helpful sentence + a primary CTA to create the first event. The CTA
+        // mirrors the header's `canWrite` gate — read-only users see guidance without it.
+        <EmptyState
+          icon="calendar"
+          title={filter.phase || filter.includeArchived ? "条件に一致するイベントがありません" : "まだイベントがありません"}
+          description={
+            filter.phase || filter.includeArchived
+              ? "フィルターを変更すると、ほかのイベントが表示される場合があります。"
+              : canWrite
+                ? "最初のイベントを作成して、アクションやタスク・チャットの管理を始めましょう。"
+                : "イベントが作成されると、ここに一覧で表示されます。"
+          }
+          action={
+            canWrite && !filter.phase && !filter.includeArchived ? (
+              <Button
+                iconLeft={<Icon name="plus" />}
+                variant="primary"
+                onClick={() => setCreateOpen(true)}
+                testId="fe3-events-empty-create"
+              >
+                イベントを作成
+              </Button>
+            ) : undefined
+          }
+          testId="fe3-events-empty"
+        />
       ) : (
         <div className={styles.grid}>
           {items.map((ev) => (

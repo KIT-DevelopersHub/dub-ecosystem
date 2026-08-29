@@ -33,6 +33,29 @@ describe("EventListPage (test observations #1, #2, #8, #9)", () => {
     await waitFor(() => expect(nav.navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/events\/evt_/)));
   });
 
+  it("write user sees rich empty state with CTA that opens create (#6 onboarding)", async () => {
+    setAuth(["event:read", "event:write"]);
+    const api = createMockEventApi({ events: 0 });
+    renderWithProviders(<EventListPage />, { api });
+
+    const empty = await screen.findByTestId("fe3-events-empty");
+    expect(empty).toBeInTheDocument();
+    expect(empty).toHaveTextContent("まだイベントがありません");
+
+    const cta = screen.getByTestId("fe3-events-empty-create");
+    await userEvent.click(cta);
+    expect(await screen.findByTestId("fe3-eventlist-create-title")).toBeInTheDocument();
+  });
+
+  it("read-only user sees rich empty state without CTA (#6/#8)", async () => {
+    setAuth(["event:read"]);
+    const api = createMockEventApi({ events: 0 });
+    renderWithProviders(<EventListPage />, { api });
+
+    expect(await screen.findByTestId("fe3-events-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("fe3-events-empty-create")).toBeNull();
+  });
+
   it("phase filter is reflected via setSearch (#9)", async () => {
     setAuth(["event:read"]);
     const nav = makeNav();
