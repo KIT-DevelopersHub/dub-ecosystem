@@ -3,12 +3,12 @@
   "slug": "gantt-enddate",
   "worker": "dub-demo-gantt-enddate",
   "url": "https://dub-demo-gantt-enddate.developershub-site.workers.dev",
-  "deployedSha": "5d9e881",
-  "branch": "feat/fe4-enddate-label-37",
-  "actor": "Claude (kota)",
-  "markers": ["終了日・依存・進捗をひとつのタイムラインで管理します"],
+  "deployedSha": "1e303be",
+  "branch": "fe4-date-unify-37",
+  "actor": "ko-tarou",
+  "markers": ["fe4-mytask-detail-start"],
   "live": true,
-  "verifiedAt": "2026-08-26T04:33:30Z",
-  "updatedAt": "2026-08-26T04:33:30Z",
-  "note": "判断37: 期日/期限ラベルを終了日に統一(fe4 detail panel + 全画面)"
+  "verifiedAt": "2026-08-29T03:56:24Z",
+  "updatedAt": "2026-08-29T03:56:24Z",
+  "note": "判断37: 日付フィールド共通化+開始日を横並びで統一(DateRangeFields)"
 }
