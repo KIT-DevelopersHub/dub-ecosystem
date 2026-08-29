@@ -1994,7 +1994,77 @@ function createMembersStore() {
 
 /** A `fetch` that serves the demo feature surface, delegating boot + unknown
  *  routes to the offline boot mock. Feed to createApiClient({ fetchImpl }). */
+// ── Demo-only state toggles (?demoState=empty|loading) ──────────────────────────
+// A showcase build seeds representative data, so the skeleton-loading and rich
+// empty states never appear naturally. These read-only toggles let a reviewer (and
+// screenshots) reproduce them on demand WITHOUT touching real behavior:
+//   ?demoState=loading → feature CONTENT reads hang, holding every list/detail on
+//                         its skeleton (boot + auto-login are untouched).
+//   ?demoState=empty   → primary list reads return an empty envelope, so each app
+//                         shows its rich empty state / first-run onboarding CTA.
+// Anything else (default) is the normal seeded demo.
+type DemoState = "normal" | "empty" | "loading";
+
+function readDemoState(): DemoState {
+  try {
+    const search = globalThis.location?.search ?? "";
+    const v = new URLSearchParams(search).get("demoState");
+    return v === "empty" || v === "loading" ? v : "normal";
+  } catch {
+    return "normal";
+  }
+}
+
+const FEATURE_CONTENT_PREFIXES = [
+  "/api/v1/chat",
+  "/api/v1/mail",
+  "/api/v1/events",
+  "/api/v1/tasks",
+  "/api/v1/gantt",
+  "/api/v1/identity",
+  "/api/v1/notifications",
+  "/api/v1/members",
+  "/api/v1/driveshare",
+];
+
+/** A feature content read (list/detail) — the surfaces that render skeletons.
+ *  Boot endpoints (/me, /bff/home, /auth/*) are intentionally excluded so the
+ *  shell still renders and auto-login still works under ?demoState=loading. */
+function isFeatureContentPath(pathname: string): boolean {
+  return FEATURE_CONTENT_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+/** Empty envelope for a primary list read, or null to fall through (details,
+ *  mutations and non-list reads keep working under ?demoState=empty). */
+function emptyDemoOverride(pathname: string): Response | null {
+  switch (pathname) {
+    case "/api/v1/chat/channels":
+      return json([]); // raw array per fe6 contract → no channels (onboarding CTA)
+    case "/api/v1/chat/unread":
+      return json([]);
+    case "/api/v1/mail/messages":
+    case "/api/v1/mail/sent":
+      return json(page([]));
+    case "/api/v1/mail/flags":
+      return json({ items: [] });
+    case "/api/v1/events":
+      return json(page([]));
+    case "/api/v1/tasks":
+      return json(page([]));
+    case "/api/v1/gantt":
+      return json({ eventId: "evt_demo" as gantt.GanttChartDTO["eventId"], rows: [], dependencies: [] });
+    case "/api/v1/identity/users":
+      return json(page([]));
+    case "/api/v1/notifications/inbox":
+      return json(page([]));
+    default:
+      return null;
+  }
+}
+
 export function createDemoFetch(): typeof fetch {
+  const demoState = readDemoState();
+  const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
   const boot = createMockFetch({
     me: DEMO_ME,
     home: {
@@ -2049,6 +2119,17 @@ export function createDemoFetch(): typeof fetch {
         parsedBody = JSON.parse(init.body);
       } catch {
         parsedBody = undefined;
+      }
+    }
+    // Demo-only state toggles: hold the skeleton (loading) or return an empty list
+    // (empty) for feature CONTENT reads, so the loading & empty states are inspectable.
+    // Boot endpoints are excluded (isFeatureContentPath) so the shell + auto-login work.
+    if (demoState !== "normal" && method === "GET" && isFeatureContentPath(url.pathname)) {
+      if (demoState === "loading") {
+        await sleep(120000); // effectively persistent for inspection; resolves eventually
+      } else {
+        const empty = emptyDemoOverride(url.pathname);
+        if (empty) return empty;
       }
     }
     // /me reflects the ACTIVE demo account (localStorage-selected) so switching accounts
