@@ -211,6 +211,19 @@ describe("GmailApp (hydrates from the gateway)", () => {
     expect(screen.queryByText(/キックオフ/)).not.toBeInTheDocument();
   });
 
+  it("shows a skeleton (not the empty state) while the initial sync is in flight", async () => {
+    // listInbox never resolves → the store stays un-hydrated, so the list must show
+    // the skeleton and MUST NOT flash the「メールはありません」empty state (FE1 §5).
+    const api = fakeApi({
+      listInbox: vi.fn().mockReturnValue(new Promise(() => {})),
+      listSent: vi.fn().mockReturnValue(new Promise(() => {})),
+    });
+    render(wrap(<GmailApp />, api));
+    expect(screen.getByTestId("fe2-mail-gmail-skeleton")).toBeInTheDocument();
+    expect(screen.queryByTestId("fe2-mail-inbox-empty")).toBeNull();
+    expect(screen.queryAllByTestId("fe2-mail-inbox-item")).toHaveLength(0);
+  });
+
   it("shows the empty state when the gateway returns no mail (no demo fallback)", async () => {
     const api = fakeApi({
       listInbox: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),

@@ -45,6 +45,9 @@ export interface MailState {
   undo: UndoState | null;
   /** Bumped to ask the hydration hook to re-fetch inbox+sent (e.g. after a send). */
   syncNonce: number;
+  /** False until the first gateway sync settles. Gates the list skeleton so an empty
+   *  list during the initial load reads as「読み込み中」not「メールはありません」(FE1 §5). */
+  hydrated: boolean;
 }
 
 export type MailAction =
@@ -74,7 +77,8 @@ export type MailAction =
   | { type: "HYDRATE"; threads: MailThreadModel[]; me?: MailPerson } // replace threads from the gateway
   | { type: "SET_THREAD_MESSAGES"; threadId: string; messages: MailMsg[] } // fill full bodies on open
   | { type: "APPLY_FLAGS"; flags: { threadId: string; starred: boolean; archived: boolean; trashed: boolean; purged: boolean }[] } // restore server-persisted star/archive/trash/purge
-  | { type: "REQUEST_SYNC" }; // ask the hydration hook to re-fetch (post-send)
+  | { type: "REQUEST_SYNC" } // ask the hydration hook to re-fetch (post-send)
+  | { type: "SYNC_SETTLED" }; // first gateway sync finished (success or failure) → drop the skeleton
 
 let seq = 0;
 const uid = (p: string): string => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
@@ -276,6 +280,7 @@ export function reducer(state: MailState, action: MailAction): MailState {
         ...(action.me ? { me: action.me } : {}),
         checked: new Set(),
         undo: null,
+        hydrated: true,
         openThreadId: action.threads.some((t) => t.id === state.openThreadId) ? state.openThreadId : null,
       };
     case "SET_THREAD_MESSAGES":
@@ -302,6 +307,8 @@ export function reducer(state: MailState, action: MailAction): MailState {
     }
     case "REQUEST_SYNC":
       return { ...state, syncNonce: state.syncNonce + 1 };
+    case "SYNC_SETTLED":
+      return state.hydrated ? state : { ...state, hydrated: true };
     default:
       return state;
   }
@@ -321,6 +328,7 @@ export const initialMailState: MailState = {
   composes: [],
   undo: null,
   syncNonce: 0,
+  hydrated: false,
 };
 
 const MailStoreCtx = createContext<{ state: MailState; dispatch: Dispatch<MailAction> } | null>(null);

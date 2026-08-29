@@ -52,6 +52,10 @@ export function useMailSync(): void {
         flagsReady.current = true;
       } catch {
         /* keep existing state; the list simply stays as-is */
+      } finally {
+        // Drop the initial skeleton once the first sync settles, even on failure,
+        // so a gateway error falls through to the empty state rather than spinning.
+        if (alive) dispatch({ type: "SYNC_SETTLED" });
       }
     })();
     return () => {

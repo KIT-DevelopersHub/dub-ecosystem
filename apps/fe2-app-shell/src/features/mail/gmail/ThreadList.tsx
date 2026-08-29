@@ -16,8 +16,41 @@ import {
   type Label,
   type MailThreadModel,
 } from "./mailModel.ts";
+import { Skeleton } from "@dub/ui";
 import { MailIcon } from "./icons.tsx";
 import { useMailStore } from "./useMailStore.tsx";
+
+/** Initial-load placeholder shaped like the dense thread rows (checkbox · star ·
+ *  avatar · sender · subject · date), so a loading inbox never flashes the empty
+ *  state (FE1 §5 loading principle). */
+function MailListSkeleton(): JSX.Element {
+  return (
+    <div role="status" aria-label="読み込み中" data-testid="fe2-mail-gmail-skeleton" style={{ flex: 1, overflowY: "hidden" }}>
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div
+          key={i}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            height: 40,
+            padding: "0 12px 0 8px",
+            borderBottom: "1px solid var(--dub-color-border-default)",
+          }}
+        >
+          <Skeleton variant="rect" width={16} height={16} radius="3px" />
+          <Skeleton variant="rect" width={18} height={18} radius="3px" />
+          <Skeleton variant="circle" width={24} />
+          <Skeleton variant="text" width={140} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <Skeleton variant="text" width={`${45 + ((i * 11) % 40)}%`} />
+          </span>
+          <Skeleton variant="text" width={40} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** Confirm "完全に削除" (permanent, per-user, no restore). Returns true to proceed. Kept as a
  *  plain window.confirm so the irreversible action always demands an explicit OK; in a
@@ -348,7 +381,9 @@ export function ThreadList(): JSX.Element {
         )}
       </div>
 
-      {visible.length === 0 ? (
+      {!state.hydrated ? (
+        <MailListSkeleton />
+      ) : visible.length === 0 ? (
         <div
           data-testid="fe2-mail-inbox-empty"
           style={{
