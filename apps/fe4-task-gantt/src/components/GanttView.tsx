@@ -26,6 +26,7 @@ import {
   dayAtX,
   extendWindow,
   initialWindow,
+  milestoneMarkers,
   parentEnclosures,
   pxToDays,
   rollupRowDates,
@@ -113,6 +114,14 @@ export interface GanttViewProps {
    *  moves together, contiguous + in order. `draggedId` = grabbed row, `overId` = drop target.
    *  手動 mode only. Absent ⇒ a group drag falls back to a single-row `onReorder`. */
   onBulkReorderTo?: (ids: readonly common.TaskId[], draggedId: common.TaskId, overId: common.TaskId) => void;
+  /** Zero-slack (critical-path) task ids: their bars + the connectors between two
+   *  critical tasks are emphasised so the schedule-driving chain (遅延リスク) stands out.
+   *  Absent/empty ⇒ no emphasis (CPM not computed). */
+  criticalTaskIds?: ReadonlySet<common.TaskId>;
+  /** Timeline milestones (deadlines / phase gates) drawn as diamonds + guide lines. */
+  milestones?: readonly gantt.GanttMilestone[];
+  /** Open the milestone-create flow (optional date preset from a click). Absent ⇒ no create. */
+  onCreateMilestone?: (dateISO: common.ISODateTime | null) => void;
   canWrite?: boolean;
 }
 
@@ -272,6 +281,9 @@ export function GanttView({
   onBulkShiftDays,
   onBulkMoveVertical,
   onBulkReorderTo,
+  criticalTaskIds,
+  milestones,
+  onCreateMilestone,
   canWrite = true,
 }: GanttViewProps) {
   const [zoom, setZoom] = useState<gantt.GanttZoom>(zoomProp);
@@ -574,6 +586,9 @@ export function GanttView({
           dropOntoBar: toAgg,
           dropEdgeY: fromAbove ? toBarTop : toBarBottom,
           aggregated,
+          // A connector is critical when BOTH real endpoints are zero-slack tasks —
+          // i.e. it is an edge of the critical chain, so it is drawn emphasised.
+          critical: !!criticalTaskIds && criticalTaskIds.has(d.fromTaskId) && criticalTaskIds.has(d.toTaskId),
           mid: aggregated,
           tip: aggregated
             ? `依存（集約）: ${titleById.get(fromId) ?? fromId} → ${titleById.get(toId) ?? toId}（折りたたみ中の子タスク・親バー上辺/下辺を指しています）`
@@ -581,7 +596,10 @@ export function GanttView({
         };
       })
       .filter((s): s is NonNullable<typeof s> => s !== null);
-  }, [dto.dependencies, barById, titleById, visibleAnchor]);
+  }, [dto.dependencies, barById, titleById, visibleAnchor, criticalTaskIds]);
+
+  // Milestone diamonds/guide-lines projected onto the axis (pure geometry).
+  const milestoneAnchors = useMemo(() => milestoneMarkers(milestones, win), [milestones, win]);
 
   // 内包バー (experimental): an open parent's bar GROWS vertically to cover its
   // subtree, so the parent visually CONTAINS its children instead of sitting in a
@@ -753,12 +771,14 @@ export function GanttView({
     const cls = status ? STATUS_BAR_CLASS[status] : "";
     const dragging = drag?.taskId === taskId && movedRef.current ? styles.barDragging : "";
     const selected = selectedIds.has(taskId) ? styles.barSelected : "";
+    // Zero-slack tasks: an emphasised ring so the schedule-driving chain reads at a glance.
+    const critical = criticalTaskIds?.has(taskId) ? styles.barCritical : "";
     // Parent (work-package) rows keep the rollup behaviour (their span still auto-
     // encloses their children) but render as an ordinary, legible task bar — the
     // hollow "bracket summary" look was reverted per feedback #97 (見づらい). The
     // parent/child vs dependency distinction is carried by indent + tree lines +
     // the dashed dependency arrows + the legend, not by a special bar shape.
-    return `${styles.bar} ${cls} ${dragging} ${selected}`;
+    return `${styles.bar} ${cls} ${dragging} ${selected} ${critical}`;
   };
 
   // ---- left-pane resize ----
@@ -1040,6 +1060,18 @@ export function GanttView({
           </svg>
           依存（前工程 → 後工程）
         </span>
+        {criticalTaskIds && criticalTaskIds.size > 0 && (
+          <span className={styles.tlGuideItem} data-testid="fe4-gantt-legend-critical">
+            <span className={styles.tlGuideCritical} aria-hidden />
+            クリティカルパス（遅延が全体に波及）
+          </span>
+        )}
+        {milestones && milestones.length > 0 && (
+          <span className={styles.tlGuideItem} data-testid="fe4-gantt-legend-milestone">
+            <span className={styles.tlGuideMilestone} aria-hidden />
+            マイルストーン（節目・期限）
+          </span>
+        )}
       </div>
 
       {truncated && (
@@ -1176,6 +1208,11 @@ export function GanttView({
                     ＋ 新規タスク
                   </button>
                 )}
+                {editing && onCreateMilestone && (
+                  <button type="button" className={styles.tlAddMilestone} style={{ height: ROW_HEIGHT }} onClick={() => onCreateMilestone(null)} data-testid="fe4-gantt-add-milestone">
+                    ◇ マイルストーン
+                  </button>
+                )}
                 <div className={styles.tlResizer} onPointerDown={onResizerDown} aria-hidden />
               </div>
             )}
@@ -1199,6 +1236,28 @@ export function GanttView({
                   ))}
                 </div>
               </div>
+
+              {/* milestone diamonds pinned to the date axis (header bottom tier) */}
+              {milestoneAnchors.length > 0 && (
+                <div className={styles.tlMilestoneLayer} style={{ top: HEADER_TOP, height: HEADER_BOTTOM }} data-testid="fe4-gantt-milestones">
+                  {milestoneAnchors.map((m) => (
+                    <button
+                      key={`ms-${m.id}`}
+                      type="button"
+                      className={styles.tlMilestoneFlag}
+                      style={{ left: m.x }}
+                      title={`マイルストーン: ${m.title}`}
+                      data-testid={`fe4-gantt-milestone-${m.id}`}
+                      onClick={() => {
+                        if (m.taskId && interactive) onSelect?.(m.taskId as common.TaskId);
+                      }}
+                    >
+                      <span className={styles.tlMilestoneDiamond} aria-hidden />
+                      <span className={styles.tlMilestoneLabel}>{m.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {collapsed && (
                 <button type="button" className={styles.tlExpandBtn} onClick={() => setCollapsed(false)} title="リストを開く" aria-label="リストを開く">
@@ -1262,6 +1321,9 @@ export function GanttView({
                       <marker id="fe4-arrow" markerWidth="9" markerHeight="9" refX="6" refY="4.5" orient="auto">
                         <path d="M0,0 L7,4.5 L0,9 Z" className={styles.tlDepArrow} />
                       </marker>
+                      <marker id="fe4-arrow-critical" markerWidth="9" markerHeight="9" refX="6" refY="4.5" orient="auto">
+                        <path d="M0,0 L7,4.5 L0,9 Z" className={styles.tlDepArrowCritical} />
+                      </marker>
                     </defs>
                     {segs.map((s) => {
                       // Vertical-first routing (縦→横): drop DOWN/UP out of the predecessor
@@ -1274,14 +1336,18 @@ export function GanttView({
                       const d = s.dropOntoBar
                         ? `M ${s.x1} ${s.y1} V ${(s.y1 + s.dropEdgeY) / 2} H ${s.x2} V ${s.dropEdgeY}`
                         : `M ${s.x1} ${s.y1} V ${s.y2} H ${s.x2}`;
-                      const cls = s.aggregated ? `${styles.tlDep} ${styles.tlDepAgg}` : styles.tlDep;
+                      const cls = [
+                        styles.tlDep,
+                        s.aggregated ? styles.tlDepAgg : "",
+                        s.critical ? styles.tlDepCritical : "",
+                      ].filter(Boolean).join(" ");
                       return (
                         <path
                           key={s.id}
                           d={d}
                           fill="none"
                           className={cls}
-                          markerEnd="url(#fe4-arrow)"
+                          markerEnd={s.critical ? "url(#fe4-arrow-critical)" : "url(#fe4-arrow)"}
                           data-testid={`fe4-gantt-dep-${s.id}`}
                           data-aggregated={s.aggregated ? "1" : undefined}
                           data-mid-anchor={s.mid ? "true" : undefined}
@@ -1295,6 +1361,18 @@ export function GanttView({
 
                 {/* today line */}
                 <div className={styles.tlToday} style={{ left: tX, height: rowsH }} data-testid="fe4-gantt-today" aria-hidden />
+
+                {/* milestone guide lines (deadlines / phase gates) — a dashed vertical
+                    marker down the whole chart so slip against a fixed date is visible. */}
+                {milestoneAnchors.map((m) => (
+                  <div
+                    key={`msl-${m.id}`}
+                    className={styles.tlMilestoneLine}
+                    style={{ left: m.x, height: rowsH }}
+                    data-testid={`fe4-gantt-milestone-line-${m.id}`}
+                    aria-hidden
+                  />
+                ))}
 
                 {/* bars */}
                 {bars.map((b) => {

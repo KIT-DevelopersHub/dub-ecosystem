@@ -138,6 +138,22 @@ export function patchGanttRow(
   });
 }
 
+/** Create a timeline milestone (deadline / phase gate) for the event. Additive to the
+ *  gantt read model — the created marker surfaces in the next getGantt(Fresh). */
+export function createGanttMilestone(
+  client: ApiClient,
+  eventId: common.EventId,
+  body: { title: string; date: common.ISODateTime; taskId?: common.TaskId | null },
+): Promise<gantt.GanttMilestone> {
+  const query: gantt.GetGanttQuery = { eventId };
+  return client.request<gantt.GanttMilestone>({
+    method: "POST",
+    path: `${P}/gantt/milestones`,
+    query: { ...query },
+    body,
+  });
+}
+
 export function getGanttDependencies(
   client: ApiClient,
   eventId: common.EventId,

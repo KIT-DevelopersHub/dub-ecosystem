@@ -190,8 +190,22 @@ const GANTT: Record<string, gantt.GanttChartDTO> = {
       { taskId: "tsk_5", title: "運営ツール名簿連携", startsAt: "2026-07-29T00:00:00Z", endsAt: "2026-08-06T00:00:00Z", progressPercent: 30, assigneeId: ME_ID },
       { taskId: "tsk_6", title: "当日タイムテーブル作成", startsAt: "2026-08-01T00:00:00Z", endsAt: "2026-08-08T00:00:00Z", progressPercent: 0, assigneeId: "usr_bob" },
     ],
+    // A schedule-driving chain 請求送付 → 登壇確定 → レイアウト → タイムテーブル so the
+    // critical-path emphasis (red bars + solid red connectors) reads end-to-end; 名簿連携
+    // branches into タイムテーブル but has slack (non-critical).
     dependencies: [
-      { id: "tsk_2->tsk_1", fromTaskId: "tsk_1", toTaskId: "tsk_2", type: "FS", lagDays: 0 },
+      { id: "tsk_3->tsk_1", fromTaskId: "tsk_3", toTaskId: "tsk_1", type: "FS", lagDays: 0 },
+      { id: "tsk_1->tsk_2", fromTaskId: "tsk_1", toTaskId: "tsk_2", type: "FS", lagDays: 0 },
+      { id: "tsk_2->tsk_6", fromTaskId: "tsk_2", toTaskId: "tsk_6", type: "FS", lagDays: 0 },
+      { id: "tsk_5->tsk_6", fromTaskId: "tsk_5", toTaskId: "tsk_6", type: "FS", lagDays: 0 },
+    ],
+    // Zero-slack chain (any slip here slips 開催): 請求→登壇確定→レイアウト→タイムテーブル.
+    criticalTaskIds: ["tsk_3", "tsk_1", "tsk_2", "tsk_6"],
+    // Fixed date markers (節目/期限) drawn as diamonds + guide lines.
+    milestones: [
+      { id: "ms_prep", title: "準備開始", date: "2026-07-27T00:00:00Z" },
+      { id: "ms_venue", title: "会場レイアウト確定", date: "2026-08-04T00:00:00Z", taskId: "tsk_2" },
+      { id: "ms_open", title: "カンファレンス開催", date: "2026-08-10T00:00:00Z" },
     ],
   },
   evt_3: {
@@ -204,6 +218,10 @@ const GANTT: Record<string, gantt.GanttChartDTO> = {
     ],
     dependencies: [
       { id: "hk_1->hk_4", fromTaskId: "hk_1", toTaskId: "hk_4", type: "FS", lagDays: 0 },
+    ],
+    criticalTaskIds: ["hk_1", "hk_4"],
+    milestones: [
+      { id: "ms_hk_open", title: "Hackit 本戦", date: "2026-09-20T00:00:00Z", taskId: "hk_4" },
     ],
   },
 };
@@ -1167,6 +1185,21 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
   }
 
   if (method === "POST") {
+    // Create a gantt milestone (節目/期限). Pushed onto the in-session DTO so it persists
+    // across refetches/reloads within the session (a reload of the whole app resets).
+    if (pathname === "/api/v1/gantt/milestones") {
+      const ev = url.searchParams.get("eventId") ?? url.searchParams.get("event") ?? "evt_1";
+      const b = (body ?? {}) as { title?: string; date?: string; taskId?: string | null };
+      const created: gantt.GanttMilestone = {
+        id: `ms_${Math.random().toString(36).slice(2, 8)}`,
+        title: String(b.title ?? "マイルストーン"),
+        date: (b.date ?? new Date().toISOString()) as gantt.GanttMilestone["date"],
+        ...(b.taskId ? { taskId: b.taskId as gantt.GanttMilestone["taskId"] } : {}),
+      };
+      const dto = GANTT[ev];
+      if (dto) (dto.milestones ??= []).push(created);
+      return json(created);
+    }
     // mail read + send are served by the stateful mail store (createMailStore).
     if (pathname === "/api/v1/notifications/inbox/read-all") {
       const now = new Date().toISOString();

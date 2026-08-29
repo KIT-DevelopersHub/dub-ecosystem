@@ -33,6 +33,19 @@ export interface GanttDependencyLine {
   lagDays: number; // P0 constant 0
 }
 
+/** A zero-duration schedule marker (a milestone) drawn as a diamond on the
+ *  timeline. Additive: gantt-service may derive these from event phases / due
+ *  dates; the UI renders them as vertical guides so slip against a fixed date is
+ *  visible at a glance. */
+export interface GanttMilestone {
+  id: string;
+  title: string;
+  /** the instant the marker sits on (a deadline / launch date / phase gate). */
+  date: ISODateTime;
+  /** optional link to a task the milestone gates (for click-through). */
+  taskId?: TaskId | null;
+}
+
 export interface GanttChartDTO {
   eventId: EventId;
   rows: GanttRow[];
@@ -40,6 +53,8 @@ export interface GanttChartDTO {
   /** Zero-slack tasks on the critical path (CPM over durations+FS deps). Optional
    *  & additive: absent/[] means "not computed" — UI colors these bars distinctly. */
   criticalTaskIds?: TaskId[];
+  /** Timeline milestones (deadlines / phase gates). Optional & additive. */
+  milestones?: GanttMilestone[];
 }
 
 export interface GanttViewState {

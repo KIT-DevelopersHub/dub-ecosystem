@@ -5,7 +5,7 @@ import { Button, ErrorDialog, useToast } from "@dub/ui";
 import type { ErrorDialogDetail } from "@dub/ui";
 import { useUndoRedo, useUndoRedoHotkeys } from "@dub/app-ui";
 import { useApiClient } from "../api/client-context";
-import { getTask, patchGanttRow, replaceDependencies, resolveUsers, updateTask } from "../api/endpoints";
+import { createGanttMilestone, getTask, patchGanttRow, replaceDependencies, resolveUsers, updateTask } from "../api/endpoints";
 import { useGanttData } from "../api/useGanttData";
 import { useGanttView } from "../api/useGanttView";
 import { useTeams } from "../api/useTeams";
@@ -32,6 +32,7 @@ import { TeamViewSwitcher } from "./TeamViewSwitcher";
 import { GanttView } from "./GanttView";
 import { TaskDetailPanel, type RelationEdit } from "./TaskDetailPanel";
 import { TaskCreateModal, type TaskDraft } from "./TaskCreateModal";
+import { MilestoneCreateModal, type MilestoneDraft } from "./MilestoneCreateModal";
 import styles from "../styles/app.module.css";
 
 export interface TaskWorkspacePageProps {
@@ -86,6 +87,9 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
   // When set, a task created from the modal is linked as this task's predecessor
   // ("先行タスクを作成" from the detail panel).
   const [createPredecessorFor, setCreatePredecessorFor] = useState<common.TaskId | null>(null);
+  // Milestone create dialog (deadline / phase gate) + an optional date preset.
+  const [milestoneCreating, setMilestoneCreating] = useState(false);
+  const [milestonePresetDate, setMilestonePresetDate] = useState<string | null>(null);
   const [users, setUsers] = useState<UserCache>(() => createUserCache());
   // When the active event changes (the global header switcher navigates to another
   // event's gantt → new eventId prop, same mounted route), drop the previous event's
@@ -285,6 +289,13 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gantt.data, tasks, orderedTaskIds, sortState, sortContext]);
+
+  // Critical-path task ids as a Set for O(1) lookup in the view (bar + connector
+  // emphasis). Derived from the already-filtered DTO so it tracks the status filter.
+  const criticalTaskIds = useMemo(
+    () => new Set(filteredDto?.criticalTaskIds ?? []),
+    [filteredDto],
+  );
 
   // WBS task numbers (e.g. "AA-1-1"), derived from the CURRENT display order + the
   // WBS tree on each row, so re-ordering / re-parenting re-numbers automatically. It
@@ -642,6 +653,37 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
 
   const onCreateOnDate = (dueAt: common.ISODateTime | null) => {
     openCreate({ due: dueAt ? dueAt.slice(0, 10) : null });
+  };
+
+  // Open the milestone-create dialog (optional date preset from a timeline click).
+  const onCreateMilestone = (dateISO: common.ISODateTime | null) => {
+    setMilestonePresetDate(dateISO ? dateISO.slice(0, 10) : null);
+    setMilestoneCreating(true);
+  };
+
+  // Create a milestone: reflect its diamond the same tick (optimistic), persist, then
+  // reconcile. A provisional id lets the optimistic marker swap cleanly for the server's.
+  const onSubmitMilestone = async (draft: MilestoneDraft) => {
+    const tempId = `ms_tmp_${Date.now().toString(36)}`;
+    gantt.addMilestoneOptimistic({
+      id: tempId,
+      title: draft.title,
+      date: draft.date,
+      ...(draft.taskId ? { taskId: draft.taskId } : {}),
+    });
+    try {
+      await createGanttMilestone(client, eventId, {
+        title: draft.title,
+        date: draft.date,
+        ...(draft.taskId ? { taskId: draft.taskId } : {}),
+      });
+      await gantt.refetchFresh();
+      feedback.success("マイルストーンを追加しました");
+    } catch (e) {
+      // failed — drop the provisional marker (refetch restores server truth) + surface why.
+      await gantt.refetchFresh();
+      feedback.failure(e, "マイルストーンの追加に失敗しました");
+    }
   };
 
   // "＋ 子タスクを作成": open the create modal with this task preset as the PARENT
@@ -1173,6 +1215,9 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
           onBulkShiftDays={caps.canWrite ? onBulkShiftDays : undefined}
           onBulkMoveVertical={caps.canWrite ? onBulkMoveVertical : undefined}
           onBulkReorderTo={caps.canWrite ? onBulkReorderTo : undefined}
+          criticalTaskIds={criticalTaskIds}
+          milestones={filteredDto.milestones ?? []}
+          onCreateMilestone={caps.canWrite ? onCreateMilestone : undefined}
           canWrite={caps.canWrite}
         />
       )}
@@ -1188,6 +1233,17 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
         parentOptions={allTaskOptions}
         scopeTasks={scopeTasks}
         onCreate={onCreate}
+      />
+
+      <MilestoneCreateModal
+        open={milestoneCreating}
+        initialDate={milestonePresetDate}
+        onClose={() => {
+          setMilestoneCreating(false);
+          setMilestonePresetDate(null);
+        }}
+        taskOptions={allTaskOptions}
+        onCreate={onSubmitMilestone}
       />
 
       {selectedTask && (

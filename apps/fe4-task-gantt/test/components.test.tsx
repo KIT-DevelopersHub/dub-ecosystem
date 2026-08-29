@@ -52,6 +52,40 @@ describe("GanttView render (design test 4/7)", () => {
     expect(screen.getByTestId("fe4-gantt-truncated")).toBeInTheDocument();
   });
 
+  it("emphasises the critical path (legend + connector marker) when criticalTaskIds is passed", () => {
+    render(<GanttView dto={dto} zoom="day" criticalTaskIds={new Set(["a", "b"])} />);
+    expect(screen.getByTestId("fe4-gantt-legend-critical")).toBeInTheDocument();
+    // the a->b connector (both endpoints critical) uses the critical arrowhead
+    expect(screen.getByTestId("fe4-gantt-dep-a->b").getAttribute("marker-end")).toBe("url(#fe4-arrow-critical)");
+  });
+
+  it("draws no critical legend/marker when criticalTaskIds is absent or empty", () => {
+    render(<GanttView dto={dto} zoom="day" criticalTaskIds={new Set()} />);
+    expect(screen.queryByTestId("fe4-gantt-legend-critical")).toBeNull();
+    expect(screen.getByTestId("fe4-gantt-dep-a->b").getAttribute("marker-end")).toBe("url(#fe4-arrow)");
+  });
+
+  it("draws milestone diamonds + guide lines and a milestone legend entry", () => {
+    const milestones = [
+      { id: "m1", title: "締切", date: "2026-08-05T00:00:00Z", taskId: "a" as const },
+      { id: "m2", title: "開催", date: "2026-08-09T00:00:00Z" },
+    ];
+    render(<GanttView dto={dto} zoom="day" milestones={milestones} />);
+    expect(screen.getByTestId("fe4-gantt-legend-milestone")).toBeInTheDocument();
+    expect(screen.getByTestId("fe4-gantt-milestone-m1")).toBeInTheDocument();
+    expect(screen.getByTestId("fe4-gantt-milestone-m2")).toBeInTheDocument();
+    expect(screen.getByTestId("fe4-gantt-milestone-line-m1")).toBeInTheDocument();
+  });
+
+  it("offers the milestone-create affordance only when writable + wired", () => {
+    const onCreateMilestone = vi.fn();
+    const { rerender } = render(<GanttView dto={dto} zoom="day" canWrite onCreateMilestone={onCreateMilestone} />);
+    fireEvent.click(screen.getByTestId("fe4-gantt-add-milestone"));
+    expect(onCreateMilestone).toHaveBeenCalledWith(null);
+    rerender(<GanttView dto={dto} zoom="day" canWrite={false} onCreateMilestone={onCreateMilestone} />);
+    expect(screen.queryByTestId("fe4-gantt-add-milestone")).toBeNull();
+  });
+
   it("always renders the parent-child vs dependency guide legend (feedback #3)", () => {
     render(<GanttView dto={dto} zoom="week" />);
     const guide = screen.getByTestId("fe4-gantt-guide");

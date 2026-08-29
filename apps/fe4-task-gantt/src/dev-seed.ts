@@ -230,6 +230,15 @@ const DEP_PAIRS: Array<[string, string]> = [
 ];
 const CRITICAL_WBS = ["1.1", "3.1", "4.4", "5.2", "6.1", "7.3", "7.5"];
 
+// Phase-gate milestones (節目/期限) placed at the real phase boundaries, so the timeline
+// shows deadlines against which slip is visible. A couple link to their driving section.
+const MILESTONES: gantt.GanttMilestone[] = [
+  { id: "ms_houjin", title: "法人設立 完了", date: iso("2026-08-10") },
+  { id: "ms_phase1", title: "Phase1 立ち上げ", date: iso("2026-10-20") },
+  { id: "ms_core30", title: "コア30体制 確立", date: iso("2027-01-20"), taskId: secId("4.4") },
+  { id: "ms_honban", title: "カンファレンス本番", date: iso("2027-07-10"), taskId: secId("7.3") },
+];
+
 const TODAY = Date.parse(iso("2026-08-13"));
 
 function defaultStatus(phase: Phase, end: number): task.TaskStatus {
@@ -422,6 +431,7 @@ export function createDevClient(opts: { padTo?: number; deepNest?: boolean } = {
     rowDates,
     hierarchy,
     criticalTaskIds: CRITICAL_WBS.map(secId),
+    milestones: MILESTONES,
   });
 }
 

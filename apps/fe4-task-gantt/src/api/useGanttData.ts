@@ -112,6 +112,16 @@ export function useGanttData(eventId: common.EventId) {
       return { ...old, dependencies: next };
     });
   };
+  /** Optimistically append a milestone so its diamond/guide-line appears the same tick
+   *  the user creates it, before the POST + refetch reconciles. Deduped by id. */
+  const addMilestoneOptimistic = (milestone: gantt.GanttMilestone) => {
+    qc.setQueryData<gantt.GanttChartDTO>(ganttQueryKey(eventId), (old) => {
+      if (!old) return old;
+      const existing = old.milestones ?? [];
+      if (existing.some((m) => m.id === milestone.id)) return old;
+      return { ...old, milestones: [...existing, milestone] };
+    });
+  };
   return {
     ...query,
     currentRows,
@@ -122,5 +132,6 @@ export function useGanttData(eventId: common.EventId) {
     removeRowOptimistic,
     setRowParentOptimistic,
     setDependenciesOptimistic,
+    addMilestoneOptimistic,
   };
 }

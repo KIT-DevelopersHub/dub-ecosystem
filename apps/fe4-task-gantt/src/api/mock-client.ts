@@ -40,6 +40,8 @@ export interface MockSeed {
   rowDates?: Record<common.TaskId, { startsAt: common.ISODateTime | null; endsAt: common.ISODateTime | null }>;
   /** critical-path task ids the gantt DTO reports (bar colouring). */
   criticalTaskIds?: common.TaskId[];
+  /** timeline milestones (deadlines / phase gates) the gantt DTO reports. */
+  milestones?: gantt.GanttMilestone[];
   /** WBS hierarchy overlay: taskId -> {parent, depth, wbs}. The task model has no
    *  parent column (server keeps it in gantt-service), so the mock carries it here
    *  and projects it onto each GanttRow. `hasChildren` is derived, not stored. */
@@ -58,6 +60,7 @@ export class MockApiClient implements ApiClient {
   private view: gantt.GanttViewState | null = null;
   private rowDates: Record<common.TaskId, { startsAt: common.ISODateTime | null; endsAt: common.ISODateTime | null }> = {};
   private criticalTaskIds: common.TaskId[] = [];
+  private milestones: gantt.GanttMilestone[] = [];
   private hierarchy: Record<common.TaskId, { parentTaskId: common.TaskId | null; depth: number; wbs?: string }> = {};
   private currentUserId: common.UserId;
   private attachmentsByTask = new Map<common.TaskId, task.TaskAttachment[]>();
@@ -81,6 +84,7 @@ export class MockApiClient implements ApiClient {
     this.view = seed.view ?? null;
     this.rowDates = seed.rowDates ?? {};
     this.criticalTaskIds = seed.criticalTaskIds ?? [];
+    this.milestones = seed.milestones ?? [];
     this.hierarchy = seed.hierarchy ?? {};
     this.currentUserId = seed.currentUserId ?? "usr_me";
   }
@@ -141,6 +145,8 @@ export class MockApiClient implements ApiClient {
     // reads the SAME key the server does; it must never mirror a FE-local rename (the old
     // `event` here is exactly why FE unit tests stayed green while prod 400'd).
     if (path === "/api/v1/gantt" && req.method === "GET") return this.ganttDto(String(req.query?.eventId)) as T;
+    if (path === "/api/v1/gantt/milestones" && req.method === "POST")
+      return this.createMilestone(req.body as { title: string; date: common.ISODateTime; taskId?: common.TaskId | null }) as T;
     if (path === "/api/v1/gantt/dependencies" && req.method === "GET") return this.ganttDeps(String(req.query?.eventId)) as T;
     if (path === "/api/v1/gantt/views" && req.method === "GET") return this.getView(String(req.query?.eventId)) as T;
     if (path === "/api/v1/gantt/views" && req.method === "PUT")
@@ -466,7 +472,20 @@ export class MockApiClient implements ApiClient {
       rows: this.ganttRows(eventId),
       dependencies: this.ganttDeps(eventId),
       criticalTaskIds: this.criticalTaskIds.filter((id) => rowIds.has(id)),
+      milestones: [...this.milestones],
     };
+  }
+
+  /** Create a milestone (deadline / phase gate); it surfaces in the next ganttDto. */
+  private createMilestone(body: { title: string; date: common.ISODateTime; taskId?: common.TaskId | null }): gantt.GanttMilestone {
+    const created: gantt.GanttMilestone = {
+      id: mintId("ms"),
+      title: body.title,
+      date: body.date,
+      ...(body.taskId ? { taskId: body.taskId } : {}),
+    };
+    this.milestones.push(created);
+    return created;
   }
 
   private getView(eventId: string): gantt.GanttViewState {

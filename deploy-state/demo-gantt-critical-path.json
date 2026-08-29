@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "gantt-critical-path",
+  "worker": "dub-demo-gantt-critical-path",
+  "url": "https://dub-demo-gantt-critical-path.developershub-site.workers.dev",
+  "deployedSha": "2a1e6a2",
+  "branch": "fe4-gantt-critical-path",
+  "actor": "Claude (kota)",
+  "markers": ["fe4-gantt-legend-critical","fe4-gantt-add-milestone"],
+  "live": true,
+  "verifiedAt": "2026-08-29T05:02:45Z",
+  "updatedAt": "2026-08-29T05:02:45Z",
+  "note": "③ ガント クリティカルパス強調＋マイルストーン"
+}

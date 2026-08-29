@@ -693,6 +693,24 @@
   background: color-mix(in srgb, var(--dub-color-brand-500) 12%, transparent);
 }
 .tlGuideDepIcon { display: inline-block; vertical-align: middle; }
+/* legend swatch: critical-path chain (danger bar + solid connector). */
+.tlGuideCritical {
+  width: 24px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: 3px;
+  background: var(--dub-color-surface-base);
+  border: 2px solid var(--dub-color-danger-500);
+  box-shadow: inset 3px 0 0 0 var(--dub-color-danger-500);
+}
+/* legend swatch: milestone diamond. */
+.tlGuideMilestone {
+  width: 11px;
+  height: 11px;
+  transform: rotate(45deg);
+  background: var(--dub-color-info-500);
+  box-shadow: 0 0 0 1px var(--dub-color-info-600, var(--dub-color-info-500));
+}
 /* thin team-coloured cap at the left edge of each bar. */
 .barTeamCap { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-top-left-radius: inherit; border-bottom-left-radius: inherit; }
 .tlRowName { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -720,6 +738,22 @@
   cursor: pointer;
 }
 .tlAddRow:hover { background: var(--dub-color-surface-sunken); color: var(--dub-color-text-primary); }
+.tlAddMilestone {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0 var(--dub-space-3);
+  border: none;
+  border-bottom: 1px solid var(--dub-color-border-default);
+  background: transparent;
+  color: var(--dub-color-info-600, var(--dub-color-info-500));
+  text-align: left;
+  font-size: var(--dub-font-size-sm, 0.82rem);
+  cursor: pointer;
+}
+.tlAddMilestone:hover { background: var(--dub-color-surface-sunken); }
 .tlResizer {
   position: absolute;
   top: 0;
@@ -846,6 +880,10 @@
    stands for one-or-more folded-away dependencies. */
 .tlDepAgg { stroke-dasharray: 2 3; }
 .tlDepArrow { fill: var(--dub-color-brand-600, var(--dub-color-brand-500)); }
+/* Critical-chain edge: a solid, heavier danger-coloured connector so the schedule-
+   driving path reads as one continuous line through its bars. */
+.tlDepCritical { stroke: var(--dub-color-danger-500); stroke-width: 2.75; stroke-dasharray: none; opacity: 1; }
+.tlDepArrowCritical { fill: var(--dub-color-danger-500); }
 
 .tlToday {
   position: absolute;
@@ -858,6 +896,59 @@
   /* Today line is the FRONTMOST timeline marker (above bars z3 and connectors z4) so it
      reads as one continuous vertical line, never chopped by the bars it crosses. */
   z-index: 5;
+}
+
+/* ---- milestones (deadlines / phase gates) ---- */
+/* full-height dashed guide line down the chart at the milestone instant. */
+.tlMilestoneLine {
+  position: absolute;
+  top: 0;
+  width: 0;
+  margin-left: -1px;
+  border-left: 1.5px dashed var(--dub-color-info-500);
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 2;
+}
+/* diamond flags pinned to the date axis (header bottom tier). */
+.tlMilestoneLayer {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+.tlMilestoneFlag {
+  position: absolute;
+  transform: translateX(-50%);
+  top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 180px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.tlMilestoneDiamond {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  transform: rotate(45deg);
+  background: var(--dub-color-info-500);
+  border: 1.5px solid var(--dub-color-surface-base);
+  box-shadow: 0 0 0 1px var(--dub-color-info-600, var(--dub-color-info-500));
+}
+.tlMilestoneLabel {
+  flex: 0 1 auto;
+  font-size: var(--dub-font-size-xs, 0.72rem);
+  font-weight: var(--dub-font-weight-medium, 600);
+  color: var(--dub-color-info-700, var(--dub-color-info-600));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---- bars (soft, rounded, Notion-style) ---- */
@@ -896,6 +987,18 @@
   outline: 2px solid var(--dub-color-brand-500);
   outline-offset: 1px;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--dub-color-brand-500) 22%, transparent);
+}
+
+/* Critical-path (zero-slack) bar: a danger ring + left cap so the schedule-driving
+   chain is unmistakable over any status fill (a slip here slips the whole event). */
+.barCritical {
+  outline: 2px solid var(--dub-color-danger-500);
+  outline-offset: 1px;
+  box-shadow: inset 3px 0 0 0 var(--dub-color-danger-500);
+}
+.barCritical.barSelected {
+  /* keep both rings legible when a critical bar is also marquee-selected. */
+  box-shadow: inset 3px 0 0 0 var(--dub-color-danger-500), 0 0 0 4px color-mix(in srgb, var(--dub-color-brand-500) 22%, transparent);
 }
 
 /* the marquee rectangle the user drags out over the empty canvas */

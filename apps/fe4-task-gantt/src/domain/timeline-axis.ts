@@ -378,6 +378,33 @@ export function timelineBars(rows: readonly gantt.GanttRow[], w: AxisWindow): Ti
   });
 }
 
+// ---- milestones ------------------------------------------------------------
+
+export interface MilestoneMarker {
+  id: string;
+  title: string;
+  date: string;
+  /** x of the milestone instant (day-floored so it aligns to a column edge). */
+  x: number;
+  taskId: string | null;
+}
+
+/** Project milestones onto the axis. Day-floors the date so the diamond sits on
+ *  the same column boundary as the bars/ticks. Pure — the component draws it. */
+export function milestoneMarkers(
+  milestones: readonly gantt.GanttMilestone[] | undefined,
+  w: AxisWindow,
+): MilestoneMarker[] {
+  if (!milestones?.length) return [];
+  return milestones.map((m) => ({
+    id: m.id,
+    title: m.title,
+    date: m.date,
+    x: xOf(floorDayUtc(Date.parse(m.date)), w),
+    taskId: m.taskId ?? null,
+  }));
+}
+
 /** New ISO [start,end] after a whole-day move/resize. `mode` decides which edges
  *  shift: move slides both, resize-start/-end slides one (clamped so end>start). */
 export function shiftBar(

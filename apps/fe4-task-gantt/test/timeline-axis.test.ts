@@ -20,6 +20,7 @@ import {
   rollupRowDates,
   scaleChildrenForParentResize,
   parentEnclosures,
+  milestoneMarkers,
   ROW_HEIGHT,
 } from "../src/domain/timeline-axis";
 
@@ -293,5 +294,27 @@ describe("parentEnclosures — 内包バー vertical containment geometry", () =
     const encl = parentEnclosures(rows);
     // only q (which has a visible child) gets a box; p (collapsed) does not
     expect(encl.map((e) => e.taskId)).toEqual(["q"]);
+  });
+});
+
+describe("milestoneMarkers", () => {
+  const win = initialWindow([row("a", "2026-08-01T00:00:00Z", "2026-08-10T00:00:00Z")], "day", NOW);
+
+  it("projects each milestone to a day-floored x and carries its meta", () => {
+    const ms: gantt.GanttMilestone[] = [
+      { id: "m1", title: "締切", date: "2026-08-05T09:30:00Z", taskId: "a" },
+      { id: "m2", title: "開催", date: "2026-08-09T00:00:00Z" },
+    ];
+    const out = milestoneMarkers(ms, win);
+    expect(out.map((m) => m.id)).toEqual(["m1", "m2"]);
+    // day-floored: the 09:30 time is dropped to the day column edge (same x as 00:00).
+    expect(out[0]!.x).toBe(xOf(floorDayUtc(Date.parse("2026-08-05T00:00:00Z")), win));
+    expect(out[0]!.taskId).toBe("a");
+    expect(out[1]!.taskId).toBeNull();
+  });
+
+  it("returns [] for absent / empty milestones", () => {
+    expect(milestoneMarkers(undefined, win)).toEqual([]);
+    expect(milestoneMarkers([], win)).toEqual([]);
   });
 });
