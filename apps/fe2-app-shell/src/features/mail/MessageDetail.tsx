@@ -4,7 +4,7 @@
 // allowlist sanitizer (sanitize.tsx) before it ever touches the DOM. Read/unread is
 // shown per message via a Badge; the list marks messages read on open (InboxScreen).
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, Card, Divider, ErrorState, PageHeader, SkeletonLoader, Stack, useToast } from "@dub/ui";
+import { Badge, Button, Card, Divider, ErrorState, PageHeader, Skeleton, SkeletonCard, Stack, useToast } from "@dub/ui";
 import type { mail } from "@dub/types";
 import { ApiError, toDisplayableError } from "../../lib/api-client.tsx";
 import { queryKeys } from "../../lib/queryKeys.tsx";
@@ -98,7 +98,17 @@ export function ThreadDetail({ threadId, onBack }: { threadId: string; onBack: (
 
   let body: JSX.Element;
   if (query.isPending) {
-    body = <SkeletonLoader lines={6} />;
+    // Loading is judged FIRST (before error). The reading pane is a header (subject) over
+    // a message card, so the skeleton mirrors that shape: a title line above a card block.
+    // SkeletonCard carries the single role="status"; the wrapper only holds the testId.
+    body = (
+      <div data-testid="fe2-mail-detail-skeleton">
+        <Stack gap={4}>
+          <Skeleton variant="text" width="45%" height={24} />
+          <SkeletonCard lines={6} />
+        </Stack>
+      </div>
+    );
   } else if (query.isError) {
     const display = ApiError.isApiError(query.error)
       ? toDisplayableError(query.error)

@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, SkeletonLoader, Stack } from "@dub/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, SkeletonList, Stack } from "@dub/ui";
 import type { mail } from "@dub/types";
 import { ApiError, toDisplayableError } from "../../lib/api-client.tsx";
 import { queryKeys } from "../../lib/queryKeys.tsx";
@@ -81,7 +81,10 @@ export function InboxScreen({ onCompose }: { onCompose?: () => void }): JSX.Elem
 
   let body: JSX.Element;
   if (query.isPending) {
-    body = <SkeletonLoader lines={5} />;
+    // Loading is judged FIRST (before empty/error) so the mailbox never flashes an
+    // EmptyState while fetching. Rows are a list of message cards, so the skeleton is a
+    // SkeletonList shaped like those rows (no leading avatar — MessageRow shows none).
+    body = <SkeletonList rows={5} testId="fe2-mail-inbox-skeleton" />;
   } else if (query.isError) {
     const display = ApiError.isApiError(query.error)
       ? toDisplayableError(query.error)

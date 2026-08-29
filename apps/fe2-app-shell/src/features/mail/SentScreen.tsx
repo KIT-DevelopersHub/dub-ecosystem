@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Badge, Button, Card, Divider, EmptyState, ErrorState, PageHeader, SkeletonLoader, Stack, useToast } from "@dub/ui";
+import { Badge, Button, Card, Divider, EmptyState, ErrorState, PageHeader, Skeleton, SkeletonCard, SkeletonList, Stack, useToast } from "@dub/ui";
 import type { mail } from "@dub/types";
 import { ApiError, toDisplayableError } from "../../lib/api-client.tsx";
 import { queryKeys } from "../../lib/queryKeys.tsx";
@@ -90,7 +90,16 @@ function SentDetail({ id, onBack }: { id: string; onBack: () => void }): JSX.Ele
 
   let body: JSX.Element;
   if (query.isPending) {
-    body = <SkeletonLoader lines={6} />;
+    // Loading FIRST: the sent detail is a subject header over a message card, so the
+    // skeleton mirrors that (title line + card block). SkeletonCard owns role="status".
+    body = (
+      <div data-testid="fe2-mail-sent-detail-skeleton">
+        <Stack gap={4}>
+          <Skeleton variant="text" width="45%" height={24} />
+          <SkeletonCard lines={6} />
+        </Stack>
+      </div>
+    );
   } else if (query.isError) {
     const display = ApiError.isApiError(query.error)
       ? toDisplayableError(query.error)
@@ -153,7 +162,9 @@ export function SentScreen(): JSX.Element {
 
   let body: JSX.Element;
   if (query.isPending) {
-    body = <SkeletonLoader lines={5} />;
+    // Loading FIRST (before empty/error) so Sent never flashes an EmptyState while
+    // fetching. Rows are a list of sent-message cards → a SkeletonList shaped like them.
+    body = <SkeletonList rows={5} testId="fe2-mail-sent-skeleton" />;
   } else if (query.isError) {
     const display = ApiError.isApiError(query.error)
       ? toDisplayableError(query.error)
