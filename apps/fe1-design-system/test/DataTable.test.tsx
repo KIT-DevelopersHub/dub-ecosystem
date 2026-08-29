@@ -35,6 +35,23 @@ describe("DataTable", () => {
     expect(screen.getByText("データなし")).toBeInTheDocument();
   });
 
+  it("renders skeleton rows (not data, not emptyState) while loading", () => {
+    render(
+      <DataTable
+        columns={columns}
+        rows={[]}
+        rowKey={(r) => r.id}
+        loading
+        emptyState={<span>データなし</span>}
+        testId="tbl"
+      />,
+    );
+    // Loading shows the table's skeleton shape, and must NOT fall through to empty.
+    expect(screen.getAllByTestId("tbl-skeleton-row").length).toBeGreaterThan(0);
+    expect(screen.queryByText("データなし")).not.toBeInTheDocument();
+    expect(screen.getByRole("table")).toHaveAttribute("aria-busy", "true");
+  });
+
   it("fires onSortChange toggling direction", async () => {
     const onSortChange = vi.fn();
     render(

@@ -3,10 +3,17 @@ import type { ColumnDef, DataTableProps, SortState } from "../types";
 import styles from "./DataTable.module.css";
 import { cx } from "../utils/cx";
 import { Icon } from "./Icon";
-import { Spinner } from "./Spinner";
+import { Skeleton } from "./Skeleton";
 import { Popover } from "./Tooltip";
 import { Button } from "./Button";
 import { Checkbox } from "./Inputs";
+
+// Number of placeholder rows rendered while `loading`. Enough to fill the
+// viewport so the skeleton reads as "a table is loading", never a lone spinner.
+const SKELETON_ROWS = 5;
+// Deterministic per-cell widths so every render of the skeleton is identical
+// (no layout jitter) while still looking like varied real content.
+const SKELETON_WIDTHS = ["82%", "64%", "73%", "55%", "88%", "60%"];
 
 function nextSort(current: SortState | undefined, key: string): SortState {
   if (current?.key === key) {
@@ -225,7 +232,7 @@ export function DataTable<Row>({
     <>
       {picker}
       <div className={cx(styles.wrap)} data-testid={testId}>
-        <table className={cx(styles.table)}>
+        <table className={cx(styles.table)} aria-busy={loading || undefined}>
           <thead>
             <tr>
               {selection && (
@@ -269,11 +276,31 @@ export function DataTable<Row>({
           </thead>
           <tbody>
             {loading ? (
-              <tr>
-                <td className={cx(styles.loadingCell)} colSpan={visibleColumns.length + (selection ? 1 : 0)}>
-                  <Spinner />
-                </td>
-              </tr>
+              // Loading MUST render a skeleton of the table's own shape (not a bare
+              // spinner), so the user reads "this table is loading" and column
+              // widths stay stable when the real rows arrive (FE1 §5 loading principle).
+              Array.from({ length: SKELETON_ROWS }).map((_, r) => (
+                <tr
+                  key={`skeleton-${r}`}
+                  className={cx(styles.tr)}
+                  data-testid={testId ? `${testId}-skeleton-row` : undefined}
+                >
+                  {selection && (
+                    <td className={cx(styles.checkCell)}>
+                      <Skeleton variant="rect" width={16} height={16} />
+                    </td>
+                  )}
+                  {visibleColumns.map((col, c) => (
+                    <td
+                      key={col.key}
+                      className={cx(styles.td, col.noWrap && styles.noWrap)}
+                      style={{ minWidth: col.minWidth, textAlign: col.align ?? "left" }}
+                    >
+                      <Skeleton variant="text" width={SKELETON_WIDTHS[(r + c) % SKELETON_WIDTHS.length]} />
+                    </td>
+                  ))}
+                </tr>
+              ))
             ) : (
               rows.map((row) => {
                 const key = rowKey(row);
