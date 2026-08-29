@@ -41,6 +41,7 @@ export function RoleAssignmentList({ userId }: { userId: string }) {
         columns={columns}
         rows={assignments.data ?? []}
         rowKey={(a) => a.id}
+        loading={assignments.isPending}
         testId="fe7-assignments-table"
       />
       <ConfirmDialog

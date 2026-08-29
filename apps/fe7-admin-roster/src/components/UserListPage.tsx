@@ -132,6 +132,9 @@ export function UserListPage() {
   // Resolve the selection against the freshest list so the pane reflects saved edits
   // and closes itself if the selected user drops out of the current filter.
   const selectedUser = items.find((u) => u.id === selectedId) ?? null;
+  // Distinguish "no members yet" (first run → guide to 同期/招待) from "filters
+  // matched nothing" (a create CTA wouldn't help — offer to clear the filter).
+  const filtersActive = filters.search.trim() !== "" || filters.status !== "all";
 
   const columns: ColumnDef<RosterUser>[] = [
     {
@@ -269,7 +272,44 @@ export function UserListPage() {
       {query.isError ? (
         <ErrorState error={displayError(query.error)} onRetry={() => query.refetch()} testId="fe7-users-error" />
       ) : query.data && items.length === 0 ? (
-        <EmptyState title="該当するユーザーがいません" testId="fe7-users-empty" />
+        filtersActive ? (
+          <EmptyState
+            icon="search"
+            title="条件に一致するユーザーがいません"
+            description="検索語や状態フィルターを変えると、他のメンバーが表示されます。"
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCursor(undefined);
+                  setFilters(DEFAULT_USER_FILTERS);
+                }}
+                testId="fe7-users-empty-clear"
+              >
+                フィルターをクリア
+              </Button>
+            }
+            testId="fe7-users-empty"
+          />
+        ) : (
+          <EmptyState
+            icon="users"
+            title="名簿にメンバーがいません"
+            description="Cloudflare Email Routing から同期するか、ユーザーを招待すると、ここに名簿が表示されます。"
+            action={
+              canSync ? (
+                <Button variant="primary" onClick={openPreview} disabled={preview.isPending || sync.isPending} testId="fe7-users-empty-sync">
+                  Email Routing から同期
+                </Button>
+              ) : canInvite ? (
+                <Button variant="primary" onClick={() => setInviteOpen(true)} testId="fe7-users-empty-invite">
+                  ユーザーを招待
+                </Button>
+              ) : undefined
+            }
+            testId="fe7-users-empty"
+          />
+        )
       ) : (
         <div style={splitStyle}>
           <div style={tableColStyle}>
@@ -277,6 +317,7 @@ export function UserListPage() {
               columns={columns}
               rows={items}
               rowKey={(u) => u.id}
+              loading={query.isPending}
               onRowClick={(u) => setSelectedId(u.id)}
               testId="fe7-users-table"
             />
