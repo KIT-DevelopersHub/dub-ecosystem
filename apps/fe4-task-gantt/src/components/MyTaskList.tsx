@@ -1,5 +1,5 @@
 import type { task, common } from "@dub/types";
-import { Badge, SkeletonTable, EmptyState, LoadMore, type BadgeTone } from "@dub/ui";
+import { Badge, Button, SkeletonTable, EmptyState, LoadMore, type BadgeTone } from "@dub/ui";
 import type { UserCache } from "../domain/user-cache";
 import { isOverdue } from "../domain/my-tasks";
 import { PRIORITY_LABEL } from "../domain/task-form";
@@ -29,6 +29,9 @@ export interface MyTaskListProps {
   visibleCount: number;
   onShowMore: () => void;
   now?: number;
+  /** Open the「タスクを発行」flow from the empty-state CTA (first-run onboarding).
+   *  Absent ⇒ no CTA (still shows the rich empty state). */
+  onCreate?: () => void;
 }
 
 /**
@@ -46,6 +49,7 @@ export function MyTaskList({
   visibleCount,
   onShowMore,
   now = Date.now(),
+  onCreate,
 }: MyTaskListProps) {
   if (loading) {
     return (
@@ -58,9 +62,19 @@ export function MyTaskList({
   if (tasks.length === 0) {
     return (
       <EmptyState
+        icon="task"
         title="タスクがありません"
         description="条件に合うタスクが見つかりませんでした。フィルタを変える、または「タスクを発行」から新しいタスクを追加してください。"
         testId="fe4-mytasks-empty"
+        {...(onCreate
+          ? {
+              action: (
+                <Button iconLeft={<span aria-hidden>＋</span>} onClick={onCreate} testId="fe4-mytasks-empty-create">
+                  タスクを発行
+                </Button>
+              ),
+            }
+          : {})}
       />
     );
   }

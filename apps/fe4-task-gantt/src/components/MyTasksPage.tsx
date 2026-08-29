@@ -241,6 +241,7 @@ export function MyTasksPage({ currentUserId, people, teams, events }: MyTasksPag
         onSelect={setSelected}
         visibleCount={visibleCount}
         onShowMore={() => setVisibleCount((n) => n + PAGE_SIZE)}
+        onCreate={() => setCreateOpen(true)}
       />
 
       <TaskDetailDialog

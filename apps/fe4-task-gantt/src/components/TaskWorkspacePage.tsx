@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { task, common, identity } from "@dub/types";
 import type { gantt as ganttNs } from "@dub/types";
-import { Button, ErrorDialog, useToast } from "@dub/ui";
+import { Button, EmptyState, ErrorDialog, useToast } from "@dub/ui";
 import type { ErrorDialogDetail } from "@dub/ui";
 import { useUndoRedo, useUndoRedoHotkeys } from "@dub/app-ui";
 import { useApiClient } from "../api/client-context";
@@ -1149,7 +1149,28 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
         </div>
       )}
 
-      {filteredDto && (
+      {/* First-run onboarding: a truly empty event (the gantt read model returns zero
+          rows) shows a rich empty state + a primary CTA into the same create flow as the
+          header「タスク作成」button, gated identically (caps.canWrite). Keyed off the RAW
+          gantt rows — not filteredDto — so a status filter that hides all rows still shows
+          the ordinary (empty) timeline, and the store/gantt load timing can't flash it. */}
+      {gantt.data && gantt.data.rows.length === 0 ? (
+        <EmptyState
+          icon="task"
+          title="タスクがまだありません"
+          description="このイベントにはまだタスクがありません。最初のタスクを作成すると、期日・依存・進捗をこのタイムラインで管理できます。"
+          testId="fe4-workspace-empty"
+          {...(caps.canWrite
+            ? {
+                action: (
+                  <Button iconLeft={<span aria-hidden>＋</span>} onClick={() => setCreating(true)} testId="fe4-workspace-empty-create">
+                    タスクを作成
+                  </Button>
+                ),
+              }
+            : {})}
+        />
+      ) : filteredDto ? (
         <GanttView
           dto={filteredDto}
           zoom="week"
@@ -1175,7 +1196,7 @@ export function TaskWorkspacePage({ eventId, permissions }: TaskWorkspacePagePro
           onBulkReorderTo={caps.canWrite ? onBulkReorderTo : undefined}
           canWrite={caps.canWrite}
         />
-      )}
+      ) : null}
 
       <TaskCreateModal
         open={creating}
