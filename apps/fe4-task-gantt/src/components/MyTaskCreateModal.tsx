@@ -214,19 +214,6 @@ export function MyTaskCreateModal({ open, onClose, events, people, teams, onCrea
         </div>
 
         <div className={styles.formField}>
-          <label className={styles.formLabel} htmlFor="fe4-mytask-assignee">
-            依頼先（担当者）
-          </label>
-          <Select
-            id="fe4-mytask-assignee"
-            value={assigneeId ?? ""}
-            onChange={(v) => setAssigneeId(v ? (v as common.UserId) : null)}
-            options={[{ value: "", label: "未割当" }, ...people.map((u) => ({ value: u.id, label: u.displayName }))]}
-            testId="fe4-mytask-create-assignee"
-          />
-        </div>
-
-        <div className={styles.formField}>
           <label className={styles.formLabel} htmlFor="fe4-mytask-priority">
             優先度
           </label>
@@ -239,11 +226,19 @@ export function MyTaskCreateModal({ open, onClose, events, people, teams, onCrea
           />
         </div>
 
+        {/* 依頼先（担当）と チーム は横並び（作成モーダルの2カラム流儀・ステータス/優先度と同じ）。
+            feedback ㉚: 担当とチームは横並びでよい。 */}
         <div className={styles.formField}>
-          <label className={styles.formLabel} htmlFor="fe4-mytask-due">
-            期限
+          <label className={styles.formLabel} htmlFor="fe4-mytask-assignee">
+            依頼先（担当者）
           </label>
-          <DateField id="fe4-mytask-due" value={due} onChange={setDue} testId="fe4-mytask-create-due" />
+          <Select
+            id="fe4-mytask-assignee"
+            value={assigneeId ?? ""}
+            onChange={(v) => setAssigneeId(v ? (v as common.UserId) : null)}
+            options={[{ value: "", label: "未割当" }, ...people.map((u) => ({ value: u.id, label: u.displayName }))]}
+            testId="fe4-mytask-create-assignee"
+          />
         </div>
 
         {teams.length > 0 && (
@@ -260,6 +255,13 @@ export function MyTaskCreateModal({ open, onClose, events, people, teams, onCrea
             />
           </div>
         )}
+
+        <div className={styles.formField}>
+          <label className={styles.formLabel} htmlFor="fe4-mytask-due">
+            期限
+          </label>
+          <DateField id="fe4-mytask-due" value={due} onChange={setDue} testId="fe4-mytask-create-due" />
+        </div>
 
         {/* 添付（ファイル・URL）: shared compact 📎/🔗 control — same look as the gantt
             タスク詳細 (③=②で統一・共通コンポーネント化). */}

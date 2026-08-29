@@ -197,21 +197,8 @@ export function TaskCreateModal({ open, onClose, users, teams, parentOptions, sc
           />
         </div>
 
-        <div className={styles.formRow}>
-          <div className={styles.formField}>
-            <label className={styles.formLabel} htmlFor="fe4-create-start">
-              開始日
-            </label>
-            <DateField id="fe4-create-start" value={start} onChange={setStart} testId="fe4-create-start" />
-          </div>
-          <div className={styles.formField}>
-            <label className={styles.formLabel} htmlFor="fe4-create-due">
-              期日
-            </label>
-            <DateField id="fe4-create-due" value={due} onChange={setDue} testId="fe4-create-due" />
-          </div>
-        </div>
-
+        {/* 担当 と チーム は横並び（開始日/期日と同じ2カラム流儀）。担当は上のセル、
+            チームは隣のセルに置く（feedback ㉚: 担当とチームは横並びでよい）。 */}
         {teams.length > 0 && (
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="fe4-create-team">
@@ -237,6 +224,21 @@ export function TaskCreateModal({ open, onClose, users, teams, parentOptions, sc
             )}
           </div>
         )}
+
+        <div className={styles.formRow}>
+          <div className={styles.formField}>
+            <label className={styles.formLabel} htmlFor="fe4-create-start">
+              開始日
+            </label>
+            <DateField id="fe4-create-start" value={start} onChange={setStart} testId="fe4-create-start" />
+          </div>
+          <div className={styles.formField}>
+            <label className={styles.formLabel} htmlFor="fe4-create-due">
+              期日
+            </label>
+            <DateField id="fe4-create-due" value={due} onChange={setDue} testId="fe4-create-due" />
+          </div>
+        </div>
 
         {/* 親タスク → then 先行タスク: choose the WBS parent, then dependencies.
             Predecessors are limited to the chosen TEAM (any hierarchy level, ADR-0007). */}
