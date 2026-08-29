@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "assignee-team-row",
+  "worker": "dub-demo-assignee-team-row",
+  "url": "https://dub-demo-assignee-team-row.developershub-site.workers.dev",
+  "deployedSha": "92b2778",
+  "branch": "fb30-assignee-team-row",
+  "actor": "Claude (kota)",
+  "markers": ["fe4-create-team","fe4-detail-team","fe4-mytask-create-team"],
+  "live": true,
+  "verifiedAt": "2026-08-29T04:58:30Z",
+  "updatedAt": "2026-08-29T04:58:30Z",
+  "note": "FB30 担当とチーム横並び"
+}
