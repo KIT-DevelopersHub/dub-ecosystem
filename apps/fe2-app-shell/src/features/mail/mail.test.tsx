@@ -203,6 +203,13 @@ describe("InboxScreen", () => {
     expect(await screen.findByTestId("fe2-mail-inbox-empty")).toBeInTheDocument();
   });
 
+  it("shows a list skeleton while loading (not an empty state)", () => {
+    const api = fullApi({ listInbox: vi.fn().mockReturnValue(new Promise(() => {})) });
+    render(wrap(<InboxScreen />, api));
+    expect(screen.getByTestId("fe2-mail-inbox-skeleton")).toBeInTheDocument();
+    expect(screen.queryByTestId("fe2-mail-inbox-empty")).not.toBeInTheDocument();
+  });
+
   it("renders received messages with an unread badge for unread items", async () => {
     const page: common.Paginated<mail.MailMessageListItem> = { items: [listItem()], nextCursor: null };
     const api = fullApi({ listInbox: vi.fn().mockResolvedValue(page) });
@@ -256,6 +263,24 @@ describe("SentScreen", () => {
     expect(await screen.findByTestId("fe2-mail-sent-empty")).toBeInTheDocument();
   });
 
+  it("shows a list skeleton while loading (not an empty state)", () => {
+    const api = fullApi({ listSent: vi.fn().mockReturnValue(new Promise(() => {})) });
+    render(wrap(<SentScreen />, api));
+    expect(screen.getByTestId("fe2-mail-sent-skeleton")).toBeInTheDocument();
+    expect(screen.queryByTestId("fe2-mail-sent-empty")).not.toBeInTheDocument();
+  });
+
+  it("shows a detail skeleton while the sent message loads", async () => {
+    const page: common.Paginated<mail.MailSentListItem> = { items: [sentListItem()], nextCursor: null };
+    const api = fullApi({
+      listSent: vi.fn().mockResolvedValue(page),
+      getSent: vi.fn().mockReturnValue(new Promise(() => {})),
+    });
+    render(wrap(<SentScreen />, api));
+    await userEvent.click(await screen.findByTestId("fe2-mail-sent-item"));
+    expect(await screen.findByTestId("fe2-mail-sent-detail-skeleton")).toBeInTheDocument();
+  });
+
   it("renders sent messages with recipients and a folder switch", async () => {
     const page: common.Paginated<mail.MailSentListItem> = { items: [sentListItem()], nextCursor: null };
     const api = fullApi({ listSent: vi.fn().mockResolvedValue(page) });
@@ -291,6 +316,12 @@ describe("MailFolderTabs (via InboxScreen)", () => {
 });
 
 describe("ThreadDetail", () => {
+  it("shows a detail skeleton while the thread loads", () => {
+    const api = fullApi({ getThread: vi.fn().mockReturnValue(new Promise(() => {})) });
+    render(wrap(<ThreadDetail threadId="t1" onBack={vi.fn()} />, api));
+    expect(screen.getByTestId("fe2-mail-detail-skeleton")).toBeInTheDocument();
+  });
+
   it("renders the plain-text body and a back button", async () => {
     const getThread = vi.fn().mockResolvedValue({ id: "t1", messages: [detail({ textBody: "Dear team" })] });
     const api = fullApi({ getThread });
