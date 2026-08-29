@@ -288,6 +288,8 @@ export function ChannelPage({
           canModerate={canModerate}
           lastReadMessageId={view.state.lastReadMessageId}
           hasOlder={view.state.nextCursor !== null}
+          loading={view.loading}
+          channelName={channel?.name}
           pinnedIds={pinnedIds}
           resolveUser={resolveUser}
           onLoadOlder={() => void view.loadOlder()}

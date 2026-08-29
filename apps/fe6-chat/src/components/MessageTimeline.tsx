@@ -2,7 +2,7 @@
 // pending rows. Consecutive posts by the same author within a short window are
 // "grouped" (avatar/name hidden, hover timestamp) for Slack-style density.
 // Native scroll + loadOlder paging (FE6 virtualization deferred, design §8-1 #7).
-import { Avatar } from "@dub/ui";
+import { Avatar, SkeletonList, EmptyState } from "@dub/ui";
 import type { common, identity } from "@dub/types";
 import type { Message } from "../api/contract";
 import type { PendingMessage } from "../types";
@@ -18,6 +18,10 @@ export interface MessageTimelineProps {
   canModerate: boolean;
   lastReadMessageId: common.MessageId | null;
   hasOlder: boolean;
+  /** Initial message fetch in flight — render a skeleton, not a blank timeline. */
+  loading?: boolean;
+  /** Channel name, used for the「まだメッセージがありません」empty-state copy. */
+  channelName?: string;
   pinnedIds?: ReadonlySet<common.MessageId>;
   resolveUser?: (id: common.UserId) => identity.UserSummary | undefined;
   onLoadOlder?: () => void;
@@ -52,6 +56,40 @@ function isGrouped(messages: Message[], i: number): boolean {
 export function MessageTimeline(props: MessageTimelineProps) {
   const { messages, pending, currentUserId, lastReadMessageId } = props;
   const unreadAt = firstUnreadIndex(messages, lastReadMessageId, currentUserId);
+
+  // Loading MUST show a skeleton of the timeline's own shape (avatar + two lines
+  // per row), never a blank pane, so the user can tell「読み込み中」from「0 件」
+  // (FE1 §5 loading principle).
+  if (props.loading) {
+    return (
+      <div className={styles.timeline} data-testid="fe6-channel-timeline">
+        <div className={styles.timelineSkeleton} data-testid="fe6-timeline-skeleton">
+          <SkeletonList rows={6} avatar />
+        </div>
+      </div>
+    );
+  }
+
+  // Not loading and nothing to show → a guiding empty state instead of a bare pane,
+  // so a fresh channel invites the first message rather than looking broken (⑥).
+  if (messages.length === 0 && pending.length === 0 && !props.hasOlder) {
+    return (
+      <div className={styles.timeline} data-testid="fe6-channel-timeline">
+        <div className={styles.timelineEmpty}>
+          <EmptyState
+            icon="message-circle"
+            title="まだメッセージがありません"
+            description={
+              props.channelName
+                ? `#${props.channelName} の最初のメッセージを送って、会話を始めましょう。`
+                : "最初のメッセージを送って、会話を始めましょう。"
+            }
+            testId="fe6-timeline-empty"
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.timeline} data-testid="fe6-channel-timeline">

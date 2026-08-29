@@ -16,6 +16,8 @@ export interface ChannelListProps {
   activeChannelId: common.ChannelId | null;
   canCreate: boolean;
   workspaceName?: string;
+  /** Initial channel fetch in flight → render placeholder rows, not a blank rail. */
+  loading?: boolean;
   onSelect: (channelId: common.ChannelId) => void;
   onCreate?: () => void;
 }
@@ -24,12 +26,28 @@ function Dot({ p }: { p: Presence }) {
   return <span className={`${styles.presenceDot} ${styles[p]}`} aria-hidden />;
 }
 
+/** Dark-rail skeleton rows (the shared @dub/ui skeleton is tuned for light
+ *  surfaces, so the sidebar uses its own translucent-white shimmer here). */
+function ChannelListSkeleton() {
+  return (
+    <div className={styles.sidebarScroll} role="status" aria-label="読み込み中" data-testid="fe6-channel-list-skeleton">
+      {Array.from({ length: 7 }).map((_, i) => (
+        <div key={i} className={styles.channelSkeletonRow}>
+          <span className={styles.channelSkeletonGlyph} aria-hidden />
+          <span className={styles.channelSkeletonName} style={{ width: `${55 + ((i * 13) % 35)}%` }} aria-hidden />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ChannelList({
   channels,
   unread,
   activeChannelId,
   canCreate,
   workspaceName = "DevHub",
+  loading = false,
   onSelect,
   onCreate,
 }: ChannelListProps) {
@@ -55,6 +73,18 @@ export function ChannelList({
         )}
       </div>
 
+      {loading ? (
+        <ChannelListSkeleton />
+      ) : channels.length === 0 ? (
+        <div className={styles.sidebarEmpty} data-testid="fe6-channel-list-empty">
+          <p className={styles.sidebarEmptyText}>チャネルがまだありません。</p>
+          {canCreate && (
+            <button type="button" className={styles.sidebarEmptyCta} onClick={onCreate} data-testid="fe6-channel-list-empty-create">
+              ＋ 最初のチャネルを作成
+            </button>
+          )}
+        </div>
+      ) : (
       <div className={styles.sidebarScroll}>
         {groups.map((g) => {
           const isCollapsed = !!collapsed[g.type];
@@ -125,6 +155,7 @@ export function ChannelList({
           );
         })}
       </div>
+      )}
     </nav>
   );
 }

@@ -123,6 +123,80 @@
   padding: var(--dub-space-2) var(--dub-space-2) var(--dub-space-4);
 }
 
+/* Dark-rail channel skeleton (loading) — translucent-white shimmer that reads on
+   the brand-900 sidebar, matching the real channel-row shape (glyph + name). */
+.channelSkeletonRow {
+  display: flex;
+  align-items: center;
+  gap: var(--dub-space-2);
+  padding: var(--dub-space-2) var(--dub-space-3);
+}
+.channelSkeletonGlyph,
+.channelSkeletonName {
+  height: 10px;
+  border-radius: var(--dub-radius-full);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.08) 25%,
+    rgba(255, 255, 255, 0.18) 37%,
+    rgba(255, 255, 255, 0.08) 63%
+  );
+  background-size: 400% 100%;
+  animation: fe6-channel-skeleton-shimmer var(--dub-motion-slow) ease-in-out infinite;
+}
+.channelSkeletonGlyph {
+  width: 14px;
+  flex: 0 0 auto;
+}
+.channelSkeletonName {
+  flex: 1;
+}
+@keyframes fe6-channel-skeleton-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .channelSkeletonGlyph,
+  .channelSkeletonName {
+    animation: none;
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+/* Sidebar empty state (0 channels) — guidance + a translucent create CTA. */
+.sidebarEmpty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dub-space-3);
+  padding: var(--dub-space-5) var(--dub-space-4);
+}
+.sidebarEmptyText {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: var(--dub-font-size-sm);
+  line-height: 1.5;
+}
+.sidebarEmptyCta {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: var(--dub-radius-md);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font: inherit;
+  font-size: var(--dub-font-size-sm);
+  font-weight: var(--dub-font-weight-medium);
+  padding: var(--dub-space-2) var(--dub-space-3);
+  cursor: pointer;
+}
+.sidebarEmptyCta:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
 .section {
   margin-top: var(--dub-space-2);
 }
@@ -892,6 +966,21 @@
   justify-content: center;
   color: var(--dub-color-text-muted);
   font-size: var(--dub-font-size-sm);
+}
+
+/* Timeline loading skeleton — avatar + two lines per row, matching the real
+   message rows, with the same horizontal padding as messages. */
+.timelineSkeleton {
+  padding: var(--dub-space-2) var(--dub-space-5);
+}
+
+/* Timeline empty state (0 messages) — centered guidance inviting the first post. */
+.timelineEmpty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--dub-space-6) var(--dub-space-5);
 }
 
 /* ─────────────────────────────── Thread pane ───────────────────────────── */

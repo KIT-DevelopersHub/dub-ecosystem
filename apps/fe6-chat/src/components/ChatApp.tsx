@@ -3,7 +3,7 @@
 // feature.tsx drive channel selection via TanStack Router params; standalone we
 // keep selection in local state and persist the last channel (design §3).
 import { useCallback, useEffect, useState } from "react";
-import { ToastProvider } from "@dub/ui";
+import { ToastProvider, EmptyState, Button } from "@dub/ui";
 import type { common } from "@dub/types";
 import { useChatRuntime } from "../context";
 import { useChatStore } from "../store/useChatStore";
@@ -23,6 +23,10 @@ export function ChatApp({ initialChannelId, eventId }: { initialChannelId?: comm
   const [active, setActive] = useState<common.ChannelId | null>(initialChannelId ?? null);
   const [threadOpen, setThreadOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  // Channel-sidebar initial fetch flag → skeleton while loading, so an empty
+  // sidebar reads as「読み込み中」not「チャネル 0 件」(FE1 §5 loading principle).
+  const [channelsLoading, setChannelsLoading] = useState(true);
+  const canCreateChannel = can("chat:create");
 
   const reloadChannels = useCallback(async () => {
     // allSettled (not all): the channel sidebar must render whenever listChannels
@@ -39,19 +43,24 @@ export function ChatApp({ initialChannelId, eventId }: { initialChannelId?: comm
 
   useEffect(() => {
     let cancelled = false;
+    setChannelsLoading(true);
     void (async () => {
-      const list = await reloadChannels();
-      if (cancelled) return;
-      setActive((cur) => {
-        if (cur) return cur;
-        if (eventId) {
-          const evChannel = list.find((c) => c.eventId === eventId);
-          if (evChannel) return evChannel.id;
-        }
-        const last = getLastChannel();
-        if (last && list.some((c) => c.id === last)) return last;
-        return list[0]?.id ?? null;
-      });
+      try {
+        const list = await reloadChannels();
+        if (cancelled) return;
+        setActive((cur) => {
+          if (cur) return cur;
+          if (eventId) {
+            const evChannel = list.find((c) => c.eventId === eventId);
+            if (evChannel) return evChannel.id;
+          }
+          const last = getLastChannel();
+          if (last && list.some((c) => c.id === last)) return last;
+          return list[0]?.id ?? null;
+        });
+      } finally {
+        if (!cancelled) setChannelsLoading(false);
+      }
     })();
     return () => {
       cancelled = true;
@@ -93,7 +102,8 @@ export function ChatApp({ initialChannelId, eventId }: { initialChannelId?: comm
         channels={channels}
         unread={unread}
         activeChannelId={active}
-        canCreate={can("chat:create")}
+        canCreate={canCreateChannel}
+        loading={channelsLoading}
         onSelect={onSelect}
         onCreate={() => setCreateOpen(true)}
       />
@@ -106,9 +116,38 @@ export function ChatApp({ initialChannelId, eventId }: { initialChannelId?: comm
           onSelectChannel={onSelect}
           onChannelsChanged={() => void reloadChannels()}
         />
+      ) : channelsLoading ? (
+        <section className={styles.main} data-testid="fe6-chat-main-loading" />
+      ) : channels.length === 0 ? (
+        // First-run onboarding: no channels exist yet. Guide the user straight to
+        // creating the first one instead of showing a bare「選択してください」(⑥).
+        <section className={styles.main}>
+          <div className={styles.emptyState}>
+            <EmptyState
+              icon="message-square"
+              title="ようこそ！チャネルがまだありません"
+              description="チャネルは話題ごとの会話部屋です。最初のチャネルを作って、チームの会話を始めましょう。"
+              action={
+                canCreateChannel ? (
+                  <Button variant="primary" onClick={() => setCreateOpen(true)} testId="fe6-chat-empty-create">
+                    チャネルを作成
+                  </Button>
+                ) : undefined
+              }
+              testId="fe6-chat-empty"
+            />
+          </div>
+        </section>
       ) : (
         <section className={styles.main}>
-          <div className={styles.emptyState}>チャネルを選択してください</div>
+          <div className={styles.emptyState}>
+            <EmptyState
+              icon="message-circle"
+              title="チャネルを選択してください"
+              description="左のサイドバーからチャネルを選ぶと、会話が表示されます。"
+              testId="fe6-chat-no-selection"
+            />
+          </div>
         </section>
       )}
 
