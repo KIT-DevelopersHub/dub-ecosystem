@@ -407,6 +407,45 @@ describe("HTTP app", () => {
     expect((await uc.json()) as { count: number }).toEqual({ count: 1 });
   });
 
+  it("GET /inbox resolves actorId -> actorName via identity (feedback submitter name)", async () => {
+    const h = makeTestEnv();
+    // The notification carries an actor (x-dub-user-id on the internal POST becomes actor_id).
+    const res = await req(
+      "/notify",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-dub-internal": "1", "x-dub-user-id": "actor_bob" },
+        body: JSON.stringify({ type: "feedback", recipientIds: ["u1"], title: "新しいフィードバック", body: "検索が遅い", channels: ["in_app"] }),
+      },
+      h,
+    );
+    expect(res.status).toBe(202);
+    // App wired with an identity that maps actor_bob -> a display name.
+    const appWithNames = createApp({ identity: fakeIdentity({ names: { actor_bob: "ボブ 太郎" } }) });
+    const inbox = await appWithNames.request("/inbox", { headers: { "x-dub-user-id": "u1" } }, h.env as unknown as Record<string, unknown>);
+    const page = (await inbox.json()) as { items: { actorId: string | null; actorName: string | null }[] };
+    expect(page.items[0]!.actorId).toBe("actor_bob");
+    expect(page.items[0]!.actorName).toBe("ボブ 太郎");
+  });
+
+  it("GET /inbox actorName is null when identity cannot resolve the actor (UI falls back to id)", async () => {
+    const h = makeTestEnv();
+    await req(
+      "/notify",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-dub-internal": "1", "x-dub-user-id": "actor_ghost" },
+        body: JSON.stringify({ type: "feedback", recipientIds: ["u1"], title: "fb", body: "x", channels: ["in_app"] }),
+      },
+      h,
+    );
+    const appNoName = createApp({ identity: fakeIdentity({}) });
+    const inbox = await appNoName.request("/inbox", { headers: { "x-dub-user-id": "u1" } }, h.env as unknown as Record<string, unknown>);
+    const page = (await inbox.json()) as { items: { actorId: string | null; actorName: string | null }[] };
+    expect(page.items[0]!.actorId).toBe("actor_ghost");
+    expect(page.items[0]!.actorName).toBeNull();
+  });
+
   // A fake SVC_IDENTITY that answers GET /internal/users?roleKey= with fixed members,
   // so the /notify role fan-out expands to real inbox rows end-to-end.
   function roleIdentity(byRole: Record<string, string[]>) {

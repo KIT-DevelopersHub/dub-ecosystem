@@ -18,6 +18,7 @@ import { NotificationFilterBar } from "./NotificationFilterBar";
 import { NotificationList } from "./NotificationList";
 import { MarkAllReadButton } from "./MarkAllReadButton";
 import { itemLinkUrl } from "./NotificationListItem";
+import { NotificationDetailDialog } from "./NotificationDetailDialog";
 
 function readFilterFromLocation(): InboxFilter {
   if (typeof window === "undefined") return EMPTY_FILTER;
@@ -41,6 +42,9 @@ export function NotificationInboxPage(props: NotificationInboxPageProps): ReactN
     props.pageSize !== undefined ? { filter, pageSize: props.pageSize } : { filter },
   );
 
+  // The item whose full-text / detail dialog is open (null = closed).
+  const [selected, setSelected] = useState<InboxItem | null>(null);
+
   // Mirror filter -> URL (shareable / back-nav; test 3).
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -49,17 +53,29 @@ export function NotificationInboxPage(props: NotificationInboxPageProps): ReactN
     window.history.replaceState(null, "", next);
   }, [filter]);
 
+  // Activating a row opens the full-text / detail dialog and marks it read (the FB:
+  // the compact row truncates the body, so the full text lives in the dialog). Any
+  // in-app link is followed from a button inside the dialog, not the row click.
   const onActivate = useCallback(
     (item: InboxItem) => {
-      void inbox.markRead(item.id); // read + navigate happen together (test 8)
-      const target = resolveLinkUrl(itemLinkUrl(item));
-      if (target) {
-        if (target.fellBack) toast.show("info", "Opening your inbox.");
-        navigate(target.path);
-      }
+      void inbox.markRead(item.id);
+      setSelected(item);
     },
-    [inbox, navigate, toast],
+    [inbox],
   );
+
+  // Follow the selected item's in-app link (from the dialog), then close.
+  const onOpenLink = useCallback(() => {
+    if (!selected) return;
+    const target = resolveLinkUrl(itemLinkUrl(selected));
+    if (target) {
+      if (target.fellBack) toast.show("info", "Opening your inbox.");
+      navigate(target.path);
+    }
+    setSelected(null);
+  }, [selected, navigate, toast]);
+
+  const selectedHasLink = selected !== null && itemLinkUrl(selected) !== null;
 
   return (
     <Stack gap={4} testId="fe5-inbox-page">
@@ -82,6 +98,11 @@ export function NotificationInboxPage(props: NotificationInboxPageProps): ReactN
         onActivate={onActivate}
         onLoadMore={() => void inbox.loadMore()}
         onRetry={() => void inbox.reload()}
+      />
+      <NotificationDetailDialog
+        item={selected}
+        onClose={() => setSelected(null)}
+        onOpenLink={selectedHasLink ? onOpenLink : undefined}
       />
     </Stack>
   );

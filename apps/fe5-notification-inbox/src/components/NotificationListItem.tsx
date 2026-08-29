@@ -14,6 +14,13 @@ export interface NotificationListItemProps {
   onActivate: (item: InboxItem) => void;
 }
 
+// The human sender behind a notification (feedback submitter etc.): the resolved
+// display name when identity supplied one, otherwise the raw actor id, otherwise null
+// (no actor). Lets the row + detail dialog show "誰から" instead of an opaque id.
+export function itemActorName(item: InboxItem): string | null {
+  return item.actorName ?? item.actorId ?? null;
+}
+
 // Derive the in-app link target from the item's resource fields.
 export function itemLinkUrl(item: InboxItem): string | null {
   if (!item.resourceType || !item.resourceId) return null;
@@ -32,6 +39,7 @@ export function itemLinkUrl(item: InboxItem): string | null {
 export function NotificationListItem(props: NotificationListItemProps): ReactNode {
   const { item, onActivate } = props;
   const unread = item.readAt === null;
+  const sender = itemActorName(item);
   const isRelease = resolveTypeDisplay(item.type).group === "release";
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>): void => {
     if (e.key === "Enter" || e.key === " ") {
@@ -61,6 +69,9 @@ export function NotificationListItem(props: NotificationListItemProps): ReactNod
           ) : (
             <NotificationTypeLabel type={item.type} />
           )}
+          {sender ? (
+            <span className={styles.sender} data-testid="fe5-inbox-item-sender">差出人: {sender}</span>
+          ) : null}
           <span>{formatRelativeTime(item.createdAt)}</span>
         </div>
       </div>

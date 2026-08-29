@@ -58,6 +58,14 @@
   font-size: var(--dub-font-size-xs);
 }
 
+.sender {
+  color: var(--dub-color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 40%;
+}
+
 .dot {
   width: 8px;
   height: 8px;

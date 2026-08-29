@@ -47,7 +47,7 @@ describe("NotificationInboxPage", () => {
     expect(window.location.search).toContain("unread=1");
   });
 
-  it("clicking an unread item optimistically marks read + navigates (tests 4,8)", async () => {
+  it("clicking an unread item marks read + opens the detail dialog; the dialog link navigates (tests 4,8)", async () => {
     const { deps, harness } = makeDeps();
     useUnreadStore.setState({ count: 3, initialized: true });
     renderWithDeps(<NotificationInboxPage initialFilter={{ unreadOnly: false, type: "" }} />, deps);
@@ -58,7 +58,42 @@ describe("NotificationInboxPage", () => {
       expect(screen.getByTestId("fe5-inbox-item-notif_0001")).toHaveAttribute("data-unread", "false");
     });
     expect(useUnreadStore.getState().count).toBe(2); // optimistic decrement
+    // The full-text dialog opens (row no longer navigates directly).
+    const dialog = await screen.findByTestId("fe5-notif-dialog");
+    expect(within(dialog).getByTestId("fe5-notif-dialog-body")).toBeInTheDocument();
+    expect(harness.navigate).not.toHaveBeenCalled();
+    // Following the in-app link from the dialog navigates to the resource.
+    await user.click(screen.getByTestId("fe5-notif-dialog-open"));
     expect(harness.navigate).toHaveBeenCalledWith("/tasks/task_ship_fe5");
+  });
+
+  it("clicking a feedback item shows the sender name + full body in the dialog (FB)", async () => {
+    const longBody = "検索ページが重いです。".repeat(40);
+    const { deps } = makeDeps({
+      items: [
+        {
+          id: "notif_fb1",
+          type: "feedback",
+          title: "新しいフィードバック: 検索が遅い",
+          body: longBody,
+          readAt: null,
+          createdAt: new Date().toISOString(),
+          resourceType: "feedback",
+          resourceId: "nfb_1",
+          actorId: "usr_alice",
+          actorName: "山田 花子",
+        },
+      ],
+    });
+    renderWithDeps(<NotificationInboxPage initialFilter={{ unreadOnly: false, type: "" }} />, deps);
+    await screen.findByTestId("fe5-inbox-list");
+    // Row shows the resolved sender name, not the raw id.
+    expect(screen.getByTestId("fe5-inbox-item-sender")).toHaveTextContent("差出人: 山田 花子");
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("fe5-inbox-item-notif_fb1"));
+    const dialog = await screen.findByTestId("fe5-notif-dialog");
+    expect(within(dialog).getByTestId("fe5-notif-dialog-sender")).toHaveTextContent("山田 花子");
+    expect(within(dialog).getByTestId("fe5-notif-dialog-body")).toHaveTextContent("検索ページが重いです");
   });
 
   it("404 on mark-read removes the row and toasts (test 6)", async () => {
