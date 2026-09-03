@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "fe4-taskform-spec",
+  "worker": "dub-demo-fe4-taskform-spec",
+  "url": "https://dub-demo-fe4-taskform-spec.developershub-site.workers.dev",
+  "deployedSha": "836d4eb",
+  "branch": "feat/fe4-taskform-spec",
+  "actor": "Claude (stg-unwedge)",
+  "markers": ["fe4-taskform-spec-v1"],
+  "live": true,
+  "verifiedAt": "2026-09-03T16:16:09Z",
+  "updatedAt": "2026-09-03T16:16:09Z",
+  "note": "両タスク作成フォームを確定レイアウトに統一"
+}
