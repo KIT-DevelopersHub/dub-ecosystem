@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "fe4-taskform-identical",
+  "worker": "dub-demo-fe4-taskform-identical",
+  "url": "https://dub-demo-fe4-taskform-identical.developershub-site.workers.dev",
+  "deployedSha": "74a8db1",
+  "branch": "feat/fe4-taskform-spec",
+  "actor": "Kota",
+  "markers": ["fe4-taskform-identical-v2"],
+  "live": true,
+  "verifiedAt": "2026-09-04T09:55:48Z",
+  "updatedAt": "2026-09-04T09:55:48Z",
+  "note": "両タスクフォームを共通コンポーネントで寸分違わず同一化(対象イベント/添付撤去)"
+}
