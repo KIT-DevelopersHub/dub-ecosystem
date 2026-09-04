@@ -5,8 +5,9 @@
 // NOTE: this page does NOT render its own event switcher — the shell header already
 // carries the global one, so an in-body switcher would double the header (判断36⑤).
 // The standalone dev harness (main.tsx) supplies EventAppHeader itself.
-import { Button, Icon, EmptyState, SkeletonLoader } from "@dub/ui";
+import { Button, Icon, EmptyState } from "@dub/ui";
 import { EventContextProvider, useEventContext } from "../context/EventContext";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { EventDetailsPanel } from "../components/EventDetailsPanel";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { useCurrentEventId } from "../lib/currentEvent";
@@ -93,11 +94,7 @@ export function EventHubPage() {
       {eventId ? (
         <EventContextProvider
           eventId={eventId}
-          fallback={
-            <div className={styles.page}>
-              <SkeletonLoader lines={6} />
-            </div>
-          }
+          fallback={<PageSkeleton testId="fe3-hub-loading" />}
           notFound={
             <div className={styles.page}>
               <div className={styles.notFound} data-testid="fe3-hub-notfound">

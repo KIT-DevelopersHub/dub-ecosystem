@@ -1993,7 +1993,7 @@ function createMembersStore() {
 }
 
 // ── demo-only artificial latency (skeleton showcase) ───────────────────────────
-// fe346-visible-slowmo: this whole module is the DEMO transport (VITE_DEMO build only),
+// fe346-skel-fix-slowmo: this whole module is the DEMO transport (VITE_DEMO build only),
 // so nothing here ships to production. Real reads instantly resolve from in-memory seed,
 // which makes every skeleton flash for a single frame — invisible to a reviewer. We add a
 // deliberate delay to GET reads so each list / board / gantt / chat skeleton is actually
@@ -2068,7 +2068,7 @@ export function createDemoFetch(): typeof fetch {
 
   // Runtime marker (survives minification) proving THIS slow-mo demo build is the one served.
   if (typeof console !== "undefined" && import.meta.env?.MODE !== "test") {
-    console.info("[demo] fe346-visible skeleton/undo slow-mo transport active (add ?slow=1 to slow reads more, ?slow=0 to disable)");
+    console.info("[demo] fe346-skel-fix skeleton-align slow-mo transport active (add ?slow=1 to slow reads more, ?slow=0 to disable)");
   }
 
   const demoFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {

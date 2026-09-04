@@ -3,7 +3,7 @@
 // feature.tsx drive channel selection via TanStack Router params; standalone we
 // keep selection in local state and persist the last channel (design §3).
 import { useCallback, useEffect, useState } from "react";
-import { SkeletonList, ToastProvider } from "@dub/ui";
+import { ToastProvider } from "@dub/ui";
 import type { common } from "@dub/types";
 import { useChatRuntime } from "../context";
 import { useChatStore } from "../store/useChatStore";
@@ -12,6 +12,7 @@ import { getLastChannel, setLastChannel } from "../store/draft";
 import type { CreateChannelRequest } from "../api/contract";
 import { ChannelList } from "./ChannelList";
 import { ChannelPage } from "./ChannelPage";
+import { TimelineSkeleton } from "./ChatSkeletons";
 import { CreateChannelModal } from "./CreateChannelModal";
 import styles from "../styles/chat.module.css";
 
@@ -114,9 +115,10 @@ export function ChatApp({ initialChannelId, eventId }: { initialChannelId?: comm
           onChannelsChanged={() => void reloadChannels()}
         />
       ) : channelsLoading ? (
-        // Initial channel fetch: skeleton the main pane too, not just the sidebar.
+        // Initial channel fetch: skeleton the main pane too, not just the sidebar —
+        // reuse the timeline skeleton so the placeholder matches a real channel view.
         <section className={styles.main} data-testid="fe6-main-loading">
-          <SkeletonList rows={6} avatar />
+          <TimelineSkeleton rows={6} />
         </section>
       ) : (
         <section className={styles.main}>

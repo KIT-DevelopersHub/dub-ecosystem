@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Button, SkeletonLoader } from "@dub/ui";
+import { Button } from "@dub/ui";
 import { useNavigation, useRouteParams } from "../contracts/navigation";
 import { EventContextProvider, useEventContext } from "../context/EventContext";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { EventEditForm } from "../components/EventEditForm";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useArchiveEvent } from "../hooks/useEventMutations";
@@ -58,11 +59,7 @@ export function EventSettingsPage() {
   return (
     <EventContextProvider
       eventId={eventId}
-      fallback={
-        <div className={styles.page} data-testid="fe3-event-settings-loading">
-          <SkeletonLoader lines={6} />
-        </div>
-      }
+      fallback={<PageSkeleton testId="fe3-event-settings-loading" />}
       notFound={
         <div className={styles.notFound} data-testid="fe3-settings-notfound">
           イベントが見つかりません。

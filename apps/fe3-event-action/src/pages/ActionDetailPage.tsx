@@ -1,7 +1,8 @@
 import { useCallback } from "react";
-import { Button, Icon, SkeletonLoader } from "@dub/ui";
+import { Button, Icon } from "@dub/ui";
 import { useNavigation, useRouteParams } from "../contracts/navigation";
 import { EventContextProvider, useEventContext } from "../context/EventContext";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { useActionRegistry } from "../context/ApiContext";
 import { useActionQuery } from "../hooks/useEventQueries";
 import { useUpdateAction } from "../hooks/useEventMutations";
@@ -25,12 +26,7 @@ function ActionDetailInner({ eventId, actionId }: { eventId: string; actionId: s
 
   // Loading MUST show a skeleton, never a bare blank/text, so the user can tell
   // "loading" from "empty" (FRONTEND_GUIDE §5.1).
-  if (isLoading)
-    return (
-      <div className={styles.page} data-testid="fe3-action-detail-loading">
-        <SkeletonLoader lines={6} />
-      </div>
-    );
+  if (isLoading) return <PageSkeleton testId="fe3-action-detail-loading" />;
   if (isError || !action) {
     return (
       <div className={styles.notFound} data-testid="fe3-action-notfound">
@@ -78,11 +74,7 @@ export function ActionDetailPage() {
   return (
     <EventContextProvider
       eventId={eventId}
-      fallback={
-        <div className={styles.page} data-testid="fe3-action-detail-loading">
-          <SkeletonLoader lines={6} />
-        </div>
-      }
+      fallback={<PageSkeleton testId="fe3-action-detail-loading" />}
       notFound={
         <div className={styles.notFound} data-testid="fe3-action-notfound">
           イベントが見つかりません。

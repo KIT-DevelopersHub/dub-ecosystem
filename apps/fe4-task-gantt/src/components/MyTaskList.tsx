@@ -1,5 +1,5 @@
 import type { task, common } from "@dub/types";
-import { Badge, SkeletonTable, EmptyState, LoadMore, type BadgeTone } from "@dub/ui";
+import { Badge, Skeleton, EmptyState, LoadMore, type BadgeTone } from "@dub/ui";
 import type { UserCache } from "../domain/user-cache";
 import { isOverdue } from "../domain/my-tasks";
 import { PRIORITY_LABEL } from "../domain/task-form";
@@ -48,9 +48,34 @@ export function MyTaskList({
   now = Date.now(),
 }: MyTaskListProps) {
   if (loading) {
+    // Render the REAL <table> shell (same classes/columns/thead) so skeleton rows sit
+    // exactly where the data rows will — no layout jump when the fetch resolves (§5.1).
     return (
-      <div data-testid="fe4-mytasks-loading">
-        <SkeletonTable rows={6} columns={6} />
+      <div data-testid="fe4-mytasks-loading" role="status" aria-label="読み込み中">
+        <table className={styles.myTable}>
+          <thead>
+            <tr>
+              <th className={styles.colFromTo}>依頼 → 担当</th>
+              <th>タイトル</th>
+              <th>チーム</th>
+              <th>状態</th>
+              <th>優先度</th>
+              <th>期限</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 6 }).map((_, i) => (
+              <tr key={i} className={styles.myRow}>
+                <td className={styles.colFromTo}><Skeleton variant="text" width={140} /></td>
+                <td className={styles.cellTitle}><Skeleton variant="text" width="72%" /></td>
+                <td><Skeleton variant="text" width={56} /></td>
+                <td><Skeleton variant="text" width={64} /></td>
+                <td><Skeleton variant="text" width={48} /></td>
+                <td><Skeleton variant="text" width={72} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     );
   }

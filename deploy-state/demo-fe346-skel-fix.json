@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "fe346-skel-fix",
+  "worker": "dub-demo-fe346-skel-fix",
+  "url": "https://dub-demo-fe346-skel-fix.developershub-site.workers.dev",
+  "deployedSha": "cff07e0",
+  "branch": "feat/fe346-skeleton-undo",
+  "actor": "Kota",
+  "markers": ["fe346-skel-fix","fe4-gantt-loading"],
+  "live": true,
+  "verifiedAt": "2026-09-04T09:59:56Z",
+  "updatedAt": "2026-09-04T09:59:56Z",
+  "note": "fe3/fe4/fe6 skeleton position-align + undo removal (判断40)"
+}

@@ -5,7 +5,7 @@
 // channel-settings modal. The main section and the ThreadPane are returned as
 // sibling fragment children so both land as columns of the ChatApp grid.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ConfirmDialog, Modal, SkeletonList, useToast } from "@dub/ui";
+import { ConfirmDialog, Modal, useToast } from "@dub/ui";
 import type { common, identity } from "@dub/types";
 import { useChatRuntime } from "../context";
 import { useChatStore } from "../store/useChatStore";
@@ -17,6 +17,7 @@ import type { Attachment, Channel, ChannelMember, Message, SearchHit } from "../
 import { ChannelHeader } from "./ChannelHeader";
 import { ChannelSettingsForm } from "./ChannelSettingsForm";
 import { MessageTimeline } from "./MessageTimeline";
+import { TimelineSkeleton } from "./ChatSkeletons";
 import { MessageComposer } from "./MessageComposer";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { SearchResults } from "./SearchResults";
@@ -283,10 +284,9 @@ export function ChannelPage({
         {archived && <ConnectionBanner status={view.state.rtStatus} archived />}
         {view.loading && view.state.messages.length === 0 ? (
           // Initial fetch MUST show a skeleton, never a bare blank, so the user can
-          // tell "loading" from "empty channel" (FRONTEND_GUIDE §5.1).
-          <div className={styles.timeline} data-testid="fe6-timeline-loading">
-            <SkeletonList rows={6} avatar />
-          </div>
+          // tell "loading" from "empty channel". The rows use the real message-row
+          // grid so bubbles align with real messages (FRONTEND_GUIDE §5.1).
+          <TimelineSkeleton rows={6} />
         ) : (
         <MessageTimeline
           messages={view.state.messages}

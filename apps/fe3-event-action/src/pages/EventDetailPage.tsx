@@ -1,6 +1,7 @@
-import { Button, Icon, SkeletonLoader } from "@dub/ui";
+import { Button, Icon } from "@dub/ui";
 import { useNavigation, useRouteParams } from "../contracts/navigation";
 import { EventContextProvider, useEventContext } from "../context/EventContext";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { PhaseTransitionControl } from "../components/PhaseTransitionControl";
 import { ActionBoard } from "../components/ActionBoard";
@@ -71,11 +72,7 @@ export function EventDetailPage() {
   return (
     <EventContextProvider
       eventId={eventId}
-      fallback={
-        <div className={styles.page} data-testid="fe3-event-detail-loading">
-          <SkeletonLoader lines={6} />
-        </div>
-      }
+      fallback={<PageSkeleton testId="fe3-event-detail-loading" />}
       notFound={
         <div className={styles.notFound} data-testid="fe3-detail-notfound">
           イベントが見つかりません。

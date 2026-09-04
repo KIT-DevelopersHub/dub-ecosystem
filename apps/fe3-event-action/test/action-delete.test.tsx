@@ -20,26 +20,27 @@ async function setup() {
   return { api, eventId, archiveSpy };
 }
 
-describe("ActionBoard — undoable delete (⑤ 取り消し)", () => {
-  it("delete removes the row, shows an undo toast, and undo restores it without committing", async () => {
+describe("ActionBoard — immediate delete (confirm-gated, no undo)", () => {
+  it("confirming the delete removes the row and commits the DELETE right away", async () => {
     const { archiveSpy } = await setup();
 
     // open the delete confirm on the first action, then confirm
     await userEvent.click(screen.getAllByLabelText("アクションを削除")[0]!);
     await userEvent.click(await screen.findByText("削除する"));
 
-    // row is gone immediately; the undo toast is shown
+    // row is gone immediately and the server DELETE is issued (no undo affordance)
     await waitFor(() => expect(screen.queryByText("アクション 1")).toBeNull());
-    const undo = await screen.findByTestId("toast-action-info");
-    expect(undo).toHaveTextContent("元に戻す");
-
-    // undo brings the row back, and the server DELETE is never issued
-    await userEvent.click(undo);
-    await screen.findByText("アクション 1");
-    expect(archiveSpy).not.toHaveBeenCalled();
+    expect(archiveSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("元に戻す")).toBeNull();
   });
 
-  // The deferred-commit path (fires the DELETE once after the grace window unless
-  // undone) is covered at the hook level in @dub/app-ui's useUndoableAction.test.tsx,
-  // which drives the timers deterministically without React Query's async churn.
+  it("cancelling the confirm keeps the row and issues no DELETE", async () => {
+    const { archiveSpy } = await setup();
+
+    await userEvent.click(screen.getAllByLabelText("アクションを削除")[0]!);
+    await userEvent.click(await screen.findByText("キャンセル"));
+
+    expect(screen.getByText("アクション 1")).toBeInTheDocument();
+    expect(archiveSpy).not.toHaveBeenCalled();
+  });
 });

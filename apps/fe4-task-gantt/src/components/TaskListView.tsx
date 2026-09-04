@@ -1,4 +1,4 @@
-import { SkeletonTable } from "@dub/ui";
+import { Skeleton } from "@dub/ui";
 import type { task, common } from "@dub/types";
 import type { UserCache } from "../domain/user-cache";
 import { displayName } from "../domain/user-cache";
@@ -19,10 +19,31 @@ export interface TaskListViewProps {
 /** Table list + cursor "さらに読み込む" (no auto infinite-scroll — FE1 LoadMore). */
 export function TaskListView({ tasks, users, hasMore, onLoadMore, onOpen, loading, numberById }: TaskListViewProps) {
   // Initial fetch (loading + nothing yet): skeleton the table, never a bare blank (§5.1).
+  // Render the REAL <table> shell (same classes/columns/thead) so the skeleton rows sit
+  // exactly where the data rows will — no layout jump when the fetch resolves.
   if (loading && tasks.length === 0) {
     return (
-      <div data-testid="fe4-list-loading">
-        <SkeletonTable rows={6} columns={4} />
+      <div data-testid="fe4-list-loading" role="status" aria-label="読み込み中">
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>タイトル</th>
+              <th>状態</th>
+              <th>担当</th>
+              <th>期限</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 6 }).map((_, i) => (
+              <tr key={i} className={styles.row}>
+                <td><Skeleton variant="text" width="70%" /></td>
+                <td><Skeleton variant="text" width={64} /></td>
+                <td><Skeleton variant="text" width="50%" /></td>
+                <td><Skeleton variant="text" width={72} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     );
   }

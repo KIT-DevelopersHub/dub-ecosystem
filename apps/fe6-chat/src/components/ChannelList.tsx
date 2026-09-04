@@ -3,9 +3,9 @@
 // badge. "New channel" (+) is gated by can("chat:create") upstream via canCreate.
 // Slack-style information design — built from @dub/ui + own glyphs, no Slack assets.
 import { useState } from "react";
-import { SkeletonList } from "@dub/ui";
 import type { common } from "@dub/types";
 import type { Channel, ChannelType } from "../api/contract";
+import { ChannelListSkeleton } from "./ChatSkeletons";
 import { groupChannels } from "../lib/channel-group";
 import { getPresence, type Presence } from "../lib/presence";
 import type { UnreadMap } from "../store/unread";
@@ -60,10 +60,9 @@ export function ChannelList({
 
       <div className={styles.sidebarScroll}>
         {loading && channels.length === 0 ? (
-          // Initial fetch: skeleton the channel list, never a bare blank (§5.1).
-          <div className={styles.section} data-testid="fe6-channel-list-loading">
-            <SkeletonList rows={6} />
-          </div>
+          // Initial fetch: skeleton the channel list as single-line rows that match
+          // the real channel items, never a bare blank (§5.1).
+          <ChannelListSkeleton rows={6} />
         ) : (
           groups.map((g) => {
           const isCollapsed = !!collapsed[g.type];

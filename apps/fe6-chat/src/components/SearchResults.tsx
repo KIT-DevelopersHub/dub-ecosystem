@@ -1,7 +1,7 @@
 // Workspace search results dropdown, anchored under the channel header. Shows
 // matching messages grouped nowhere fancy — a flat, newest-first list with the
 // channel name, author, and a snippet. Clicking a hit navigates to that channel.
-import { SkeletonList } from "@dub/ui";
+import { Skeleton } from "@dub/ui";
 import type { common, identity } from "@dub/types";
 import type { SearchHit } from "../api/contract";
 import styles from "../styles/chat.module.css";
@@ -39,9 +39,24 @@ export function SearchResults({ query, loading, results, resolveUser, onSelect, 
         </button>
       </div>
       {loading ? (
-        <div className={styles.searchList} data-testid="fe6-search-loading">
-          <SkeletonList rows={4} />
-        </div>
+        // Skeleton rows mirror the real search-hit layout (meta line + snippet body)
+        // so results land in place when the search resolves (FRONTEND_GUIDE §5.1).
+        <ul className={styles.searchList} data-testid="fe6-search-loading" role="status" aria-label="検索中">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <li key={i}>
+              <div className={styles.searchHit} aria-hidden>
+                <div className={styles.searchHitMeta}>
+                  <Skeleton variant="text" width={88} />
+                  <Skeleton variant="text" width={64} />
+                  <Skeleton variant="text" width={48} />
+                </div>
+                <div className={styles.searchHitBody}>
+                  <Skeleton variant="text" width={`${72 - (i % 3) * 12}%`} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : results.length === 0 ? (
         <div className={styles.searchEmpty} data-testid="fe6-search-empty">
           一致するメッセージはありません

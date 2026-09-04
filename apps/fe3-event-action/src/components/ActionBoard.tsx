@@ -15,12 +15,12 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { common, event } from "@dub/types";
-import { Icon, IconButton, Button, SkeletonList } from "@dub/ui";
+import { Icon, IconButton, Button, Skeleton } from "@dub/ui";
 import { ActionCard } from "./ActionCard";
 import { ActionCreateModal } from "./ActionCreateModal";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useActionsQuery } from "../hooks/useEventQueries";
-import { useUpdateAction, useUndoableArchiveAction } from "../hooks/useEventMutations";
+import { useUpdateAction, useArchiveAction } from "../hooks/useEventMutations";
 import { computeReorder } from "../lib/sortOrder";
 import styles from "./components.module.css";
 
@@ -80,7 +80,7 @@ export function ActionBoard({
   const [kindFilter, setKindFilter] = useState<string>("");
   const query = useActionsQuery(eventId, kindFilter ? { kind: kindFilter } : undefined);
   const update = useUpdateAction(eventId);
-  const archiveAction = useUndoableArchiveAction(eventId);
+  const archiveAction = useArchiveAction(eventId);
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<event.DubAction | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
@@ -136,9 +136,18 @@ export function ActionBoard({
 
       {query.isLoading ? (
         // Loading MUST show a skeleton, never a bare blank, so the user can tell
-        // "loading" from "empty" (FRONTEND_GUIDE §5).
-        <div className={styles.board} data-testid="fe3-actionboard-skeleton">
-          <SkeletonList rows={5} />
+        // "loading" from "empty". Rows reuse the real `.actionRow` shape (icon +
+        // title + badge) so cards land in place when the fetch resolves (§5.1).
+        <div className={styles.board} data-testid="fe3-actionboard-skeleton" role="status" aria-label="読み込み中">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className={styles.actionRow} aria-hidden>
+              <Skeleton variant="rect" width={20} height={20} />
+              <span className={styles.actionTitle}>
+                <Skeleton variant="text" width={`${60 - (i % 3) * 12}%`} />
+              </span>
+              <Skeleton variant="text" width={56} />
+            </div>
+          ))}
         </div>
       ) : items.length === 0 ? (
         <div className={styles.emptyState}>アクションがありません</div>
@@ -170,7 +179,7 @@ export function ActionBoard({
       <ConfirmDialog
         open={pendingDelete !== null}
         title="アクションを削除しますか？"
-        message="削除後、数秒間は「元に戻す」で取り消せます。"
+        message="このアクションを削除します。この操作は取り消せません。"
         confirmLabel="削除する"
         onConfirm={() => {
           if (pendingDelete) archiveAction(pendingDelete);
