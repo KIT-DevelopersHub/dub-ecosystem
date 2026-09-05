@@ -1,0 +1,17 @@
+---
+import type { FooterConfig } from "../config/schema";
+interface Props { data: FooterConfig }
+const { data } = Astro.props;
+const year = new Date().getFullYear();
+---
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <span class="footer-org">{data.org}</span>
+    {data.links.length > 0 && (
+      <nav class="footer-links" aria-label="フッターリンク">
+        {data.links.map((l) => <a href={l.href}>{l.label}</a>)}
+      </nav>
+    )}
+    <span class="footer-copy">{data.copyright} {year}</span>
+  </div>
+</footer>

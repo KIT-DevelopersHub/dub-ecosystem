@@ -1,0 +1,41 @@
+---
+// LP base layout. Light-fixed (data-theme is never set) so @dub/tokens dark rules
+// stay inert — the LP is an anonymous, lightweight marketing page and never ships
+// the admin design-system. Design tokens are inlined from @dub/tokens/css.
+import cssText from "@dub/tokens/css";
+import { resolveSeo } from "../lib/seo";
+import type { SeoConfig } from "../config/schema";
+import "../styles/global.css";
+
+interface Props {
+  seo: SeoConfig;
+  lang?: string;
+}
+const { seo, lang = "ja" } = Astro.props;
+const resolved = resolveSeo(seo);
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{resolved.title}</title>
+    <meta name="description" content={resolved.description} />
+    <link rel="canonical" href={resolved.canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={resolved.title} />
+    <meta property="og:description" content={resolved.description} />
+    <meta property="og:url" content={resolved.canonical} />
+    <meta property="og:image" content={resolved.ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- Design tokens (light-fixed). -->
+    <style is:inline set:html={cssText}></style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">本文へスキップ</a>
+    <main id="main">
+      <slot />
+    </main>
+    <slot name="footer" />
+  </body>
+</html>

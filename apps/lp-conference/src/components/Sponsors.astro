@@ -1,0 +1,23 @@
+---
+import type { SponsorsConfig } from "../config/schema";
+interface Props { data: SponsorsConfig }
+const { data } = Astro.props;
+---
+<section id="sponsors" class="section">
+  <div class="container">
+    <h2 class="section-title">{data.heading}</h2>
+    <p class="section-body">{data.note}</p>
+    {data.tiers.length > 0 && (
+      <ul class="sponsor-tiers">
+        {data.tiers.map((t) => (
+          <li class="sponsor-tier" data-tier={t.tier}>{t.label}</li>
+        ))}
+      </ul>
+    )}
+    {data.cta && (
+      <p class="section-actions">
+        <a class="btn btn-ghost" href={data.cta.href}>{data.cta.label}</a>
+      </p>
+    )}
+  </div>
+</section>

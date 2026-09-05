@@ -1,0 +1,24 @@
+{
+  "name": "@dub/lp-conference",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Public conference LP (北陸ITカンファレンス) — anonymous lightweight marketing LP. Astro SSG, light-fixed, @dub/tokens/css only. Serves a read-only publish snapshot; never calls internal services live. Delivered as a separate assets-only Cloudflare Worker.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dub/tokens": "workspace:*",
+    "astro": "^4.16.18",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "^2.1.8"
+  }
+}

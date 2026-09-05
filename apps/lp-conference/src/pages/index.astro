@@ -1,0 +1,23 @@
+---
+// Public conference LP — single page composed from the published snapshot.
+// The page reads the snapshot READ-ONLY via loadLpConfig(); it never calls
+// internal services / admin APIs live (承認済み設計の核).
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Hero from "../components/Hero.astro";
+import About from "../components/About.astro";
+import ValuePillars from "../components/ValuePillars.astro";
+import Sponsors from "../components/Sponsors.astro";
+import Cta from "../components/Cta.astro";
+import Footer from "../components/Footer.astro";
+import { loadLpConfig } from "../config/load";
+
+const config = loadLpConfig();
+---
+<BaseLayout seo={config.seo}>
+  <Hero data={config.hero} />
+  <About data={config.about} />
+  <ValuePillars data={config.value} />
+  <Sponsors data={config.sponsors} />
+  <Cta data={config.cta} />
+  <Footer slot="footer" data={config.footer} />
+</BaseLayout>

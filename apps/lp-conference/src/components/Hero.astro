@@ -1,0 +1,24 @@
+---
+import type { HeroConfig } from "../config/schema";
+interface Props { data: HeroConfig }
+const { data } = Astro.props;
+---
+<section class="hero">
+  <div class="hero-inner container">
+    <p class="hero-meta">
+      <span class="hero-date">{data.dateLabel}</span>
+      <span class="hero-dot" aria-hidden="true">・</span>
+      <span class="hero-venue">{data.venueLabel}</span>
+    </p>
+    <h1 class="hero-title">{data.heading}</h1>
+    <p class="hero-tagline">{data.tagline}</p>
+    <div class="hero-actions">
+      {data.primaryCta && (
+        <a class="btn btn-primary" href={data.primaryCta.href}>{data.primaryCta.label}</a>
+      )}
+      {data.secondaryCta && (
+        <a class="btn btn-ghost" href={data.secondaryCta.href}>{data.secondaryCta.label}</a>
+      )}
+    </div>
+  </div>
+</section>

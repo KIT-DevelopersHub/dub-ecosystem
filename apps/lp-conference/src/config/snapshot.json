@@ -1,0 +1,65 @@
+{
+  "version": 0,
+  "publishedAt": "2026-09-06T00:00:00.000Z",
+  "seo": {
+    "title": "北陸ITカンファレンス 2027",
+    "description": "北陸の開発者が集う技術カンファレンス。2027年9月21日〜22日、金沢工業大学にて開催。",
+    "siteUrl": "https://conference.developershub.jp",
+    "ogImage": "/og-default.png"
+  },
+  "hero": {
+    "heading": "北陸ITカンファレンス 2027",
+    "tagline": "（一言キャッチコピーをここに差し替え）北陸の開発者が、技術でつながる2日間。",
+    "dateLabel": "2027.9.21 (火) - 9.22 (水)",
+    "venueLabel": "金沢工業大学",
+    "primaryCta": { "label": "参加登録", "href": "#cta" },
+    "secondaryCta": { "label": "お問い合わせ", "href": "#cta" }
+  },
+  "about": {
+    "heading": "イベント概要",
+    "body": [
+      "（概要プレースホルダ）北陸ITカンファレンスは、北陸地域の開発者・エンジニア・学生が一堂に会し、最新技術と実践知を共有するテックカンファレンスです。",
+      "（差し替え予定）セッション、ハンズオン、交流企画などを予定しています。詳細は後日この LP で順次公開します。"
+    ]
+  },
+  "value": {
+    "heading": "このカンファレンスで得られること",
+    "pillars": [
+      {
+        "title": "学ぶ",
+        "body": "（3本柱①プレースホルダ）第一線の登壇者による実践的なセッションで、明日から使える技術知見を持ち帰れます。"
+      },
+      {
+        "title": "つながる",
+        "body": "（3本柱②プレースホルダ）北陸内外の開発者コミュニティと出会い、継続する関係を築けます。"
+      },
+      {
+        "title": "挑戦する",
+        "body": "（3本柱③プレースホルダ）ハンズオンや共同企画を通じて、新しい技術・役割にチャレンジできます。"
+      }
+    ]
+  },
+  "sponsors": {
+    "heading": "スポンサー募集",
+    "note": "（スポンサー枠プレースホルダ）本カンファレンスを一緒に盛り上げてくださるスポンサー企業を募集しています。各プランの詳細はお問い合わせください。",
+    "tiers": [
+      { "tier": "platinum", "label": "プラチナ" },
+      { "tier": "gold", "label": "ゴールド" },
+      { "tier": "silver", "label": "シルバー" }
+    ],
+    "cta": { "label": "スポンサーについて問い合わせる", "href": "#cta" }
+  },
+  "cta": {
+    "heading": "参加登録・お問い合わせ",
+    "body": "（CTAプレースホルダ）参加登録フォームおよび問い合わせ窓口は準備中です。公開まで今しばらくお待ちください。",
+    "register": { "label": "参加登録（準備中）", "href": "#" },
+    "contact": { "label": "お問い合わせ（準備中）", "href": "#" }
+  },
+  "footer": {
+    "org": "DevelopersHub",
+    "links": [
+      { "label": "DevelopersHub", "href": "https://developershub.jp" }
+    ],
+    "copyright": "© DevelopersHub"
+  }
+}

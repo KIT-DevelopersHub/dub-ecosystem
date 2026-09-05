@@ -1,0 +1,207 @@
+/* LP global styles — light-fixed marketing page. Consumes @dub/tokens/css
+   variables (--dub-*, injected inline by BaseLayout). This file only lays out
+   structure; every color/space uses a token with a plain fallback so the page
+   stays robust if a token is renamed. Intentionally lightweight: the LP does NOT
+   pull in the admin design-system. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--dub-font-family-sans, system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif);
+  color: var(--dub-color-text-primary, #1a1a1a);
+  background: var(--dub-color-surface-base, #ffffff);
+  line-height: var(--dub-font-lineHeight-normal, 1.7);
+}
+
+a {
+  color: var(--dub-color-text-link, #2543c4);
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+.container {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2rem);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--dub-color-brand-600, #2543c4);
+  color: #fff;
+  padding: 0.5rem 1rem;
+  z-index: 100;
+}
+.skip-link:focus {
+  left: 0;
+}
+
+/* --- Buttons --- */
+.btn {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--dub-radius-md, 8px);
+  font-weight: 600;
+  text-decoration: none;
+  line-height: 1.2;
+  border: 1px solid transparent;
+}
+.btn-primary {
+  background: var(--dub-color-brand-600, #2543c4);
+  color: #fff;
+}
+.btn-primary:hover {
+  background: var(--dub-color-brand-700, #1d34a0);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--dub-color-text-link, #2543c4);
+  border-color: var(--dub-color-border-default, #d0d5dd);
+}
+.btn-ghost:hover {
+  background: var(--dub-color-surface-subtle, #f5f7fa);
+}
+
+/* --- Hero --- */
+.hero {
+  background: var(--dub-color-surface-subtle, #f5f7fa);
+  padding-block: clamp(3rem, 10vw, 6rem);
+  text-align: center;
+}
+.hero-meta {
+  color: var(--dub-color-text-secondary, #556);
+  font-weight: 600;
+  margin: 0 0 1rem;
+}
+.hero-dot {
+  margin-inline: 0.25rem;
+}
+.hero-title {
+  font-size: clamp(1.8rem, 6vw, 3rem);
+  margin: 0 0 1rem;
+  line-height: 1.25;
+}
+.hero-tagline {
+  font-size: clamp(1rem, 2.5vw, 1.25rem);
+  color: var(--dub-color-text-secondary, #556);
+  max-width: 40ch;
+  margin-inline: auto;
+}
+.hero-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 2rem;
+}
+
+/* --- Generic sections --- */
+.section {
+  padding-block: clamp(2.5rem, 8vw, 4.5rem);
+}
+.section-alt {
+  background: var(--dub-color-surface-subtle, #f5f7fa);
+}
+.section-cta {
+  background: var(--dub-color-brand-50, #eef1fb);
+  text-align: center;
+}
+.section-title {
+  font-size: clamp(1.4rem, 4vw, 2rem);
+  margin: 0 0 1.5rem;
+}
+.section-body {
+  color: var(--dub-color-text-secondary, #556);
+  max-width: 60ch;
+}
+.section-body p + p {
+  margin-top: 1rem;
+}
+.section-actions {
+  margin-top: 1.5rem;
+}
+
+/* --- Value pillars --- */
+.pillars {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.pillar-card {
+  background: var(--dub-color-surface-base, #fff);
+  border: 1px solid var(--dub-color-border-default, #e4e7ec);
+  border-radius: var(--dub-radius-lg, 12px);
+  padding: 1.5rem;
+}
+.pillar-title {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+.pillar-body {
+  margin: 0;
+  color: var(--dub-color-text-secondary, #556);
+}
+
+/* --- Sponsors --- */
+.sponsor-tiers {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0 0;
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.sponsor-tier {
+  padding: 0.5rem 1.25rem;
+  border-radius: var(--dub-radius-full, 999px);
+  border: 1px solid var(--dub-color-border-default, #d0d5dd);
+  font-weight: 600;
+  background: var(--dub-color-surface-base, #fff);
+}
+
+/* --- Footer --- */
+.site-footer {
+  background: var(--dub-color-surface-inverse, #1a1a1a);
+  color: #fff;
+  padding-block: 2rem;
+}
+.footer-inner {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.footer-org {
+  font-weight: 700;
+}
+.footer-links {
+  display: flex;
+  gap: 1rem;
+}
+.footer-links a {
+  color: #fff;
+}
+.footer-copy {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.9rem;
+}

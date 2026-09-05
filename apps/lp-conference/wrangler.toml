@@ -1,0 +1,19 @@
+# lp-conference — public conference LP delivered as a SEPARATE, assets-only
+# Cloudflare Worker (承認済み設計: サーバーは別Worker／認証済み管理面とは別Worker).
+# No `main`: Cloudflare serves ./dist (the static Astro build of the published
+# snapshot) directly. The LP never calls internal services / admin APIs live.
+#
+# Deploy (NOTE: base 段階では本タスクではデプロイしない — ローカル起動まで):
+#   pnpm --filter @dub/lp-conference build
+#   export CLOUDFLARE_API_TOKEN=$(cat ~/Desktop/cf-token.txt)
+#   npx wrangler deploy --config apps/lp-conference/wrangler.toml
+name = "lp-conference"
+compatibility_date = "2026-08-01"
+
+[assets]
+directory = "./dist"
+# Static multi-asset site; serve the generated 404 page for unknown paths.
+not_found_handling = "404-page"
+
+[observability]
+enabled = true

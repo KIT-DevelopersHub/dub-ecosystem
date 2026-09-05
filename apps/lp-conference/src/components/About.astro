@@ -1,0 +1,13 @@
+---
+import type { AboutConfig } from "../config/schema";
+interface Props { data: AboutConfig }
+const { data } = Astro.props;
+---
+<section id="about" class="section">
+  <div class="container">
+    <h2 class="section-title">{data.heading}</h2>
+    <div class="section-body">
+      {data.body.map((para) => <p>{para}</p>)}
+    </div>
+  </div>
+</section>

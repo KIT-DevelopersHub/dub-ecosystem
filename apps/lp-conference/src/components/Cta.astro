@@ -1,0 +1,19 @@
+---
+import type { CtaSectionConfig } from "../config/schema";
+interface Props { data: CtaSectionConfig }
+const { data } = Astro.props;
+---
+<section id="cta" class="section section-cta">
+  <div class="container">
+    <h2 class="section-title">{data.heading}</h2>
+    <p class="section-body">{data.body}</p>
+    <div class="hero-actions">
+      {data.register && (
+        <a class="btn btn-primary" href={data.register.href}>{data.register.label}</a>
+      )}
+      {data.contact && (
+        <a class="btn btn-ghost" href={data.contact.href}>{data.contact.label}</a>
+      )}
+    </div>
+  </div>
+</section>

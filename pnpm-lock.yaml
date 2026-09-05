@@ -524,6 +524,28 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)(jsdom@25.0.1)
 
+  apps/lp-conference:
+    dependencies:
+      '@dub/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
+      astro:
+        specifier: ^4.16.18
+        version: 4.16.19(@types/node@22.20.1)(rollup@4.62.4)(typescript@5.9.3)
+      zod:
+        specifier: ^3.23.8
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.1
+      vite-tsconfig-paths:
+        specifier: ^5.1.4
+        version: 5.1.4(typescript@5.9.3)(vite@6.4.3(@types/node@22.20.1)(tsx@4.23.12))
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)(jsdom@25.0.1)
+
   apps/mo1-ios:
     dependencies:
       '@dub/errors':
