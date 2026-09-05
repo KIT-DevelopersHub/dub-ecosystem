@@ -5,9 +5,11 @@ const { data } = Astro.props;
 ---
 <section id="about" class="section">
   <div class="container">
-    <h2 class="section-title">{data.heading}</h2>
-    <div class="section-body">
-      {data.body.map((para) => <p>{para}</p>)}
-    </div>
+    <h2 class="section-title" data-reveal>{data.heading}</h2>
+    <ul class="about-list">
+      {data.body.map((para) => (
+        <li class="about-item" data-reveal><span>{para}</span></li>
+      ))}
+    </ul>
   </div>
 </section>

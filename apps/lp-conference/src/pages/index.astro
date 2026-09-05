@@ -2,22 +2,115 @@
 // Public conference LP — single page composed from the published snapshot.
 // The page reads the snapshot READ-ONLY via loadLpConfig(); it never calls
 // internal services / admin APIs live (承認済み設計の核).
+//
+// セクション順は構成案（全体モックアップ）に準拠:
+//   TOP(hero) → キャッチ帯 → とは？ → プログラム内容(横スクロール)
+//   → クラウドファンディング → 応募フォーム → お問い合わせ。
 import BaseLayout from "../layouts/BaseLayout.astro";
+import Nav from "../components/Nav.astro";
 import Hero from "../components/Hero.astro";
+import Catch from "../components/Catch.astro";
 import About from "../components/About.astro";
-import ValuePillars from "../components/ValuePillars.astro";
-import Sponsors from "../components/Sponsors.astro";
-import Cta from "../components/Cta.astro";
+import Program from "../components/Program.astro";
+import Crowdfunding from "../components/Crowdfunding.astro";
+import Apply from "../components/Apply.astro";
+import Contact from "../components/Contact.astro";
 import Footer from "../components/Footer.astro";
 import { loadLpConfig } from "../config/load";
 
 const config = loadLpConfig();
 ---
 <BaseLayout seo={config.seo}>
+  <Nav slot="header" items={config.nav} brand={config.hero.heading} />
   <Hero data={config.hero} />
+  <Catch data={config.catch} />
   <About data={config.about} />
-  <ValuePillars data={config.value} />
-  <Sponsors data={config.sponsors} />
-  <Cta data={config.cta} />
+  <Program data={config.program} />
+  <Crowdfunding data={config.crowdfunding} />
+  <Apply data={config.apply} />
+  <Contact data={config.contact} />
   <Footer slot="footer" data={config.footer} />
 </BaseLayout>
+
+<script>
+  // Progressive enhancement only — the LP is fully readable without JS.
+  // Respects prefers-reduced-motion (構成案: 体感おかしかったら弱めてOK).
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // 1) Scroll reveal: 文字は下から上がってくる (構成案 gro-repu 参考).
+  const reveals = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]"));
+  if (reduce || !("IntersectionObserver" in window)) {
+    reveals.forEach((el) => el.classList.add("is-in"));
+  } else {
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            (e.target as HTMLElement).classList.add("is-in");
+            io.unobserve(e.target);
+          }
+        });
+      },
+      { threshold: 0.15, rootMargin: "0px 0px -8% 0px" },
+    );
+    reveals.forEach((el) => io.observe(el));
+  }
+
+  // 2) Hero intro sequence: タイトルが左→右、日時/会場→CTA の順でフェードイン
+  //    (構成案 shinyaokano 参考).
+  requestAnimationFrame(() => document.body.classList.add("hero-ready"));
+
+  // 3) Program rail: マウスホイール / ドラッグで横スクロール (構成案 プログラム内容).
+  const rail = document.querySelector<HTMLElement>("[data-rail]");
+  if (rail) {
+    rail.addEventListener(
+      "wheel",
+      (e: WheelEvent) => {
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        const max = rail.scrollWidth - rail.clientWidth;
+        if (max <= 0) return;
+        const atStart = rail.scrollLeft <= 0 && e.deltaY < 0;
+        const atEnd = rail.scrollLeft >= max - 1 && e.deltaY > 0;
+        if (atStart || atEnd) return; // let the page scroll at the edges
+        e.preventDefault();
+        rail.scrollLeft += e.deltaY;
+      },
+      { passive: false },
+    );
+
+    let down = false;
+    let startX = 0;
+    let startLeft = 0;
+    let moved = false;
+    rail.addEventListener("pointerdown", (e: PointerEvent) => {
+      down = true;
+      moved = false;
+      startX = e.clientX;
+      startLeft = rail.scrollLeft;
+      rail.classList.add("is-dragging");
+    });
+    window.addEventListener("pointermove", (e: PointerEvent) => {
+      if (!down) return;
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 4) moved = true;
+      rail.scrollLeft = startLeft - dx;
+    });
+    const end = () => {
+      down = false;
+      rail.classList.remove("is-dragging");
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    // Suppress accidental click navigation after a drag.
+    rail.addEventListener(
+      "click",
+      (e) => {
+        if (moved) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
+  }
+</script>

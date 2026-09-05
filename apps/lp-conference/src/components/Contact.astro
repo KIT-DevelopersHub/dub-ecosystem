@@ -1,0 +1,17 @@
+---
+import type { ContactConfig } from "../config/schema";
+interface Props { data: ContactConfig }
+const { data } = Astro.props;
+---
+<section id="contact" class="section section-center">
+  <div class="container">
+    <h2 class="section-title" data-reveal>{data.heading}</h2>
+    <div class="contact-card" data-reveal>
+      <p class="contact-org">{data.org}</p>
+      <p class="contact-email">
+        お問い合わせ：<a href={`mailto:${data.email}`}>{data.email}</a>
+      </p>
+      <p class="contact-note">{data.note}</p>
+    </div>
+  </div>
+</section>

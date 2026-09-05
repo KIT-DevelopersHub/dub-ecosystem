@@ -1,0 +1,11 @@
+---
+import type { CatchConfig } from "../config/schema";
+interface Props { data: CatchConfig }
+const { data } = Astro.props;
+---
+<section class="catch">
+  <div class="container">
+    <p class="catch-lead" data-reveal>{data.lead}</p>
+    <p class="catch-heading" data-reveal>{data.heading}</p>
+  </div>
+</section>

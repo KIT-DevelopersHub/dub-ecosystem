@@ -1,8 +1,27 @@
-/* LP global styles — light-fixed marketing page. Consumes @dub/tokens/css
-   variables (--dub-*, injected inline by BaseLayout). This file only lays out
-   structure; every color/space uses a token with a plain fallback so the page
-   stays robust if a token is renamed. Intentionally lightweight: the LP does NOT
-   pull in the admin design-system. */
+/* LP global styles — light-fixed marketing page for 北陸ITカンファレンス.
+   Design follows the 構成案 (全体モックアップ / 参考: hackit-2026, gro-repu,
+   shinyaokano): blue×teal×mint のさわやかなグラデーション、文字は下から上がって
+   くるリビール、TOP はタイトル左→右・情報→CTA のシーケンス、プログラムは横スクロール。
+   Consumes @dub/tokens/css variables (--dub-*) where sensible, but the public LP
+   deliberately layers its own event palette on top (構成案: 色は写真に合わせて自由に). */
+
+:root {
+  --lp-navy: #12324c;
+  --lp-navy-soft: #4d6577;
+  --lp-blue: #1573d4;
+  --lp-blue-strong: #0f5bb0;
+  --lp-blue-deep: #0b3f82;
+  --lp-teal: #16b6a4;
+  --lp-teal-strong: #0f9c8c;
+  --lp-mint: #e9fbf3;
+  --lp-sky: #e8f5ff;
+  --lp-band: linear-gradient(135deg, #e8f5ff 0%, #eafaff 45%, #e9fbf3 100%);
+  --lp-band-strong: linear-gradient(135deg, #d6ecff 0%, #dff7ff 50%, #d9f6ec 100%);
+  --lp-brand-gradient: linear-gradient(120deg, #1573d4 0%, #16b6a4 100%);
+  --lp-shadow: 0 10px 30px rgba(16, 74, 130, 0.12);
+  --lp-shadow-soft: 0 6px 18px rgba(16, 74, 130, 0.08);
+  --lp-radius: 16px;
+}
 
 *,
 *::before,
@@ -18,13 +37,13 @@ html {
 body {
   margin: 0;
   font-family: var(--dub-font-family-sans, system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif);
-  color: var(--dub-color-text-primary, #1a1a1a);
-  background: var(--dub-color-surface-base, #ffffff);
-  line-height: var(--dub-font-lineHeight-normal, 1.7);
+  color: var(--lp-navy);
+  background: #ffffff;
+  line-height: 1.8;
 }
 
 a {
-  color: var(--dub-color-text-link, #2543c4);
+  color: var(--lp-blue-strong);
 }
 
 img {
@@ -34,7 +53,7 @@ img {
 
 .container {
   width: 100%;
-  max-width: 960px;
+  max-width: 1040px;
   margin-inline: auto;
   padding-inline: clamp(1rem, 4vw, 2rem);
 }
@@ -43,146 +62,438 @@ img {
   position: absolute;
   left: -9999px;
   top: 0;
-  background: var(--dub-color-brand-600, #2543c4);
+  background: var(--lp-blue-strong);
   color: #fff;
   padding: 0.5rem 1rem;
-  z-index: 100;
+  z-index: 200;
 }
 .skip-link:focus {
   left: 0;
 }
 
+/* --- Sticky nav --- */
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid rgba(21, 115, 212, 0.12);
+}
+.site-nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 60px;
+}
+.site-nav-brand {
+  font-weight: 800;
+  font-size: 1.05rem;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  color: var(--lp-blue-deep);
+  white-space: nowrap;
+}
+.site-nav-links {
+  display: flex;
+  gap: clamp(0.6rem, 1.6vw, 1.4rem);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.site-nav-links a {
+  color: var(--lp-navy-soft);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.2s ease;
+}
+.site-nav-links a:hover {
+  color: var(--lp-blue);
+}
+@media (max-width: 720px) {
+  .site-nav-links {
+    display: none;
+  }
+}
+
 /* --- Buttons --- */
 .btn {
-  display: inline-block;
-  padding: 0.75rem 1.5rem;
-  border-radius: var(--dub-radius-md, 8px);
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.85rem 1.7rem;
+  border-radius: 999px;
+  font-weight: 700;
   text-decoration: none;
   line-height: 1.2;
   border: 1px solid transparent;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.2s ease;
+}
+.btn:hover {
+  transform: translateY(-2px);
 }
 .btn-primary {
-  background: var(--dub-color-brand-600, #2543c4);
+  background: var(--lp-brand-gradient);
   color: #fff;
+  box-shadow: var(--lp-shadow-soft);
 }
 .btn-primary:hover {
-  background: var(--dub-color-brand-700, #1d34a0);
+  box-shadow: var(--lp-shadow);
 }
-.btn-ghost {
-  background: transparent;
-  color: var(--dub-color-text-link, #2543c4);
-  border-color: var(--dub-color-border-default, #d0d5dd);
+.btn-secondary {
+  background: var(--lp-teal);
+  color: #fff;
+  box-shadow: var(--lp-shadow-soft);
 }
-.btn-ghost:hover {
-  background: var(--dub-color-surface-subtle, #f5f7fa);
+.btn-secondary:hover {
+  background: var(--lp-teal-strong);
+}
+.btn-arrow::after {
+  content: "≫";
+  font-size: 0.9em;
 }
 
-/* --- Hero --- */
+/* --- Hero (TOP) --- */
 .hero {
-  background: var(--dub-color-surface-subtle, #f5f7fa);
-  padding-block: clamp(3rem, 10vw, 6rem);
-  text-align: center;
+  position: relative;
+  overflow: hidden;
+  padding-block: clamp(3.5rem, 11vw, 7rem);
+  background: var(--lp-band);
 }
-.hero-meta {
-  color: var(--dub-color-text-secondary, #556);
-  font-weight: 600;
-  margin: 0 0 1rem;
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 70% at 85% 20%, rgba(22, 182, 164, 0.22), transparent 60%),
+    radial-gradient(55% 65% at 10% 80%, rgba(21, 115, 212, 0.18), transparent 60%);
+  pointer-events: none;
 }
-.hero-dot {
-  margin-inline: 0.25rem;
+.hero-inner {
+  position: relative;
 }
 .hero-title {
-  font-size: clamp(1.8rem, 6vw, 3rem);
-  margin: 0 0 1rem;
-  line-height: 1.25;
+  font-size: clamp(2.1rem, 7vw, 4rem);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  margin: 0 0 1.4rem;
+  color: var(--lp-blue-deep);
+  background: linear-gradient(120deg, #0b3f82 0%, #1573d4 55%, #16b6a4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
-.hero-tagline {
-  font-size: clamp(1rem, 2.5vw, 1.25rem);
-  color: var(--dub-color-text-secondary, #556);
-  max-width: 40ch;
-  margin-inline: auto;
+.hero-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.35rem 0;
+  color: var(--lp-navy);
+  font-weight: 700;
+  font-size: clamp(1rem, 2.4vw, 1.25rem);
+}
+.hero-meta-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--lp-blue);
+  border-radius: 999px;
+  padding: 0.15rem 0.7rem;
+  letter-spacing: 0.04em;
 }
 .hero-actions {
   display: flex;
   gap: 1rem;
-  justify-content: center;
   flex-wrap: wrap;
-  margin-top: 2rem;
+  margin-top: 2.2rem;
+}
+
+/* Hero intro sequence (構成案 shinyaokano: タイトル左→右 → 情報 → CTA). */
+[data-hero] {
+  opacity: 0;
+  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-hero="title"] {
+  transform: translateX(-40px);
+}
+[data-hero="meta"] {
+  transform: translateY(16px);
+}
+[data-hero="actions"] {
+  transform: translateY(16px);
+}
+.hero-ready [data-hero="title"] {
+  opacity: 1;
+  transform: translateX(0);
+}
+.hero-ready [data-hero="meta"] {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 0.45s;
+}
+.hero-ready [data-hero="actions"] {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 0.8s;
+}
+
+/* --- Catch band --- */
+.catch {
+  background: var(--lp-band-strong);
+  text-align: center;
+  padding-block: clamp(2.5rem, 7vw, 4rem);
+}
+.catch-lead {
+  margin: 0 0 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--lp-teal-strong);
+  font-size: clamp(1rem, 2.6vw, 1.3rem);
+}
+.catch-heading {
+  margin: 0;
+  font-weight: 900;
+  line-height: 1.4;
+  color: var(--lp-blue-deep);
+  font-size: clamp(1.35rem, 4.2vw, 2.3rem);
 }
 
 /* --- Generic sections --- */
 .section {
-  padding-block: clamp(2.5rem, 8vw, 4.5rem);
+  padding-block: clamp(3rem, 8vw, 5rem);
 }
 .section-alt {
-  background: var(--dub-color-surface-subtle, #f5f7fa);
+  background: var(--lp-band);
 }
-.section-cta {
-  background: var(--dub-color-brand-50, #eef1fb);
+.section-center {
   text-align: center;
 }
 .section-title {
-  font-size: clamp(1.4rem, 4vw, 2rem);
+  font-size: clamp(1.5rem, 4.2vw, 2.2rem);
+  font-weight: 900;
+  color: var(--lp-blue-deep);
   margin: 0 0 1.5rem;
+  text-align: center;
+}
+.section-title::after {
+  content: "";
+  display: block;
+  width: 64px;
+  height: 4px;
+  margin: 0.8rem auto 0;
+  border-radius: 999px;
+  background: var(--lp-brand-gradient);
 }
 .section-body {
-  color: var(--dub-color-text-secondary, #556);
-  max-width: 60ch;
+  color: var(--lp-navy-soft);
+  max-width: 62ch;
+  font-size: 1.05rem;
 }
-.section-body p + p {
-  margin-top: 1rem;
+.section-body-center {
+  margin-inline: auto;
+  text-align: center;
 }
 .section-actions {
-  margin-top: 1.5rem;
+  margin-top: 1.8rem;
+  text-align: center;
 }
 
-/* --- Value pillars --- */
-.pillars {
+/* --- About list (北陸ITカンファレンスとは？) --- */
+.about-list {
   list-style: none;
-  padding: 0;
   margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+  max-width: 760px;
+  margin-inline: auto;
+}
+.about-item {
+  position: relative;
+  background: #fff;
+  border: 1px solid rgba(21, 115, 212, 0.14);
+  border-radius: var(--lp-radius);
+  padding: 1.1rem 1.3rem 1.1rem 3rem;
+  font-weight: 700;
+  font-size: clamp(1rem, 2.4vw, 1.2rem);
+  color: var(--lp-navy);
+  box-shadow: var(--lp-shadow-soft);
+}
+.about-item::before {
+  content: "✓";
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.4rem;
+  height: 1.4rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--lp-brand-gradient);
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+/* --- Program (横スクロール) --- */
+.program-hint {
+  text-align: center;
+  color: var(--lp-teal-strong);
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0;
+}
+.program-rail {
+  display: flex;
+  gap: 1.25rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 1.75rem clamp(1rem, 4vw, 2rem);
+  margin-top: 0.5rem;
+  cursor: grab;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.program-rail.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  user-select: none;
+}
+.program-card {
+  scroll-snap-align: start;
+  flex: 0 0 clamp(220px, 60vw, 260px);
+  background: #fff;
+  border: 1px solid rgba(21, 115, 212, 0.14);
+  border-radius: var(--lp-radius);
+  padding: 1rem;
+  box-shadow: var(--lp-shadow-soft);
+}
+.program-card-media {
+  height: 150px;
+  border-radius: 12px;
+  background: var(--lp-band-strong);
+  border: 1px dashed rgba(21, 115, 212, 0.25);
+  margin-bottom: 0.9rem;
+}
+.program-card-name {
+  margin: 0 0 0.3rem;
+  font-size: 1.05rem;
+  color: var(--lp-navy);
+}
+.program-card-note {
+  margin: 0;
+  color: var(--lp-navy-soft);
+  font-size: 0.92rem;
+}
+
+/* --- Apply (応募フォーム / 画像＝ボタン) --- */
+.apply-grid {
   display: grid;
   gap: 1.5rem;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  max-width: 860px;
+  margin-inline: auto;
 }
-.pillar-card {
-  background: var(--dub-color-surface-base, #fff);
-  border: 1px solid var(--dub-color-border-default, #e4e7ec);
-  border-radius: var(--dub-radius-lg, 12px);
-  padding: 1.5rem;
+.apply-block {
+  display: flex;
+  flex-direction: column;
 }
-.pillar-title {
-  margin: 0 0 0.75rem;
-  font-size: 1.15rem;
+.apply-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  color: var(--lp-blue-strong);
+  font-weight: 800;
 }
-.pillar-body {
-  margin: 0;
-  color: var(--dub-color-text-secondary, #556);
+.apply-body {
+  margin: 0 0 1rem;
+  color: var(--lp-navy-soft);
+  font-size: 0.95rem;
+  flex: 1;
+}
+.apply-card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  border-radius: var(--lp-radius);
+  overflow: hidden;
+  text-decoration: none;
+  box-shadow: var(--lp-shadow-soft);
+  isolation: isolate;
+}
+.apply-card-media {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transition: transform 0.35s ease;
+}
+.apply-card[data-variant="participant"] .apply-card-media {
+  background: linear-gradient(140deg, #1573d4 0%, #16b6a4 100%);
+}
+.apply-card[data-variant="speaker"] .apply-card-media {
+  background: linear-gradient(140deg, #0b3f82 0%, #1573d4 100%);
+}
+.apply-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(11, 40, 66, 0.28);
+  transition: background 0.3s ease;
+}
+.apply-card-label {
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.2rem;
+  text-align: center;
+  padding: 0 1rem;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+/* 構成案: カーソルを合わせると画像が少しアップ. */
+.apply-card:hover .apply-card-media,
+.apply-card:focus-visible .apply-card-media {
+  transform: scale(1.08);
+}
+.apply-card:hover::before,
+.apply-card:focus-visible::before {
+  background: rgba(11, 40, 66, 0.16);
 }
 
-/* --- Sponsors --- */
-.sponsor-tiers {
-  list-style: none;
-  padding: 0;
-  margin: 1.5rem 0 0;
-  display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+/* --- Contact --- */
+.contact-card {
+  max-width: 640px;
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid rgba(21, 115, 212, 0.14);
+  border-radius: var(--lp-radius);
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  box-shadow: var(--lp-shadow-soft);
 }
-.sponsor-tier {
-  padding: 0.5rem 1.25rem;
-  border-radius: var(--dub-radius-full, 999px);
-  border: 1px solid var(--dub-color-border-default, #d0d5dd);
-  font-weight: 600;
-  background: var(--dub-color-surface-base, #fff);
+.contact-org {
+  margin: 0 0 0.6rem;
+  font-weight: 800;
+  color: var(--lp-navy);
+}
+.contact-email {
+  margin: 0 0 1rem;
+  font-weight: 700;
+}
+.contact-email a {
+  color: var(--lp-blue-strong);
+}
+.contact-note {
+  margin: 0;
+  color: var(--lp-navy-soft);
 }
 
 /* --- Footer --- */
 .site-footer {
-  background: var(--dub-color-surface-inverse, #1a1a1a);
+  background: linear-gradient(120deg, #0b3f82 0%, #12324c 100%);
   color: #fff;
-  padding-block: 2rem;
+  padding-block: 2.25rem;
 }
 .footer-inner {
   display: flex;
@@ -192,7 +503,7 @@ img {
   flex-wrap: wrap;
 }
 .footer-org {
-  font-weight: 700;
+  font-weight: 800;
 }
 .footer-links {
   display: flex;
@@ -204,4 +515,36 @@ img {
 .footer-copy {
   color: rgba(255, 255, 255, 0.7);
   font-size: 0.9rem;
+}
+
+/* --- Scroll reveal (構成案 gro-repu: 文字は下から上がってくる) --- */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-reveal].is-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+.about-item[data-reveal]:nth-child(2) {
+  transition-delay: 0.08s;
+}
+.about-item[data-reveal]:nth-child(3) {
+  transition-delay: 0.16s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  [data-reveal],
+  [data-hero] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .btn:hover {
+    transform: none;
+  }
 }

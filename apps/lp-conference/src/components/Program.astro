@@ -1,0 +1,21 @@
+---
+import type { ProgramConfig } from "../config/schema";
+interface Props { data: ProgramConfig }
+const { data } = Astro.props;
+---
+<section id="program" class="section section-alt">
+  <div class="container">
+    <h2 class="section-title" data-reveal>{data.heading}</h2>
+    <p class="section-body" data-reveal>{data.note}</p>
+    <p class="program-hint" data-reveal aria-hidden="true">← マウスホイール / ドラッグで横スクロール →</p>
+  </div>
+  <div class="program-rail" data-rail role="list" aria-label="プログラム登壇枠">
+    {data.items.map((item) => (
+      <article class="program-card" role="listitem">
+        <div class="program-card-media" aria-hidden="true"></div>
+        <h3 class="program-card-name">{item.name}</h3>
+        <p class="program-card-note">{item.note}</p>
+      </article>
+    ))}
+  </div>
+</section>

@@ -10,10 +10,17 @@ describe("lp-conference publish snapshot", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("loadLpConfig() returns the validated snapshot", () => {
+  it("loadLpConfig() returns the validated snapshot with all 構成案 sections", () => {
     const config = loadLpConfig();
     expect(config.hero.heading).toContain("北陸ITカンファレンス");
-    expect(config.value.pillars.length).toBeGreaterThanOrEqual(3);
+    expect(config.hero.dateLabel).toContain("2027年9月14日");
+    expect(config.catch.lead).toContain("学生");
+    expect(config.about.body.length).toBeGreaterThanOrEqual(3);
+    expect(config.program.items.length).toBeGreaterThanOrEqual(1);
+    expect(config.crowdfunding.body).toContain("CAMPFIRE");
+    expect(config.apply.participant.cta.label.length).toBeGreaterThan(0);
+    expect(config.apply.speaker.cta.label.length).toBeGreaterThan(0);
+    expect(config.contact.email).toContain("@");
   });
 
   it("rejects a snapshot missing required sections", () => {

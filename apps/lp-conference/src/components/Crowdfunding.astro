@@ -1,0 +1,16 @@
+---
+import type { CrowdfundingConfig } from "../config/schema";
+interface Props { data: CrowdfundingConfig }
+const { data } = Astro.props;
+---
+<section id="crowdfunding" class="section section-center">
+  <div class="container">
+    <h2 class="section-title" data-reveal>{data.heading}</h2>
+    <p class="section-body section-body-center" data-reveal>{data.body}</p>
+    {data.cta && (
+      <p class="section-actions" data-reveal>
+        <a class="btn btn-primary btn-arrow" href={data.cta.href}>{data.cta.label}</a>
+      </p>
+    )}
+  </div>
+</section>

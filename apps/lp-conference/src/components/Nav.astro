@@ -1,0 +1,15 @@
+---
+import type { NavLink } from "../config/schema";
+interface Props { items: NavLink[]; brand: string }
+const { items, brand } = Astro.props;
+---
+<header class="site-nav" data-nav>
+  <div class="container site-nav-inner">
+    <a class="site-nav-brand" href="#top">{brand}</a>
+    {items.length > 0 && (
+      <nav class="site-nav-links" aria-label="グローバルナビ">
+        {items.map((l) => <a href={l.href}>{l.label}</a>)}
+      </nav>
+    )}
+  </div>
+</header>
