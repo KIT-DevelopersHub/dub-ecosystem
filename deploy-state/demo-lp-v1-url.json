@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "lp-v1-url",
+  "worker": "dub-demo-lp-v1-url",
+  "url": "https://dub-demo-lp-v1-url.developershub-site.workers.dev",
+  "deployedSha": "4a103b3",
+  "branch": "fix/lp-v1-url",
+  "actor": "Claude Code",
+  "markers": ["fe2-lp-screen","hokuriku-it-conf.com"],
+  "live": false,
+  "verifiedAt": "2026-09-08T17:06:40Z",
+  "updatedAt": "2026-09-08T17:06:40Z",
+  "note": "LP管理 v1.0 URLをhokuriku-it-conf.comに修正"
+}
