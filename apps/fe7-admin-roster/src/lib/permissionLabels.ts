@@ -26,8 +26,9 @@ const DOMAIN_LABELS: Record<string, string> = {
   app: "アプリのアクセス権",
 };
 
-// Per-app access keys (domain "app"). The role matrix renders these via AppAccessSection
-// (有効化トグル + 閲覧/編集作成), but effective-permission lists elsewhere render them per-key,
+// Per-app access keys (domain "app"). The role matrix renders these via AppAccessRow
+// (有効化トグル + 閲覧/編集作成) inside each app group, but effective-permission lists elsewhere
+// render them per-key,
 // so give each a plain-Japanese label/description too.
 const APP_LABELS: { id: string; name: string }[] = [
   { id: "events", name: "イベント" },
