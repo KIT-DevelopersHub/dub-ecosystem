@@ -1,12 +1,13 @@
-// Real-browser proof that the role permission matrix is grouped BY LAUNCHER APP (MECE):
-//   - opening a role shows one fieldset per app (メール / イベント / タスク・ガント / 名簿・ロール
-//     管理 …) plus a single 共通・システム連携 group, NOT a separate floating "アプリのアクセス権"
-//     block alongside flat domain sections,
-//   - each app group nests BOTH its access toggle (app-access) AND its capability keys.
+// Real-browser proof that the role permissions render as ONE MATRIX TABLE:
+//   - rows = launcher apps (メール / イベント / タスク・ガント / 名簿・ロール管理 …) plus a
+//     single 共通・システム連携 row,
+//   - columns = operation levels (閲覧 / 編集・作成 / 管理),
+//   - each cell holds that app×operation's toggle(s); apps with no key for an operation
+//     show a disabled 該当なし cell.
 // Screenshot is written next to the spec.
 import { test, expect } from "@playwright/test";
 
-test("role matrix is grouped by app with a single 共通 group", async ({ page }) => {
+test("role permissions render as an app × operation matrix", async ({ page }) => {
   await page.goto("/");
 
   // Navigate to ロール管理 (sidebar shield nav) and open the built-in admin role.
@@ -16,25 +17,29 @@ test("role matrix is grouped by app with a single 共通 group", async ({ page }
   const matrix = page.getByTestId("fe7-role-role_admin-permission-matrix");
   await expect(matrix).toBeVisible();
 
-  // Per-app groups render, each holding its access row + capabilities.
-  await expect(page.getByTestId("fe7-role-role_admin-app-group-mail")).toBeVisible();
-  await expect(page.getByTestId("fe7-role-role_admin-app-group-event")).toBeVisible();
-  await expect(page.getByTestId("fe7-role-role_admin-app-group-task")).toBeVisible();
-  await expect(page.getByTestId("fe7-role-role_admin-app-group-identity")).toBeVisible();
-  await expect(page.getByTestId("fe7-role-role_admin-app-group-common")).toBeVisible();
+  // Operation columns (横軸).
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-col-view")).toContainText("閲覧");
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-col-edit")).toContainText("編集・作成");
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-col-manage")).toContainText("管理");
 
-  // Group headings read as launcher apps + one system bucket.
+  // App rows (縦軸) — one per launcher app + a single 共通 row.
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-row-mail")).toBeVisible();
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-row-event")).toBeVisible();
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-row-task")).toBeVisible();
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-row-identity")).toBeVisible();
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-row-common")).toBeVisible();
+
+  // Row/column headings read as launcher apps + operations.
   await expect(matrix.getByText("メール", { exact: true })).toBeVisible();
   await expect(matrix.getByText("タスク・ガント", { exact: true })).toBeVisible();
   await expect(matrix.getByText("共通・システム連携", { exact: true })).toBeVisible();
 
-  // The app access row and a capability key live in the SAME app group (folded together).
-  const eventGroup = page.getByTestId("fe7-role-role_admin-app-group-event");
-  await expect(eventGroup.getByTestId("fe7-role-role_admin-app-enable-events")).toBeVisible();
-  await expect(eventGroup.getByTestId("fe7-role-role_admin-matrix-key-event:admin")).toBeVisible();
+  // A cell holds the app×operation toggle; event:admin sits in the イベント 管理 cell.
+  const eventManage = page.getByTestId("fe7-role-role_admin-matrix-cell-event-manage");
+  await expect(eventManage.getByTestId("fe7-role-role_admin-matrix-key-event:admin")).toBeVisible();
 
-  // The old standalone "アプリのアクセス権" block is gone (folded into the groups).
-  await expect(page.getByTestId("fe7-role-role_admin-app-access-section")).toHaveCount(0);
+  // An app with no key for an operation shows a disabled 該当なし cell (usage 管理).
+  await expect(page.getByTestId("fe7-role-role_admin-matrix-na-usage-manage")).toBeVisible();
 
   await page.screenshot({ path: "e2e/.output/rbac-app-grouping.png", fullPage: true });
 });

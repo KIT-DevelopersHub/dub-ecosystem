@@ -52,11 +52,11 @@ describe("PermissionMatrix — Japanese, grouped, on/off legible", () => {
     expect(screen.getByTestId("fe7-matrix-state-mail:send")).toHaveTextContent("オフ");
   });
 
-  it("shows an N / M 有効 count on each app-group header (app access + capabilities)", () => {
+  it("shows an N / M 有効 count on each app row (app access + capabilities)", () => {
     render(<PermissionMatrix catalog={catalog} selected={["mail:read"]} onChange={() => {}} />);
-    // メール group = 1 app-access row (app:mail) + 4 capability keys (send/read/read_all/admin);
-    // only mail:read is on → 1 / 5.
-    expect(screen.getByTestId("fe7-matrix-count-mail")).toHaveTextContent("1 / 5 有効");
+    // メール row = 2 app-access keys (app:mail:view/edit) + 4 capability keys
+    // (send/read/read_all/admin) = 6 grantable; only mail:read is on → 1 / 6.
+    expect(screen.getByTestId("fe7-matrix-count-mail")).toHaveTextContent("1 / 6 有効");
   });
 
   it("keeps matrix-key testids + on/off + disabled semantics intact (behavior-preserving)", () => {

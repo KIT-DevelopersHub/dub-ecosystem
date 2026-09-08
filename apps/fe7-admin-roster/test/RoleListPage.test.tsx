@@ -133,17 +133,20 @@ describe("RoleListPage (single-screen inline permissions)", () => {
     expect(screen.queryByTestId("fe7-role-inline-role_organizer")).not.toBeInTheDocument();
   });
 
-  it("renders each permission domain's keys in a 2-column grid", async () => {
+  it("renders the permissions as an app × operation matrix (rows + operation columns)", async () => {
     const user = userEvent.setup();
     renderWithProviders(<RoleListPage />);
     await waitFor(() => expect(screen.getByTestId("fe7-roles-open-role_organizer")).toBeInTheDocument());
 
     await user.click(screen.getByTestId("fe7-roles-open-role_organizer"));
-    const grid = await screen.findByTestId("fe7-role-role_organizer-matrix-grid-event");
-    expect(grid).toBeInTheDocument();
-    expect(grid.style.display).toBe("grid");
-    // multi-column track template (auto-fit → 2 columns on a normal-width panel)
-    expect(grid.style.gridTemplateColumns).toContain("repeat");
+    // one row per launcher app + the operation columns (閲覧 / 編集・作成 / 管理)
+    const eventRow = await screen.findByTestId("fe7-role-role_organizer-matrix-row-event");
+    expect(eventRow).toBeInTheDocument();
+    expect(screen.getByTestId("fe7-role-role_organizer-matrix-col-view")).toHaveTextContent("閲覧");
+    expect(screen.getByTestId("fe7-role-role_organizer-matrix-col-manage")).toHaveTextContent("管理");
+    // the app×operation cell holds the key toggle (event:admin in the イベント 管理 cell)
+    const eventManage = screen.getByTestId("fe7-role-role_organizer-matrix-cell-event-manage");
+    expect(within(eventManage).getByTestId("fe7-role-role_organizer-matrix-key-event:admin")).toBeInTheDocument();
   });
 
   it("editor reseeds per tab: switching from admin to organizer then saving edits ONLY organizer", async () => {
