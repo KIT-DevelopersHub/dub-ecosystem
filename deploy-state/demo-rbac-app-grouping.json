@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "rbac-app-grouping",
+  "worker": "dub-demo-rbac-app-grouping",
+  "url": "https://dub-demo-rbac-app-grouping.developershub-site.workers.dev",
+  "deployedSha": "312c25b",
+  "branch": "feat/rbac-app-grouping",
+  "actor": "Claude Code",
+  "markers": ["共通・システム連携","このアプリを有効化","タスク・ガント"],
+  "live": true,
+  "verifiedAt": "2026-09-08T16:45:28Z",
+  "updatedAt": "2026-09-08T16:45:28Z",
+  "note": ""
+}
