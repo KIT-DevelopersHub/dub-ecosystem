@@ -3,12 +3,12 @@
   "slug": "rbac-app-grouping",
   "worker": "dub-demo-rbac-app-grouping",
   "url": "https://dub-demo-rbac-app-grouping.developershub-site.workers.dev",
-  "deployedSha": "9ea4a83",
-  "branch": "feat/rbac-app-grouping",
-  "actor": "Claude Code",
-  "markers": ["アプリ / 権限","見るだけ（読み取り）","該当なし"],
+  "deployedSha": "8803d7de",
+  "branch": "feat/rbac-role-columns",
+  "actor": "kota",
+  "markers": ["列 = ロール、行 = 権限","1画面で全ロールの権限を俯瞰","🔒 固定"],
   "live": true,
-  "verifiedAt": "2026-09-08T17:18:51Z",
-  "updatedAt": "2026-09-08T17:18:51Z",
-  "note": "ロール権限UIを表形式マトリクスに作り直し(行=アプリ/列=操作)"
+  "verifiedAt": "2026-09-09T11:21:03Z",
+  "updatedAt": "2026-09-09T11:21:03Z",
+  "note": "ロール権限UIの列をロールに組み替え(role×permissionマトリクス)"
 }
