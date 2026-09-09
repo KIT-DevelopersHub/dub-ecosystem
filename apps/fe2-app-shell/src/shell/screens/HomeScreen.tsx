@@ -14,15 +14,18 @@
 // per-frame via useBffHome().errorFor — the affected tile/card shows "取得できませんでした"
 // while the rest stay live; no global toast. FE3–FE7 may still contribute a
 // homeWidget; each renders in its own boundary.
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Badge, Button, Card, Icon, PageHeader, SkeletonLoader } from "@dub/ui";
 import { toCssVarName } from "@dub/tokens";
 import type { ApiClient } from "../../lib/api-client.tsx";
 import type { HomeWidget } from "../../modules/types.tsx";
+import { useUiStore } from "../../store/uiStore.tsx";
 import { useBffHome } from "../../bff/useBffHome.tsx";
 import { renderHomeWidget } from "./HomeWidgetFrame.tsx";
 import { KpiTile } from "./dashboard/KpiTile.tsx";
 import { Meter, SegmentBar } from "./dashboard/DashboardCharts.tsx";
+import { HomeCustomize } from "./dashboard/HomeCustomize.tsx";
+import { visibleRegion, type HomeWidgetMeta } from "./dashboard/homeLayout.ts";
 import {
   CONFERENCE,
   daysUntil,
@@ -207,308 +210,379 @@ export function HomeScreen({
 
   const rootRef = useViewportFit<HTMLElement>();
 
+  // ── per-viewer dashboard preferences (P3-2) ─────────────────────────────────────
+  // Density + widget order + hidden set live in UiStore (persisted). Each viewer/role
+  // shapes their own dashboard; changes apply immediately (a live preview) and survive
+  // reload. The catalog below is the single list of reorderable / hideable units.
+  const density = useUiStore((s) => s.homeDensity);
+  const order = useUiStore((s) => s.homeLayout.order);
+  const hidden = useUiStore((s) => s.homeLayout.hidden);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+
+  const catalog: HomeWidgetMeta[] = [
+    { id: "kpi-countdown", label: "本戦まで", region: "kpi" },
+    { id: "kpi-tasks", label: "タスク完了率", region: "kpi" },
+    { id: "kpi-freetier", label: "無料枠 最逼迫", region: "kpi" },
+    { id: "kpi-unread", label: "未読の通知（指標）", region: "kpi" },
+    { id: "kpi-events", label: "直近のイベント（指標）", region: "kpi" },
+    { id: "kpi-members", label: "運営メンバー", region: "kpi" },
+    { id: "card-usage", label: "無料枠の使用状況", region: "cards" },
+    { id: "card-tasks", label: "タスクの内訳", region: "cards" },
+    { id: "section-apps", label: "アプリランチャー", region: "apps" },
+    { id: "panel-events", label: "直近のイベント", region: "side" },
+    { id: "panel-notifications", label: "未読の通知", region: "side" },
+    ...homeWidgets.map((w) => ({ id: `widget-${w.id}`, label: w.title, region: "side" as const })),
+  ];
+  const visKpi = visibleRegion(catalog, order, hidden, "kpi");
+  const visCards = visibleRegion(catalog, order, hidden, "cards");
+  const visApps = visibleRegion(catalog, order, hidden, "apps");
+  const visSide = visibleRegion(catalog, order, hidden, "side");
+
+  // Rendered node per widget id. KPI nodes are placed only in the loaded branch below
+  // (during load the KPI strip shows one skeleton per visible tile instead).
+  const kpiNodes: Record<string, JSX.Element> = {
+    "kpi-countdown": (
+      <KpiTile
+        testId="fe2-kpi-countdown"
+        icon="clock"
+        label="本戦まで"
+        value={days === null ? "—" : String(days)}
+        unit="日"
+        status={cdStatus}
+        hint={`${CONFERENCE.name}・${CONFERENCE.dateLabel}`}
+      />
+    ),
+    "kpi-tasks": (
+      <KpiTile
+        testId="fe2-kpi-tasks"
+        icon="check-square"
+        label="タスク完了率"
+        value={hasTasks ? `${Math.round(completion)}%` : "—"}
+        status={hasTasks ? compStatus : "info"}
+        {...(hasTasks ? { ring: { pct: completion, status: compStatus, ariaLabel: "タスク完了率" } } : {})}
+        hint={taskError ? "取得できませんでした" : hasTasks ? `自分の担当 全 ${taskTotal(segments)} 件` : "—"}
+      />
+    ),
+    "kpi-freetier": (
+      <KpiTile
+        testId="fe2-kpi-freetier"
+        icon="shield"
+        label="無料枠 最逼迫"
+        value={worst ? `${Math.round(worst.pct)}%` : "—"}
+        status={worstStatus}
+        {...(worst ? { meter: { pct: worst.pct, status: worstStatus, ariaLabel: "無料枠の最逼迫指標" } } : {})}
+        hint={usageError ? "取得できませんでした" : worst ? worst.label : "データがありません"}
+      />
+    ),
+    "kpi-unread": (
+      <KpiTile
+        testId="fe2-kpi-unread"
+        icon="bell"
+        label="未読の通知"
+        value={notificationsError ? "—" : String(unread)}
+        unit={notificationsError ? undefined : "件"}
+        status={unreadStatus}
+        hint={notificationsError ? "一部取得できませんでした" : unread > 0 ? "要確認" : "未読はありません"}
+      />
+    ),
+    "kpi-events": (
+      <KpiTile
+        testId="fe2-kpi-events"
+        icon="calendar"
+        label="直近のイベント"
+        value={eventsError ? "—" : String(events.length)}
+        unit={eventsError ? undefined : "件"}
+        status="info"
+        hint={eventsError ? "取得できませんでした" : "進行中・予定"}
+      />
+    ),
+    "kpi-members": (
+      <KpiTile
+        testId="fe2-kpi-members"
+        icon="users"
+        label="運営メンバー"
+        value={orgMembers !== undefined ? String(orgMembers) : "—"}
+        {...(orgMembers !== undefined ? { unit: "名" } : {})}
+        status="info"
+        hint={membersError ? "取得できませんでした" : orgTeams !== undefined ? `${orgTeams} チーム` : "—"}
+      />
+    ),
+  };
+
+  const cardNodes: Record<string, JSX.Element> = {
+    "card-usage": (
+      <Card
+        testId="fe2-home-usage"
+        header={
+          <div className="fe2-home-card-head">
+            <span className="fe2-stat-label">
+              <Icon name="shield" />
+              無料枠の使用状況
+            </span>
+            <a href="/usage" className="fe2-home-cardlink" data-testid="fe2-home-usage-all" onClick={go("/usage")}>
+              詳細
+              <Icon name="chevron-right" />
+            </a>
+          </div>
+        }
+      >
+        {isPending ? (
+          <SkeletonLoader lines={4} />
+        ) : usageError ? (
+          <div role="alert" data-testid="fe2-home-usage-error" className="fe2-inline-error">
+            <p>使用状況を取得できませんでした。</p>
+            <Button variant="secondary" size="sm" onClick={() => refetch()}>
+              再試行
+            </Button>
+          </div>
+        ) : freeTier.length === 0 ? (
+          <p className="fe2-stat-hint">使用状況のデータがありません。</p>
+        ) : (
+          <ul className="fe2-usage-list">
+            {freeTier.map((m) => {
+              const st = usageStatusFromPct(m.pct);
+              const meta = statusMeta(st);
+              return (
+                <li key={m.key} className="fe2-usage-row" data-testid={`fe2-usage-${m.key}`}>
+                  <div className="fe2-usage-top">
+                    <span className="fe2-usage-label">{m.label}</span>
+                    <span className="fe2-usage-pct" style={{ color: toCssVarName(meta.colorPath) }}>
+                      {m.pct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <Meter pct={m.pct} status={st} ariaLabel={m.label} />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    ),
+    "card-tasks": (
+      <Card
+        testId="fe2-home-tasks"
+        header={
+          <div className="fe2-home-card-head">
+            <span className="fe2-stat-label">
+              <Icon name="check-square" />
+              タスクの内訳
+            </span>
+            <a href="/me/tasks" className="fe2-home-cardlink" data-testid="fe2-home-tasks-all" onClick={go("/me/tasks")}>
+              詳細
+              <Icon name="chevron-right" />
+            </a>
+          </div>
+        }
+      >
+        {isPending ? (
+          <SkeletonLoader lines={3} />
+        ) : taskError ? (
+          <div role="alert" data-testid="fe2-home-tasks-error" className="fe2-inline-error">
+            <p>タスクを取得できませんでした。</p>
+            <Button variant="secondary" size="sm" onClick={() => refetch()}>
+              再試行
+            </Button>
+          </div>
+        ) : !hasTasks || taskTotal(segments) === 0 ? (
+          <p className="fe2-stat-hint">担当しているタスクはありません。</p>
+        ) : (
+          <SegmentBar segments={segments} testId="fe2-home-task-segbar" />
+        )}
+      </Card>
+    ),
+  };
+
+  const appsNode = (
+    <section className="fe2-home-apps" aria-label="機能へ移動">
+      <h2 className="fe2-dash-section-title">アプリ</h2>
+      <div className="fe2-home-apps-grid" data-testid="fe2-home-apps-grid">
+        {APP_TILES.map((tile) => (
+          <NavTile
+            key={tile.id}
+            tile={tile}
+            {...(badgeFor(tile.id) !== undefined ? { badge: badgeFor(tile.id) } : {})}
+            {...(onNavigate ? { onNavigate } : {})}
+          />
+        ))}
+      </div>
+    </section>
+  );
+
+  const sideNodes: Record<string, JSX.Element> = {
+    "panel-events": (
+      <Card
+        testId="fe2-home-events"
+        header={
+          <div className="fe2-home-card-head">
+            <span className="fe2-stat-label">
+              <Icon name="calendar" />
+              直近のイベント
+            </span>
+            <a href="/events" className="fe2-home-cardlink" data-testid="fe2-home-events-all" onClick={go("/events")}>
+              すべて見る
+              <Icon name="chevron-right" />
+            </a>
+          </div>
+        }
+      >
+        {isPending ? (
+          <SkeletonLoader lines={3} />
+        ) : eventsError ? (
+          <div role="alert" data-testid="fe2-home-events-error" className="fe2-inline-error">
+            <p>イベントを取得できませんでした。</p>
+            <Button variant="secondary" size="sm" onClick={() => refetch()}>
+              再試行
+            </Button>
+          </div>
+        ) : events.length === 0 ? (
+          <p className="fe2-stat-hint">予定されているイベントはありません。</p>
+        ) : (
+          <ul className="fe2-list fe2-home-events-scroll">
+            {events.map((ev) => (
+              <li key={ev.id} className="fe2-list-row">
+                <a
+                  href={`/events/${ev.id}`}
+                  className="fe2-list-link"
+                  data-testid={`fe2-home-event-${ev.id}`}
+                  onClick={go(`/events/${ev.id}`)}
+                >
+                  <span className="fe2-list-dot" />
+                  <span className="fe2-list-main">
+                    <span className="fe2-list-title">{ev.title}</span>
+                  </span>
+                  <Icon name="chevron-right" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    ),
+    "panel-notifications": (
+      <Card
+        testId="fe2-home-notifications"
+        header={
+          <span className="fe2-stat-label">
+            <Icon name="bell" />
+            未読の通知
+          </span>
+        }
+      >
+        {isPending ? (
+          <SkeletonLoader lines={2} />
+        ) : onOpenNotifications ? (
+          // Clickable "通知部分": ALWAYS opens the shared notification dialog —
+          // the same modal the header bell opens. A /bff/home *partial* error on
+          // the notification aggregate must NOT remove this entry point: it used
+          // to fall through to an inline error card, leaving the dialog
+          // unreachable from Home (bug: "未読の通知カードを押しても開かない").
+          // The dialog fetches the inbox itself via useInbox, so opening it also
+          // serves as the retry when the home aggregate is degraded.
+          <button
+            type="button"
+            className="fe2-notif-open"
+            data-testid="fe2-home-open-notifications"
+            onClick={onOpenNotifications}
+            aria-label={
+              notificationsError
+                ? "通知を開く（一部の通知情報を取得できませんでした）"
+                : unread > 0
+                  ? `通知を開く（未読 ${unread} 件）`
+                  : "通知を開く"
+            }
+          >
+            {notificationsError ? (
+              <span data-testid="fe2-home-notifications-error" className="fe2-stat-hint">
+                通知情報の一部を取得できませんでした。開いて再読み込みできます。
+              </span>
+            ) : unread > 0 ? (
+              <span className="fe2-notice-row">
+                <Badge tone="info">未読</Badge>
+                <span data-testid="fe2-home-unread-count">未読 {unread} 件</span>
+              </span>
+            ) : (
+              <span data-testid="fe2-home-unread-empty" className="fe2-stat-hint">
+                未読の通知はありません。
+              </span>
+            )}
+          </button>
+        ) : notificationsError ? (
+          // Fallback only when there is NO dialog entry point wired (e.g. a
+          // context that does not pass onOpenNotifications): inline retry card.
+          <div role="alert" data-testid="fe2-home-notifications-error" className="fe2-inline-error">
+            <p>通知を取得できませんでした。</p>
+            <Button variant="secondary" size="sm" onClick={() => refetch()}>
+              再試行
+            </Button>
+          </div>
+        ) : unread > 0 ? (
+          <div className="fe2-notice-row">
+            <Badge tone="info">未読</Badge>
+            <span data-testid="fe2-home-unread-count">未読 {unread} 件</span>
+          </div>
+        ) : (
+          <p data-testid="fe2-home-unread-empty" className="fe2-stat-hint">
+            未読の通知はありません。
+          </p>
+        )}
+      </Card>
+    ),
+    ...Object.fromEntries(homeWidgets.map((w) => [`widget-${w.id}`, renderHomeWidget(w.id, w.title, w.Body)])),
+  };
+
   return (
-    <main ref={rootRef} data-testid="fe2-home" className="fe2-home fe2-dashboard">
+    <main ref={rootRef} data-testid="fe2-home" className="fe2-home fe2-dashboard" data-density={density}>
       <PageHeader
         testId="fe2-home-header"
         title="ダッシュボード"
         description="DevHub 運営の概況 — 主要指標と各機能へのショートカット"
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setCustomizeOpen(true)}
+            testId="fe2-home-customize"
+          >
+            <Icon name="settings" />
+            カスタマイズ
+          </Button>
+        }
       />
+
+      <HomeCustomize open={customizeOpen} onClose={() => setCustomizeOpen(false)} catalog={catalog} />
 
       {/* ── KPI row: at-a-glance overview ─────────────────────────────────────── */}
       <section className="fe2-kpi-row" aria-label="概況の主要指標" data-testid="fe2-home-kpis">
-        {isPending ? (
-          <>
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="fe2-kpi fe2-kpi-skeleton" data-testid="fe2-home-kpi-skeleton">
+        {isPending
+          ? visKpi.map((m) => (
+              <div key={m.id} className="fe2-kpi fe2-kpi-skeleton" data-testid="fe2-home-kpi-skeleton">
                 <SkeletonLoader lines={3} />
               </div>
-            ))}
-          </>
-        ) : (
-          <>
-            <KpiTile
-              testId="fe2-kpi-countdown"
-              icon="clock"
-              label="本戦まで"
-              value={days === null ? "—" : String(days)}
-              unit="日"
-              status={cdStatus}
-              hint={`${CONFERENCE.name}・${CONFERENCE.dateLabel}`}
-            />
-            <KpiTile
-              testId="fe2-kpi-tasks"
-              icon="check-square"
-              label="タスク完了率"
-              value={hasTasks ? `${Math.round(completion)}%` : "—"}
-              status={hasTasks ? compStatus : "info"}
-              {...(hasTasks ? { ring: { pct: completion, status: compStatus, ariaLabel: "タスク完了率" } } : {})}
-              hint={taskError ? "取得できませんでした" : hasTasks ? `自分の担当 全 ${taskTotal(segments)} 件` : "—"}
-            />
-            <KpiTile
-              testId="fe2-kpi-freetier"
-              icon="shield"
-              label="無料枠 最逼迫"
-              value={worst ? `${Math.round(worst.pct)}%` : "—"}
-              status={worstStatus}
-              {...(worst ? { meter: { pct: worst.pct, status: worstStatus, ariaLabel: "無料枠の最逼迫指標" } } : {})}
-              hint={usageError ? "取得できませんでした" : worst ? worst.label : "データがありません"}
-            />
-            <KpiTile
-              testId="fe2-kpi-unread"
-              icon="bell"
-              label="未読の通知"
-              value={notificationsError ? "—" : String(unread)}
-              unit={notificationsError ? undefined : "件"}
-              status={unreadStatus}
-              hint={notificationsError ? "一部取得できませんでした" : unread > 0 ? "要確認" : "未読はありません"}
-            />
-            <KpiTile
-              testId="fe2-kpi-events"
-              icon="calendar"
-              label="直近のイベント"
-              value={eventsError ? "—" : String(events.length)}
-              unit={eventsError ? undefined : "件"}
-              status="info"
-              hint={eventsError ? "取得できませんでした" : "進行中・予定"}
-            />
-            <KpiTile
-              testId="fe2-kpi-members"
-              icon="users"
-              label="運営メンバー"
-              value={orgMembers !== undefined ? String(orgMembers) : "—"}
-              {...(orgMembers !== undefined ? { unit: "名" } : {})}
-              status="info"
-              hint={membersError ? "取得できませんでした" : orgTeams !== undefined ? `${orgTeams} チーム` : "—"}
-            />
-          </>
-        )}
+            ))
+          : visKpi.map((m) => <Fragment key={m.id}>{kpiNodes[m.id]}</Fragment>)}
       </section>
 
       <div className="fe2-dash-body">
-        {/* ── left: visualizations + app launchpad ─────────────────────────────── */}
+        {/* left column: graph cards + app launchpad — each orderable / hideable */}
         <div className="fe2-dash-main">
-          <div className="fe2-dash-cards">
-          <Card
-            testId="fe2-home-usage"
-            header={
-              <div className="fe2-home-card-head">
-                <span className="fe2-stat-label">
-                  <Icon name="shield" />
-                  無料枠の使用状況
-                </span>
-                <a href="/usage" className="fe2-home-cardlink" data-testid="fe2-home-usage-all" onClick={go("/usage")}>
-                  詳細
-                  <Icon name="chevron-right" />
-                </a>
-              </div>
-            }
-          >
-            {isPending ? (
-              <SkeletonLoader lines={4} />
-            ) : usageError ? (
-              <div role="alert" data-testid="fe2-home-usage-error" className="fe2-inline-error">
-                <p>使用状況を取得できませんでした。</p>
-                <Button variant="secondary" size="sm" onClick={() => refetch()}>
-                  再試行
-                </Button>
-              </div>
-            ) : freeTier.length === 0 ? (
-              <p className="fe2-stat-hint">使用状況のデータがありません。</p>
-            ) : (
-              <ul className="fe2-usage-list">
-                {freeTier.map((m) => {
-                  const st = usageStatusFromPct(m.pct);
-                  const meta = statusMeta(st);
-                  return (
-                    <li key={m.key} className="fe2-usage-row" data-testid={`fe2-usage-${m.key}`}>
-                      <div className="fe2-usage-top">
-                        <span className="fe2-usage-label">{m.label}</span>
-                        <span className="fe2-usage-pct" style={{ color: toCssVarName(meta.colorPath) }}>
-                          {m.pct.toFixed(1)}%
-                        </span>
-                      </div>
-                      <Meter pct={m.pct} status={st} ariaLabel={m.label} />
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
-
-          <Card
-            testId="fe2-home-tasks"
-            header={
-              <div className="fe2-home-card-head">
-                <span className="fe2-stat-label">
-                  <Icon name="check-square" />
-                  タスクの内訳
-                </span>
-                <a href="/me/tasks" className="fe2-home-cardlink" data-testid="fe2-home-tasks-all" onClick={go("/me/tasks")}>
-                  詳細
-                  <Icon name="chevron-right" />
-                </a>
-              </div>
-            }
-          >
-            {isPending ? (
-              <SkeletonLoader lines={3} />
-            ) : taskError ? (
-              <div role="alert" data-testid="fe2-home-tasks-error" className="fe2-inline-error">
-                <p>タスクを取得できませんでした。</p>
-                <Button variant="secondary" size="sm" onClick={() => refetch()}>
-                  再試行
-                </Button>
-              </div>
-            ) : !hasTasks || taskTotal(segments) === 0 ? (
-              <p className="fe2-stat-hint">担当しているタスクはありません。</p>
-            ) : (
-              <SegmentBar segments={segments} testId="fe2-home-task-segbar" />
-            )}
-          </Card>
-          </div>
-
-          <section className="fe2-home-apps" aria-label="機能へ移動">
-            <h2 className="fe2-dash-section-title">アプリ</h2>
-            <div className="fe2-home-apps-grid" data-testid="fe2-home-apps-grid">
-              {APP_TILES.map((tile) => (
-                <NavTile
-                  key={tile.id}
-                  tile={tile}
-                  {...(badgeFor(tile.id) !== undefined ? { badge: badgeFor(tile.id) } : {})}
-                  {...(onNavigate ? { onNavigate } : {})}
-                />
+          {visCards.length > 0 ? (
+            <div className="fe2-dash-cards">
+              {visCards.map((m) => (
+                <Fragment key={m.id}>{cardNodes[m.id]}</Fragment>
               ))}
             </div>
-          </section>
+          ) : null}
+
+          {visApps.map((m) => (
+            <Fragment key={m.id}>{appsNode}</Fragment>
+          ))}
         </div>
 
-        {/* ── right: live BFF panels (unchanged testIds/behavior) ───────────────── */}
+        {/* right rail: live BFF panels + feature widgets — orderable / hideable */}
         <aside className="fe2-home-side">
-          <Card
-            testId="fe2-home-events"
-            header={
-              <div className="fe2-home-card-head">
-                <span className="fe2-stat-label">
-                  <Icon name="calendar" />
-                  直近のイベント
-                </span>
-                <a
-                  href="/events"
-                  className="fe2-home-cardlink"
-                  data-testid="fe2-home-events-all"
-                  onClick={go("/events")}
-                >
-                  すべて見る
-                  <Icon name="chevron-right" />
-                </a>
-              </div>
-            }
-          >
-            {isPending ? (
-              <SkeletonLoader lines={3} />
-            ) : eventsError ? (
-              <div role="alert" data-testid="fe2-home-events-error" className="fe2-inline-error">
-                <p>イベントを取得できませんでした。</p>
-                <Button variant="secondary" size="sm" onClick={() => refetch()}>
-                  再試行
-                </Button>
-              </div>
-            ) : events.length === 0 ? (
-              <p className="fe2-stat-hint">予定されているイベントはありません。</p>
-            ) : (
-              <ul className="fe2-list fe2-home-events-scroll">
-                {events.map((ev) => (
-                  <li key={ev.id} className="fe2-list-row">
-                    <a
-                      href={`/events/${ev.id}`}
-                      className="fe2-list-link"
-                      data-testid={`fe2-home-event-${ev.id}`}
-                      onClick={go(`/events/${ev.id}`)}
-                    >
-                      <span className="fe2-list-dot" />
-                      <span className="fe2-list-main">
-                        <span className="fe2-list-title">{ev.title}</span>
-                      </span>
-                      <Icon name="chevron-right" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          <Card
-            testId="fe2-home-notifications"
-            header={
-              <span className="fe2-stat-label">
-                <Icon name="bell" />
-                未読の通知
-              </span>
-            }
-          >
-            {isPending ? (
-              <SkeletonLoader lines={2} />
-            ) : onOpenNotifications ? (
-              // Clickable "通知部分": ALWAYS opens the shared notification dialog —
-              // the same modal the header bell opens. A /bff/home *partial* error on
-              // the notification aggregate must NOT remove this entry point: it used
-              // to fall through to an inline error card, leaving the dialog
-              // unreachable from Home (bug: "未読の通知カードを押しても開かない").
-              // The dialog fetches the inbox itself via useInbox, so opening it also
-              // serves as the retry when the home aggregate is degraded.
-              <button
-                type="button"
-                className="fe2-notif-open"
-                data-testid="fe2-home-open-notifications"
-                onClick={onOpenNotifications}
-                aria-label={
-                  notificationsError
-                    ? "通知を開く（一部の通知情報を取得できませんでした）"
-                    : unread > 0
-                      ? `通知を開く（未読 ${unread} 件）`
-                      : "通知を開く"
-                }
-              >
-                {notificationsError ? (
-                  <span data-testid="fe2-home-notifications-error" className="fe2-stat-hint">
-                    通知情報の一部を取得できませんでした。開いて再読み込みできます。
-                  </span>
-                ) : unread > 0 ? (
-                  <span className="fe2-notice-row">
-                    <Badge tone="info">未読</Badge>
-                    <span data-testid="fe2-home-unread-count">未読 {unread} 件</span>
-                  </span>
-                ) : (
-                  <span data-testid="fe2-home-unread-empty" className="fe2-stat-hint">
-                    未読の通知はありません。
-                  </span>
-                )}
-              </button>
-            ) : notificationsError ? (
-              // Fallback only when there is NO dialog entry point wired (e.g. a
-              // context that does not pass onOpenNotifications): inline retry card.
-              <div role="alert" data-testid="fe2-home-notifications-error" className="fe2-inline-error">
-                <p>通知を取得できませんでした。</p>
-                <Button variant="secondary" size="sm" onClick={() => refetch()}>
-                  再試行
-                </Button>
-              </div>
-            ) : unread > 0 ? (
-              <div className="fe2-notice-row">
-                <Badge tone="info">未読</Badge>
-                <span data-testid="fe2-home-unread-count">未読 {unread} 件</span>
-              </div>
-            ) : (
-              <p data-testid="fe2-home-unread-empty" className="fe2-stat-hint">
-                未読の通知はありません。
-              </p>
-            )}
-          </Card>
-
-          {homeWidgets.length > 0
-            ? homeWidgets.map((w) => renderHomeWidget(w.id, w.title, w.Body))
-            : null}
+          {visSide.map((m) => (
+            <Fragment key={m.id}>{sideNodes[m.id]}</Fragment>
+          ))}
         </aside>
       </div>
     </main>

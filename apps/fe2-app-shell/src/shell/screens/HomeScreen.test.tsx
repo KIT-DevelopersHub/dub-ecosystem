@@ -3,13 +3,14 @@
 // partial-error surfacing (no global toast), and that feature-contributed
 // homeWidgets render inside isolated error boundaries — one throwing widget
 // never blanks the dashboard. All run against a faked ApiClient (no network).
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { gateway } from "@dub/types";
 import type { ApiClient } from "../../lib/api-client.tsx";
 import type { HomeWidget } from "../../modules/types.tsx";
+import { useUiStore } from "../../store/uiStore.tsx";
 import { HomeScreen } from "./HomeScreen.tsx";
 
 function makeApi(home: gateway.BffHomeResponse): ApiClient {
@@ -135,5 +136,66 @@ describe("HomeScreen", () => {
     // ...while the dashboard-owned cards still resolve and render normally.
     expect(await screen.findByText("Conf")).toBeInTheDocument();
     expect(await screen.findByTestId("fe2-home-unread-count")).toBeInTheDocument();
+  });
+
+  // ── P3-2: customizable dashboard (reorder / hide / density) ──────────────────────
+  describe("dashboard customization (P3-2)", () => {
+    beforeEach(() => {
+      localStorage.clear();
+      useUiStore.setState({ homeDensity: "comfortable", homeLayout: { order: [], hidden: [] } });
+    });
+
+    const kpiOrder = (): (string | null)[] =>
+      Array.from(screen.getByTestId("fe2-home-kpis").children).map((el) => el.getAttribute("data-testid"));
+
+    it("reflects the persisted density on the dashboard root", async () => {
+      useUiStore.setState({ homeDensity: "compact", homeLayout: { order: [], hidden: [] } });
+      render(wrap(<HomeScreen api={makeApi(OK_HOME)} />));
+      await waitFor(() => expect(screen.getByTestId("fe2-kpi-members-value")).toHaveTextContent("12"));
+      expect(screen.getByTestId("fe2-home")).toHaveAttribute("data-density", "compact");
+    });
+
+    it("hides a widget the viewer has hidden and keeps the rest", async () => {
+      useUiStore.setState({ homeLayout: { order: [], hidden: ["kpi-members", "card-usage"] } });
+      render(wrap(<HomeScreen api={makeApi(OK_HOME)} />));
+      await waitFor(() => expect(screen.getByTestId("fe2-kpi-countdown")).toBeInTheDocument());
+      expect(screen.queryByTestId("fe2-kpi-members")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("fe2-home-usage")).not.toBeInTheDocument();
+      // Untouched widgets still render.
+      expect(screen.getByTestId("fe2-kpi-tasks")).toBeInTheDocument();
+      expect(screen.getByTestId("fe2-home-tasks")).toBeInTheDocument();
+    });
+
+    it("renders KPI tiles in the viewer's saved order", async () => {
+      useUiStore.setState({ homeLayout: { order: ["kpi-members", "kpi-countdown"], hidden: [] } });
+      render(wrap(<HomeScreen api={makeApi(OK_HOME)} />));
+      await waitFor(() => expect(screen.getByTestId("fe2-kpi-members")).toBeInTheDocument());
+      const ids = kpiOrder();
+      // The two reordered tiles come first, in the saved order.
+      expect(ids.indexOf("fe2-kpi-members")).toBeLessThan(ids.indexOf("fe2-kpi-countdown"));
+      expect(ids[0]).toBe("fe2-kpi-members");
+    });
+
+    it("opens the カスタマイズ modal from the header action", async () => {
+      render(wrap(<HomeScreen api={makeApi(OK_HOME)} />));
+      const btn = await screen.findByTestId("fe2-home-customize");
+      fireEvent.click(btn);
+      expect(screen.getByTestId("fe2-home-customize-modal")).toBeInTheDocument();
+      expect(screen.getByTestId("fe2-home-density-compact")).toBeInTheDocument();
+      // Each region section lists its widgets with a show/hide toggle.
+      expect(screen.getByTestId("fe2-home-cust-toggle-kpi-members")).toBeInTheDocument();
+    });
+
+    it("toggling a widget in the modal hides it on the dashboard and persists", async () => {
+      render(wrap(<HomeScreen api={makeApi(OK_HOME)} />));
+      await waitFor(() => expect(screen.getByTestId("fe2-kpi-members")).toBeInTheDocument());
+      fireEvent.click(screen.getByTestId("fe2-home-customize"));
+      fireEvent.click(screen.getByTestId("fe2-home-cust-toggle-kpi-members"));
+      // Removed from the live dashboard...
+      await waitFor(() => expect(screen.queryByTestId("fe2-kpi-members")).not.toBeInTheDocument());
+      // ...and persisted for next load.
+      expect(useUiStore.getState().homeLayout.hidden).toContain("kpi-members");
+      expect(JSON.parse(localStorage.getItem("dub.ui.home.layout")!).hidden).toContain("kpi-members");
+    });
   });
 });

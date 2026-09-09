@@ -935,6 +935,103 @@ svg {
   box-shadow: 0 0 0 2px var(--dub-color-surface-raised);
 }
 
+/* ---- home density (P3-2: compact / comfortable) --------------------------- */
+/* Compact tightens every dashboard gap + KPI tile padding so a role that prefers a
+ * denser overview fits more without the page ever scrolling (still clamped). Toggled
+ * via the カスタマイズ modal; the choice is stored per-viewer in UiStore. */
+.fe2-home.fe2-dashboard[data-density="compact"] {
+  gap: var(--dub-space-2);
+}
+.fe2-home[data-density="compact"] .fe2-dash-body,
+.fe2-home[data-density="compact"] .fe2-dash-main,
+.fe2-home[data-density="compact"] .fe2-dash-cards,
+.fe2-home[data-density="compact"] .fe2-home-side {
+  gap: var(--dub-space-2);
+}
+.fe2-home[data-density="compact"] .fe2-kpi-row {
+  gap: var(--dub-space-2);
+}
+.fe2-home[data-density="compact"] .fe2-kpi {
+  padding: var(--dub-space-2);
+  gap: var(--dub-space-1);
+  min-height: 76px;
+}
+
+/* ---- home customize modal (P3-2) ------------------------------------------ */
+.fe2-home-cust {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-4);
+}
+.fe2-home-cust-density {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-2);
+}
+.fe2-home-cust-help {
+  margin: 0;
+  font-size: var(--dub-font-size-xs);
+  color: var(--dub-color-text-secondary);
+}
+.fe2-home-cust-region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-2);
+}
+.fe2-home-cust-region-title {
+  margin: 0;
+  font-size: var(--dub-font-size-sm);
+  font-weight: var(--dub-font-weight-bold);
+  color: var(--dub-color-text-secondary);
+}
+.fe2-home-cust-row {
+  display: flex;
+  align-items: center;
+  gap: var(--dub-space-3);
+  padding: var(--dub-space-2) var(--dub-space-3);
+  background: var(--dub-color-surface-raised);
+  border: 1px solid var(--dub-color-border-default);
+  border-radius: var(--dub-radius-md);
+}
+.fe2-home-cust-row[data-hidden="true"] {
+  opacity: 0.6;
+}
+.fe2-home-cust-grip {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dub-color-text-tertiary);
+  cursor: grab;
+  touch-action: none;
+}
+.fe2-home-cust-grip:active {
+  cursor: grabbing;
+}
+.fe2-home-cust-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--dub-font-size-sm);
+  color: var(--dub-color-text-primary);
+}
+.fe2-home-cust-toggle {
+  flex: 0 0 auto;
+  padding: 2px var(--dub-space-2);
+  font-size: var(--dub-font-size-xs);
+  font-weight: var(--dub-font-weight-medium);
+  color: var(--dub-color-text-secondary);
+  background: transparent;
+  border: 1px solid var(--dub-color-border-default);
+  border-radius: var(--dub-radius-sm);
+  cursor: pointer;
+}
+.fe2-home-cust-toggle:hover {
+  border-color: var(--dub-color-border-strong);
+  color: var(--dub-color-text-primary);
+}
+.fe2-home-cust-toggle[aria-pressed="false"] {
+  color: var(--dub-color-text-link);
+  border-color: var(--dub-color-text-link);
+}
+
 /* Right: live BFF panels. The column fills the body height and scrolls internally
  * (its own safety valve) so it never pushes the page — the dashboard stays clamped. */
 .fe2-home-side {
