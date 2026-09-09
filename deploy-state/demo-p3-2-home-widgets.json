@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "p3-2-home-widgets",
+  "worker": "dub-demo-p3-2-home-widgets",
+  "url": "https://dub-demo-p3-2-home-widgets.developershub-site.workers.dev",
+  "deployedSha": "cd4c2403",
+  "branch": "feat/p3-2-home-widgets",
+  "actor": "kota",
+  "markers": ["fe2-home-customize","fe2-home-customize-modal","fe2-home-customize-reset","fe2-home-cust-density"],
+  "live": true,
+  "verifiedAt": "2026-09-09T11:08:36Z",
+  "updatedAt": "2026-09-09T11:08:36Z",
+  "note": "P3-2 customizable Home dashboard (reorder/hide/density)"
+}
