@@ -278,6 +278,45 @@ export function useUpdateRole(roleId: common.RoleId) {
   });
 }
 
+/**
+ * OPTIMISTIC: set a role's full permission set straight from the role×permission matrix
+ * ([[optimistic-ui-principle]]). Each cell toggle patches the cached roles list instantly
+ * (so every column reflects the flip with no reload), then persists via the same audited
+ * updateRole endpoint; on error it rolls back the list and toasts. The server still enforces
+ * the last-admin / self-lockout guards and rejects with a rollback.
+ */
+export function useSetRolePermissions() {
+  const { api } = useRosterContext();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const key = queryKeys.roles();
+  return useMutation<
+    identity.Role,
+    unknown,
+    { roleId: common.RoleId; permissions: identity.PermissionKey[] },
+    { prev: common.Paginated<identity.Role> | undefined }
+  >({
+    mutationFn: ({ roleId, permissions }) => api.updateRole(roleId, { permissions }),
+    onMutate: async ({ roleId, permissions }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<common.Paginated<identity.Role>>(key);
+      if (prev) {
+        qc.setQueryData<common.Paginated<identity.Role>>(key, {
+          ...prev,
+          items: prev.items.map((r) => (r.id === roleId ? { ...r, permissions } : r)),
+        });
+      }
+      return { prev };
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(key, ctx.prev);
+      const p = presentError(err);
+      toast({ kind: "error", title: "権限の保存に失敗しました", description: "message" in p ? p.message : undefined });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  });
+}
+
 /** NON-optimistic: role delete. */
 export function useDeleteRole() {
   const { api } = useRosterContext();

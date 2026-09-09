@@ -72,21 +72,27 @@ describe("admin RBAC console (interactive roster surface)", () => {
   interface Page<T> { items: T[] }
   const roles = (a: ReturnType<typeof api>) => a.request<Page<Role>>({ method: "GET", path: "/api/v1/identity/roles" });
 
-  it("serves the 3 agreed tiers admin / maintainer / member and the 57-key catalog", async () => {
+  it("serves the system tiers + custom roles (role×permission matrix columns) and the 57-key catalog", async () => {
     const a = api();
     const list = await roles(a);
-    expect(list.items.map((r) => r.name)).toEqual(["admin", "maintainer", "member"]);
-    expect(list.items.every((r) => r.isSystem)).toBe(true);
+    // system tiers first, then custom roles — every role becomes a matrix COLUMN
+    expect(list.items.map((r) => r.name)).toEqual(["admin", "maintainer", "member", "organizer", "会計"]);
+    expect(list.items.filter((r) => r.isSystem).map((r) => r.name)).toEqual(["admin", "maintainer", "member"]);
+    expect(list.items.filter((r) => !r.isSystem).map((r) => r.name)).toEqual(["organizer", "会計"]);
     const catalog = await a.request<unknown[]>({ method: "GET", path: "/api/v1/identity/permissions/catalog" });
     expect(catalog).toHaveLength(57);
   });
 
-  it("① permission-matrix edit: PATCH a system role is rejected, a custom role persists", async () => {
+  it("① matrix cell edit: admins may edit ANY role's permissions (system + custom); admin self-lockout is guarded", async () => {
     const a = api();
-    // system role is read-only
+    // a non-admin system role's permissions ARE editable now (matrix cell toggle persists)
+    const member = await a.request<Role>({ method: "PATCH", path: "/api/v1/identity/roles/role_member", body: { permissions: ["identity:read", "event:read", "task:read", "mail:read"] } });
+    expect(member.permissions).toContain("mail:read");
+
+    // the admin role must keep identity:admin (self-lockout guard → 409)
     let denied: unknown;
     try {
-      await a.request({ method: "PATCH", path: "/api/v1/identity/roles/role_member", body: { permissions: ["identity:admin"] } });
+      await a.request({ method: "PATCH", path: "/api/v1/identity/roles/role_admin", body: { permissions: ["identity:read"] } });
     } catch (e) {
       denied = e;
     }

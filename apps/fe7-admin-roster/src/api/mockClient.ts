@@ -45,6 +45,10 @@ function seedState(seed?: MockSeed): MockState {
     ["role_admin", { id: "role_admin", orgId: ORG, name: "admin", permissions: ["identity:read", "identity:admin", "audit:read", "event:read", "mail:admin"], isSystem: true }],
     ["role_member", { id: "role_member", orgId: ORG, name: "member", permissions: ["identity:read", "event:read"], isSystem: true }],
     ["role_organizer", { id: "role_organizer", orgId: ORG, name: "organizer", permissions: ["event:read", "event:write"], isSystem: false }],
+    // Extra custom roles so the role×permission matrix shows several role columns (and the
+    // sticky-header + horizontal scroll) in the demo.
+    ["role_reviewer", { id: "role_reviewer", orgId: ORG, name: "reviewer", permissions: ["identity:read", "event:read", "task:read", "audit:read"], isSystem: false }],
+    ["role_comms", { id: "role_comms", orgId: ORG, name: "広報", permissions: ["event:read", "notif:send"], isSystem: false }],
   ]);
   const users = new Map<string, MockUser>([
     ["user_alice", { id: "user_alice", orgId: ORG, displayName: "Alice Admin", email: "alice@developershub.jp", githubLogin: "alice", avatarUrl: null, status: "active", source: "manual", roleIds: ["role_admin"], permissions: ["identity:read", "identity:admin", "audit:read", "event:read"], createdAt: now(), updatedAt: now() }],

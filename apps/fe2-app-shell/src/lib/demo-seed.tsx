@@ -734,10 +734,17 @@ const SEED_USERS: DemoRosterUser[] = [
   { id: "usr_noa", orgId: ORG, displayName: "吉田 乃愛", email: "noa@developershub.jp", githubLogin: "noa-y", avatarUrl: null, status: "disabled", source: "email-routing", roleIds: [], createdAt: isoNow(), updatedAt: isoNow() },
 ];
 
+// Custom (non-system) roles so the role×permission matrix shows カスタム columns (with the
+// delete affordance) alongside the built-in system roles — the classic RBAC grid.
+const ORGANIZER_PERMISSIONS: identity.PermissionKey[] = ["identity:read", "event:read", "event:write", "event:admin", "task:read", "task:write"];
+const FINANCE_PERMISSIONS: identity.PermissionKey[] = ["identity:read", "event:read", "usage:view"];
+
 const SEED_ROLES: identity.Role[] = [
   { id: "role_admin", orgId: ORG, name: "admin", permissions: DEMO_PERMISSIONS, isSystem: true },
   { id: "role_maintainer", orgId: ORG, name: "maintainer", permissions: MAINTAINER_PERMISSIONS, isSystem: true },
   { id: "role_member", orgId: ORG, name: "member", permissions: MEMBER_PERMISSIONS, isSystem: true },
+  { id: "role_organizer", orgId: ORG, name: "organizer", permissions: ORGANIZER_PERMISSIONS, isSystem: false },
+  { id: "role_finance", orgId: ORG, name: "会計", permissions: FINANCE_PERMISSIONS, isSystem: false },
 ];
 
 // FE7's RoleAssignment (contracts/pending) — org-wide (resource fields null) here.
@@ -916,8 +923,16 @@ function createRosterStore() {
         if (id) {
           const role = roles.find((r) => r.id === id);
           if (!role) return problem("NOT_FOUND", "role not found", 404);
-          if (role.isSystem) return problem("CONFLICT", "システムロールは編集できません", 409);
           const req = body as { name?: string; permissions?: identity.PermissionKey[] };
+          // Admins may edit a system role's PERMISSIONS (matches prod); only renaming a
+          // system role stays blocked (its name identifies it, e.g. "admin").
+          if (req?.name !== undefined && req.name !== role.name && role.isSystem) {
+            return problem("CONFLICT", "システムロールの名前は変更できません", 409);
+          }
+          // Self-lockout guard: the admin role must keep identity:admin.
+          if (role.isSystem && role.name === "admin" && req?.permissions !== undefined && !req.permissions.includes("identity:admin")) {
+            return problem("CONFLICT", "admin ロールから identity:admin は削除できません", 409);
+          }
           if (req?.name !== undefined) role.name = req.name;
           if (req?.permissions !== undefined) role.permissions = req.permissions;
           audit("identity.role.updated", "role", role.id, { permissions: role.permissions.length });
