@@ -24,6 +24,7 @@ function isRealtimeEvent(v: unknown): v is ChatRealtimeEvent {
   return (
     k === "message.created" ||
     k === "message.deleted" ||
+    k === "message.updated" ||
     k === "member.added" ||
     k === "member.removed" ||
     k === "reaction.updated"

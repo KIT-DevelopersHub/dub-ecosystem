@@ -94,6 +94,26 @@ export function markDeleted(messages: Message[], id: common.MessageId, at: commo
   return next;
 }
 
+/**
+ * Apply an authoritative edit (from PATCH /messages/:id or a message.updated RT frame)
+ * onto a loaded message: body + editedAt + version, everything else intact. Idempotent;
+ * no-op if the message isn't loaded. Never regresses: a frame older than what we hold
+ * (lower version, e.g. a replayed or out-of-order edit) is ignored.
+ */
+export function applyEdit(
+  messages: Message[],
+  id: common.MessageId,
+  patch: { body: string; editedAt: common.ISODateTime; version: number },
+): Message[] {
+  const idx = lowerBound(messages, id);
+  const m = messages[idx];
+  if (!m || m.id !== id || m.deletedAt !== null) return messages;
+  if (patch.version < m.version) return messages;
+  const next = messages.slice();
+  next[idx] = { ...m, body: patch.body, editedAt: patch.editedAt, version: patch.version };
+  return next;
+}
+
 /** Hard delete: drop a message from the timeline entirely (no tombstone remains). */
 export function removeMessage(messages: Message[], id: common.MessageId): Message[] {
   const idx = lowerBound(messages, id);
@@ -137,6 +157,7 @@ export function discardPending(state: ChannelViewState, clientTempId: string): C
  *   sends (same author + identical body) drop that pending to prevent doubles.
  * - message.deleted: `hard` drops the row entirely; `tombstone` (or a legacy event
  *   with no `mode`) redacts it in place. The mode is set server-side per the policy.
+ * - message.updated: replace body/editedAt/version in place (applyEdit; idempotent).
  * - member.added/removed: not a timeline mutation here (memberCount handled by the
  *   channel query); returned state is unchanged for those kinds.
  *
@@ -189,6 +210,18 @@ export function applyRealtimeEvent(
       return event.mode === "hard"
         ? { ...state, messages: removeMessage(state.messages, event.messageId) }
         : { ...state, messages: markDeleted(state.messages, event.messageId, event.at) };
+    case "message.updated":
+      // Thread replies live in the thread pane, not this timeline (a reply id is never
+      // loaded here, so applyEdit is a no-op for them anyway). Self-echo of my own edit
+      // carries the same version as the optimistic reconcile -> idempotent replace.
+      {
+        const messages = applyEdit(state.messages, event.messageId, {
+          body: event.body,
+          editedAt: event.editedAt,
+          version: event.version,
+        });
+        return messages === state.messages ? state : { ...state, messages };
+      }
     case "member.added":
     case "member.removed":
       return state;

@@ -60,6 +60,10 @@ describe("WsChatClient", () => {
     expect(h.statuses).toContain("open");
     h.sockets[0]!.onmessage?.({ data: JSON.stringify({ kind: "message.created", channelId: "chn_a", messageId: "m", authorId: "u", body: "hi", at: "2026-08-09T00:00:00Z" }) });
     expect(received).toHaveLength(1);
+    // additive edit variant passes the kind allow-list
+    h.sockets[0]!.onmessage?.({ data: JSON.stringify({ kind: "message.updated", channelId: "chn_a", messageId: "m", authorId: "u", body: "hi!", editedAt: "2026-08-09T00:01:00Z", version: 2, at: "2026-08-09T00:01:00Z" }) });
+    expect(received).toHaveLength(2);
+    expect(received[1]).toMatchObject({ kind: "message.updated", body: "hi!" });
   });
 
   it("ignores malformed frames", () => {

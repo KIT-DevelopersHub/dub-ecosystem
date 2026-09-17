@@ -117,6 +117,40 @@ describe("applyRealtimeEvent", () => {
     expect(state.messages.map((m) => m.id)).toEqual(["msg_b"]);
   });
 
+  it("replaces body/editedAt/version on message.updated (idempotent, keeps reactions)", () => {
+    const reactions = [{ emoji: "👍", userIds: [OTHER] }];
+    const state = { ...emptyChannelView(CH), messages: [msg("msg_a", { body: "old", reactions })] };
+    const ev: ChatRealtimeEvent = {
+      kind: "message.updated",
+      channelId: CH,
+      messageId: "msg_a",
+      authorId: OTHER,
+      body: "new",
+      editedAt: "2026-08-09T05:00:00Z",
+      version: 2,
+      threadRootId: null,
+      at: "2026-08-09T05:00:00Z",
+    };
+    const once = applyRealtimeEvent(state, ev, ME);
+    expect(once.messages[0]).toMatchObject({ body: "new", editedAt: "2026-08-09T05:00:00Z", version: 2, reactions });
+    const twice = applyRealtimeEvent(once, ev, ME);
+    expect(twice.messages[0]).toEqual(once.messages[0]);
+  });
+
+  it("message.updated ignores unloaded ids, stale versions and tombstones", () => {
+    const base = { kind: "message.updated", channelId: CH, authorId: OTHER, at: "2026-08-09T05:00:00Z", editedAt: "2026-08-09T05:00:00Z" } as const;
+    const state = {
+      ...emptyChannelView(CH),
+      messages: [msg("msg_a", { body: "v3", version: 3 }), msg("msg_b", { body: "", deletedAt: "2026-08-09T04:00:00Z" })],
+    };
+    // thread reply (not loaded in the main timeline) -> untouched
+    expect(applyRealtimeEvent(state, { ...base, messageId: "msg_reply", threadRootId: "msg_a", body: "r", version: 2 }, ME)).toBe(state);
+    // older version than what we hold -> untouched
+    expect(applyRealtimeEvent(state, { ...base, messageId: "msg_a", body: "v2", version: 2 }, ME)).toBe(state);
+    // tombstoned -> untouched
+    expect(applyRealtimeEvent(state, { ...base, messageId: "msg_b", body: "x", version: 9 }, ME)).toBe(state);
+  });
+
   it("leaves timeline unchanged for member events", () => {
     const state = { ...emptyChannelView(CH), messages: [msg("msg_a")] };
     const out = applyRealtimeEvent(state, { kind: "member.added", channelId: CH, userId: OTHER, at: "2026-08-09T01:00:00Z" }, ME);
