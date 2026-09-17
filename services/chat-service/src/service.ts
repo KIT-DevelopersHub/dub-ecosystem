@@ -433,8 +433,21 @@ export class ChatService {
     const next: MessageRow = { ...msg, body: text, editedAt: now, version: msg.version + 1 };
     if (!(await this.deps.repo.updateMessage(next, body.version))) throw errVersionConflict(id);
     const reactions = await this.deps.repo.reactionsFor([id]);
-    // No chat.message.updated in the frozen catalog and no RT variant -> audit only.
+    // No chat.message.updated in the frozen domain catalog -> audit only there; the RT
+    // side fans out the additive `message.updated` variant (post-commit) so other open
+    // clients replace the body live. authorId is non-null here (author check above).
     await this.audit(ctx, "chat.message.update", "message", id, null);
+    await this.deps.realtime.publishToChannel(msg.channelId, {
+      kind: "message.updated",
+      channelId: msg.channelId,
+      messageId: id,
+      authorId: ctx.userId,
+      body: text,
+      editedAt: now,
+      version: next.version,
+      threadRootId: next.threadRootId ?? null,
+      at: now,
+    });
     return toMessage(next, reactions.get(id) ?? {});
   }
 

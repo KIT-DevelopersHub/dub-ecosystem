@@ -129,7 +129,8 @@ describe("history pagination + gap-fill", () => {
 
 describe("edit / delete", () => {
   it("author edits (version bump); non-author edit -> 403; stale version -> 409", async () => {
-    const app = createApp(makeDeps());
+    const deps = makeDeps();
+    const app = createApp(deps);
     const channelId = await newChannel(app, { ...topic, visibility: "private", memberIds: ["user_b"] });
     const m = await call(app, "POST", "/chat/messages", { body: { channelId, body: "orig" } });
 
@@ -137,6 +138,18 @@ describe("edit / delete", () => {
     expect(edit.status).toBe(200);
     expect(edit.json.version).toBe(2);
     expect(edit.json.editedAt).not.toBeNull();
+    // post-commit RT fan-out so other open clients replace the body live
+    const updated = deps.realtime.events.map((e) => e.event).filter((e) => e.kind === "message.updated");
+    expect(updated).toHaveLength(1);
+    expect(updated[0]).toMatchObject({
+      channelId,
+      messageId: m.json.id,
+      authorId: "user_caller",
+      body: "edited",
+      editedAt: edit.json.editedAt,
+      version: 2,
+      threadRootId: null,
+    });
 
     const byOther = await call(app, "PATCH", `/chat/messages/${m.json.id}`, { userId: "user_b", body: { version: 2, body: "hijack" } });
     expect(byOther.status).toBe(403);
@@ -144,6 +157,25 @@ describe("edit / delete", () => {
     const stale = await call(app, "PATCH", `/chat/messages/${m.json.id}`, { body: { version: 1, body: "x" } });
     expect(stale.status).toBe(409);
     expect(stale.json.error.code).toBe("CHAT_VERSION_CONFLICT");
+    // rejected edits never fan out
+    expect(deps.realtime.kinds().filter((k) => k === "message.updated")).toHaveLength(1);
+  });
+
+  it("empty edit body -> 400 (no RT); thread-reply edit carries threadRootId", async () => {
+    const deps = makeDeps();
+    const app = createApp(deps);
+    const channelId = await newChannel(app);
+    const root = await call(app, "POST", "/chat/messages", { body: { channelId, body: "root" } });
+    const reply = await call(app, "POST", "/chat/messages", { body: { channelId, body: "reply", threadRootId: root.json.id } });
+
+    const empty = await call(app, "PATCH", `/chat/messages/${reply.json.id}`, { body: { version: 1, body: "   " } });
+    expect(empty.status).toBe(400);
+    expect(deps.realtime.kinds()).not.toContain("message.updated");
+
+    const edit = await call(app, "PATCH", `/chat/messages/${reply.json.id}`, { body: { version: 1, body: "reply v2" } });
+    expect(edit.status).toBe(200);
+    const updated = deps.realtime.events.map((e) => e.event).filter((e) => e.kind === "message.updated");
+    expect(updated[0]).toMatchObject({ messageId: reply.json.id, threadRootId: root.json.id, body: "reply v2" });
   });
 
   it("delete (default policy = hard) erases the message; history no longer contains it; emits deleted + audit + realtime", async () => {
