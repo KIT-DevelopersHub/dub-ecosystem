@@ -141,6 +141,12 @@ export function applyRealtimeEvent(state: ChatChannelState, ev: chat.ChatRealtim
       const messages = state.messages.filter((m) => m.id !== ev.messageId);
       return messages.length === state.messages.length ? state : { channelId: state.channelId, messages };
     }
+    case "message.updated": {
+      // Author edited the body: replace it in place (idempotent; unknown id = no-op).
+      if (!state.messages.some((m) => m.id === ev.messageId)) return state;
+      const messages = state.messages.map((m) => (m.id === ev.messageId ? { ...m, body: ev.body } : m));
+      return { channelId: state.channelId, messages };
+    }
     case "member.added":
     case "member.removed":
     case "reaction.updated":

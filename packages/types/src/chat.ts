@@ -28,6 +28,23 @@ export type ChatRealtimeEvent =
       // treated as `tombstone` (the pre-policy behaviour).
       mode?: MessageDeletionMode;
     }
+  | {
+      // The author edited a message's body (PATCH /messages/:id). Additive variant (same
+      // policy as reaction.updated): carries the authoritative post-edit `body`,
+      // `editedAt` and `version` so every client converges with a single replace and a
+      // replayed frame is idempotent. `threadRootId` is set for thread replies so clients
+      // can route the update to the thread pane instead of the main timeline. Older
+      // clients drop unknown kinds, so edits simply stay non-realtime for them.
+      kind: "message.updated";
+      channelId: ChannelId;
+      messageId: MessageId;
+      authorId: UserId;
+      body: string;
+      editedAt: ISODateTime;
+      version: number;
+      threadRootId?: MessageId | null;
+      at: ISODateTime;
+    }
   | { kind: "member.added"; channelId: ChannelId; userId: UserId; at: ISODateTime }
   | { kind: "member.removed"; channelId: ChannelId; userId: UserId; at: ISODateTime }
   | {

@@ -381,8 +381,9 @@ Only the **author** may edit; the channel must not be archived. Request:
 - `body` re-validated (1..16000).
 - Editing a non-author message -> `403 FORBIDDEN`; a missing or already-deleted message -> `404`.
 
-Response `200` — the updated `Message` (`editedAt` set, `version` incremented). No domain /
-realtime event is emitted for edits (not in the frozen catalog) — audit only.
+Response `200` — the updated `Message` (`editedAt` set, `version` incremented). No domain
+event is emitted for edits (not in the frozen catalog) — audit only — but a
+`message.updated` realtime event (§8.2) is fanned out so open clients replace the body live.
 
 ### `DELETE /messages/:id`
 
@@ -521,10 +522,12 @@ The frozen WS wire contract. One of four variants, fanned out to every socket in
 |---|---|---|
 | `message.created` | `messageId`, `authorId`, `body`, `at` | `POST /messages` |
 | `message.deleted` | `messageId`, `at` | `DELETE /messages/:id` |
+| `message.updated` | `messageId`, `authorId`, `body`, `editedAt`, `version`, `threadRootId?`, `at` | `PATCH /messages/:id` |
 | `member.added` | `userId`, `at` | member added |
 | `member.removed` | `userId`, `at` | member removed |
 
-There is no realtime variant for edits, reactions, or system posts.
+`message.updated` and `reaction.updated` are additive variants (older clients drop unknown
+kinds). There is no realtime variant for system posts.
 
 ### 8.3 Audit records
 

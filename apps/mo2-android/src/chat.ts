@@ -147,6 +147,9 @@ export class ChatRepository {
       case "message.deleted":
         this.remove(e.channelId, e.messageId);
         break;
+      case "message.updated":
+        this.replaceBody(e.channelId, e.messageId, e.body);
+        break;
       case "member.added":
       case "member.removed":
         // Membership changes do not affect the message store (out of P0 client-core).
@@ -209,6 +212,17 @@ export class ChatRepository {
       arr.push({ message: incoming, state: "sent" });
     }
     this.emitMessages(channelId);
+  }
+
+  /** message.updated: replace the edited body in place (unknown id = no-op). */
+  private replaceBody(channelId: common.ChannelId, messageId: common.MessageId, body: string): void {
+    const arr = this.messages.get(channelId);
+    if (!arr) return;
+    const idx = arr.findIndex((x) => x.message.id === messageId);
+    if (idx !== -1) {
+      arr[idx] = { ...arr[idx]!, message: { ...arr[idx]!.message, body } };
+      this.emitMessages(channelId);
+    }
   }
 
   private remove(channelId: common.ChannelId, messageId: common.MessageId): void {
