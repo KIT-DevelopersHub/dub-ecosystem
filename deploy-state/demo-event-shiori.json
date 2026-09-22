@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "event-shiori",
+  "worker": "dub-demo-event-shiori",
+  "url": "https://dub-demo-event-shiori.developershub-site.workers.dev",
+  "deployedSha": "a75589c5",
+  "branch": "feat/event-shiori-dedicated",
+  "actor": "ko-tarou",
+  "markers": ["fe3-shiori-editor-v1"],
+  "live": true,
+  "verifiedAt": "2026-09-22T11:43:13Z",
+  "updatedAt": "2026-09-22T11:43:13Z",
+  "note": "しおりブロックエディタ 専用demo (共有fe2-demo上書き対策)"
+}
