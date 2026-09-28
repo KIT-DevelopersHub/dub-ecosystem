@@ -39,6 +39,7 @@ import type {
   ReadStateUpdateRequest,
   SearchHit,
   SearchMessagesRequest,
+  TeamSummary,
   UnreadSummary,
   UpdateChannelRequest,
   WsTicketResponse,
@@ -139,6 +140,8 @@ export function createTaskApiClient(api: ApiClient): Fe4ApiClient {
 // ResourceClient-backed factory (cross-PR: fe6-chat).
 const CHAT = "/api/v1/chat";
 const IDENTITY = "/api/v1/identity";
+// 運営チーム (チーム単位メンション) の単一の真実源は member-service。
+const MEMBERS = "/api/v1/members";
 const IDENTITY_BATCH_MAX = 50;
 
 // chat-service (and identity /users) return the frozen `common.Paginated<T>` envelope
@@ -248,5 +251,20 @@ export function createChatApiClient(api: ApiClient): ChatApiClient {
         })
         .then((r) => unwrapItems<identity.UserSummary>(r));
     },
+    // チーム単位メンション (@統括チーム 等) の候補。member-service の { teams } を返す。
+    listTeams: () =>
+      api
+        .request<{ teams?: TeamSummary[] } | TeamSummary[]>({ method: "GET", path: `${MEMBERS}/teams` })
+        .then((r) => (Array.isArray(r) ? r : (r?.teams ?? []))),
+    // 自分の所属チーム (チーム経由の自分宛メンション判定). 未リンクなら member: null。
+    listMyTeamIds: (userId: common.UserId) =>
+      userId
+        ? api
+            .request<{ member: { teamIds?: string[] } | null }>({
+              method: "GET",
+              path: `${MEMBERS}/people/by-identity/${encodeURIComponent(userId)}` as ApiPath,
+            })
+            .then((r) => r?.member?.teamIds ?? [])
+        : Promise.resolve([]),
   };
 }
