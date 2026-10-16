@@ -1,33 +1,78 @@
 // Hono app: 2 write routes (internal-only), 2 read routes (audit:read gated), health.
+//
+// AUTHZ: none in this file. `policyGate` is mounted first and derives both authn (the trusted
+// x-dub-user-id header) and authz from POLICY_TABLE (src/policy-table.ts), which lists every
+// route below. The `app.use("/internal/*")` marker guard and the `requireAuth` /
+// `requirePermission("audit:read")` pair on the reads are GONE — they are the table's INTERNAL
+// and `["audit:read"]` rules now. Do NOT add a check back to a route or a handler: add the route
+// to the table (test/policy-table.test.ts fails if you forget).
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { createDbClient, ulid } from "@dub/db";
 import { dubErrorHandler, errors } from "@dub/errors";
 import { dubContext } from "@dub/http";
-import { createAuthClient } from "@dub/auth-client";
 import { HEADERS } from "@dub/observability";
+import { policyGate, sharedAuthzGranter, type PermissionGranter } from "@dub/policy-gate";
 import type { auditLog } from "@dub/types";
 import type { AppBindings } from "./env";
 import { SERVICE_NAME } from "./config";
+import { POLICY_TABLE } from "./policy-table";
 import { parseAuditRecordInput, assertSyncAction, parseAuditLogQuery, parseAuditIngest } from "./validation";
 import { insertRecord, getById, queryLogs } from "./repo";
 
-export function createApp() {
+export interface AppOptions {
+  /** Override the permission source (tests). Production derives one from SVC_IDENTITY. */
+  authz?: PermissionGranter;
+}
+
+/**
+ * THE authorization layer, as a thin per-request wrapper around the real `policyGate`.
+ *
+ * WHY a wrapper and not a one-line mount: `createApp()` runs once per isolate (index.ts), so
+ * there is no `env` at mount time, while the granter needs the SVC_IDENTITY binding. The wrapper
+ * builds the gate's dependencies from `c.env` and delegates — no decision logic is re-implemented
+ * here. (Same shape as api-gateway's `gatewayPolicyGate`.)
+ *
+ * `sharedAuthzGranter` rather than `createAuthzGranter`: the decision cache is keyed per `env`, so
+ * it survives across requests in the same isolate (ADR 0004). Building the granter per request is
+ * cheap — only the cache is reused.
+ *
+ * The request id is read from the inbound header rather than from `dubCtx`, so the gate does not
+ * depend on which middleware ran first.
+ */
+function auditPolicyGate(options: AppOptions): MiddlewareHandler<AppBindings> {
+  return (c, next) => {
+    const granted: PermissionGranter =
+      options.authz ??
+      ((userId, orgId, keys) => {
+        const requestId = c.req.header(HEADERS.requestId);
+        return sharedAuthzGranter(c.env, c.env.SVC_IDENTITY, {
+          caller: SERVICE_NAME,
+          ...(requestId ? { requestId } : {}),
+        })(userId, orgId, keys);
+      });
+    const gate = policyGate({ service: SERVICE_NAME, table: POLICY_TABLE, granted });
+    // The gate declares only `Variables` (it knows nothing about a service's Bindings), so the
+    // two handler types are structurally compatible in one direction only. Cast once, here.
+    return (gate as unknown as MiddlewareHandler<AppBindings>)(c, next);
+  };
+}
+
+export function createApp(options: AppOptions = {}) {
   const app = new Hono<AppBindings>();
 
   app.onError(dubErrorHandler({ service: SERVICE_NAME }));
+
+  // The authorization layer. First and only — mounted ahead of everything else, including
+  // dubContext, so a denied request is refused before any other work happens. Nothing below
+  // this line performs an authorization check.
+  app.use("*", auditPolicyGate(options));
+
   app.use("*", dubContext({ allowGenerate: true }));
 
   const db = (c: Context<AppBindings>) =>
     createDbClient(c.env.DB, { namespace: "audit", requestId: c.get("dubCtx").requestId });
 
-  // ---- internal-only guard: /internal/* requires the x-dub-internal marker.
-  // Mirrors the gateway internalOnlyPaths 404 (never expose write routes publicly).
-  app.use("/internal/*", async (c, next) => {
-    if (!c.req.header(HEADERS.internal)) throw errors.notFound("route", c.req.path);
-    await next();
-  });
-
-  // ---- health
+  // ---- health (INTERNAL in the table)
   app.get("/internal/health", (c) => c.json({ status: "ok", service: SERVICE_NAME }));
 
   // ---- write (sync, fail-close): only the 5 SYNC_AUDIT_ACTIONS are accepted here.
@@ -60,23 +105,14 @@ export function createApp() {
     return c.json(res, 202);
   });
 
-  // ---- read: audit:read (P0 = admin). Build one auth client per request.
-  app.use("/audit/*", async (c, next) => {
-    const client = createAuthClient({ identityBinding: c.env.SVC_IDENTITY, serviceName: SERVICE_NAME });
-    c.set("authClient", client);
-    await next();
-  });
-  const requireAuth: MiddlewareHandler<AppBindings> = (c, next) => c.get("authClient").requireAuth()(c, next);
-  const requireAuditRead: MiddlewareHandler<AppBindings> = (c, next) =>
-    c.get("authClient").requirePermission("audit:read")(c, next);
-
-  app.get("/audit/logs", requireAuth, requireAuditRead, async (c) => {
+  // ---- read: ["audit:read"] in the table.
+  app.get("/audit/logs", async (c) => {
     const query = parseAuditLogQuery(c.req.query());
     const page = await queryLogs(db(c), query);
     return c.json(page);
   });
 
-  app.get("/audit/logs/:id", requireAuth, requireAuditRead, async (c) => {
+  app.get("/audit/logs/:id", async (c) => {
     const record = await getById(db(c), c.req.param("id"));
     if (!record) throw errors.notFound("audit_log", c.req.param("id"));
     return c.json(record);

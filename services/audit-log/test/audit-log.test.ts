@@ -136,7 +136,10 @@ describe("POST /internal/log (sync fail-close)", () => {
     expect((await queryLogs(auditDb(d1), {})).items.length).toBe(0);
   });
 
-  it("returns 404 when the x-dub-internal marker is absent (mirrors gateway)", async () => {
+  // Was 404 (the hand-rolled /internal/* guard threw notFound to mirror the gateway). It is now
+  // the table's INTERNAL rule, which answers 403 internal_only like every other gated service —
+  // see src/policy-table.ts for why the code change is safe and deliberate.
+  it("returns 403 internal_only when the x-dub-internal marker is absent", async () => {
     const { d1 } = makeD1();
     const res = await createApp().fetch(
       new Request("https://svc/internal/log", {
@@ -146,7 +149,10 @@ describe("POST /internal/log (sync fail-close)", () => {
       }),
       makeEnv(d1),
     );
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: { details: { reason: string } } }).error.details.reason).toBe(
+      "internal_only",
+    );
   });
 });
 
@@ -218,10 +224,11 @@ describe("POST /internal/audit-async (async ingest, open catalog)", () => {
     expect((await queryLogs(auditDb(d1), {})).items.length).toBe(0);
   });
 
-  it("returns 404 when the x-dub-internal marker is absent (never publicly reachable)", async () => {
+  // 403 internal_only since the INTERNAL rule replaced the hand-rolled 404 guard (policy-table.ts).
+  it("returns 403 internal_only when the x-dub-internal marker is absent (never publicly reachable)", async () => {
     const { d1 } = makeD1();
     const res = await post(makeEnv(d1), envelope("PUBLIC_1", { action: "auth.session.login" }), /* internal */ false);
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
     expect((await queryLogs(auditDb(d1), {})).items.length).toBe(0);
   });
 
