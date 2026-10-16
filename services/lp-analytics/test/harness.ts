@@ -1,7 +1,6 @@
 // Test harness: drives the real Hono app over either the in-memory repo or the REAL D1
 // repo on node:sqlite with every infra migration applied (so the SQL is exercised too).
-import type { MiddlewareHandler } from "hono";
-import { DubError, CommonErrorCodes } from "@dub/errors";
+import type { PermissionGranter } from "@dub/policy-gate";
 import { createDbClient } from "@dub/db";
 import type { identity } from "@dub/types";
 import { policy } from "@dub/types";
@@ -11,25 +10,11 @@ import { createApp } from "../src/app";
 import { createD1LpRepo } from "../src/d1-repo";
 import { InMemoryLpRepo } from "../src/memory-repo";
 import type { SiteTrafficSource } from "../src/site-traffic";
-import type { AppDeps, Authz, LpRepo } from "../src/types";
+import type { AppDeps, LpRepo } from "../src/types";
 
-export function fakeAuthz(granted: Set<identity.PermissionKey>): Authz {
-  return {
-    requireAuth(): MiddlewareHandler {
-      return async (c, next) => {
-        if (!c.req.header("x-dub-user-id")) throw new DubError("AUTH_INVALID_TOKEN", "x-dub-user-id absent", { status: 401 });
-        await next();
-      };
-    },
-    // Decide with the REAL policy module so tests share production semantics.
-    requireAppAccess(app, level, extra): MiddlewareHandler {
-      return async (_c, next) => {
-        const decision = policy.decide(granted, { app, level, ...(extra?.permission ? { permission: extra.permission } : {}) });
-        if (!decision.allowed) throw new DubError(CommonErrorCodes.FORBIDDEN, policy.denyMessage(decision), { status: 403 });
-        await next();
-      };
-    },
-  };
+/** The policy gate asks "which of these keys does the caller hold?": answer from a fixed set. */
+export function fakeAuthz(granted: Set<identity.PermissionKey>): PermissionGranter {
+  return async (_userId, _orgId, keys) => keys.filter((k) => granted.has(k));
 }
 
 export const grants = (level: policy.AppAccessLevel): Set<identity.PermissionKey> =>

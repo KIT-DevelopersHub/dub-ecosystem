@@ -282,7 +282,7 @@ describe.each<RepoKind>(["memory", "d1"])("lp tickets (%s repo)", (kind) => {
     const code = (await issueCoupon(app, a.id)).code;
     expect((await app.fetch(checkout({ ticketTypeId: a.id, couponCode: code }))).status).toBe(200);
 
-    expect((await app.fetch(get("/lp/internal/tickets", {}))).status).toBe(404);
+    expect((await app.fetch(get("/lp/internal/tickets", {}))).status).toBe(403);
     const res = await body<{ enabled: boolean; paymentReady: boolean; types: { name: string; soldOut: boolean }[] }>(
       await app.fetch(get("/lp/internal/tickets", INTERNAL)),
     );
@@ -1182,7 +1182,7 @@ describe.each<RepoKind>(["memory", "d1"])("lp tickets (%s repo)", (kind) => {
     const c = await issueCoupon(app, t.id);
     expect((await app.fetch(send("POST", "/lp/internal/tickets/coupon", { code: c.code }, INTERNAL))).status).toBe(404);
     await enable(app);
-    expect((await app.fetch(send("POST", "/lp/internal/tickets/coupon", { code: c.code }))).status).toBe(404);
+    expect((await app.fetch(send("POST", "/lp/internal/tickets/coupon", { code: c.code }))).status).toBe(403);
     expect((await app.fetch(send("POST", "/lp/internal/tickets/coupon", { code: c.code }, INTERNAL))).status).toBe(200);
   });
 
@@ -1218,9 +1218,9 @@ describe("tickets gate", () => {
     expect((await none.app.fetch(get("/lp/tickets"))).status).toBe(403);
   });
 
-  it("internal routes are 404 without x-dub-internal", async () => {
+  it("internal routes are 403 without x-dub-internal", async () => {
     const { app } = await makeApp("memory");
-    expect((await app.fetch(send("POST", "/lp/internal/tickets/checkout", {}, {}))).status).toBe(404);
-    expect((await app.fetch(send("POST", "/lp/internal/tickets/stripe-webhook", {}, {}))).status).toBe(404);
+    expect((await app.fetch(send("POST", "/lp/internal/tickets/checkout", {}, {}))).status).toBe(403);
+    expect((await app.fetch(send("POST", "/lp/internal/tickets/stripe-webhook", {}, {}))).status).toBe(403);
   });
 });

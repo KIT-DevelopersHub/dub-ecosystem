@@ -1,13 +1,15 @@
 // Hono app — thin HTTP adapter over LpService. The gateway strips API_PREFIX and forwards
-// /lp/* here. Every user route goes through the policy gate for the LP管理 app
-// (view = read the numbers, edit = issue / pause 流入URL, edit + lp:publish = switch the
-// version live on the public site). /lp/internal/visits is the
-// public beacon landing: s2s only (x-dub-internal), reached via the gateway's
+// /lp/* here. AUTHZ: none in this file. `policyGate` is mounted first and decides every route
+// from src/policy-table.ts (LP管理 view = read the numbers, edit = issue / pause 流入URL,
+// edit + lp:publish = switch the version live on the public site; /lp/internal/* = s2s only).
+// /lp/internal/visits is the public beacon landing, reached via the gateway's
 // POST /api/v1/public/lp-visits which sanitizes + classifies before forwarding.
 import { Hono } from "hono";
-import type { Context } from "hono";
-import { dubContext, DUB_HEADERS, type RequestContext } from "@dub/http";
+import type { Context, MiddlewareHandler } from "hono";
+import { dubContext, type RequestContext } from "@dub/http";
 import { dubErrorHandler, errors } from "@dub/errors";
+import { policyGate } from "@dub/policy-gate";
+import { POLICY_TABLE } from "./policy-table";
 import { LpService } from "./service";
 import { ProposalService } from "./proposals";
 import { TicketService } from "./tickets";
@@ -62,14 +64,11 @@ export function createApp(deps: AppDeps): Hono {
 
   app.onError(dubErrorHandler({ service: "lp-analytics" }));
   app.use("*", dubContext({ allowGenerate: true }));
+  app.use("*", policyGate({ service: "lp-analytics", table: POLICY_TABLE, granted: deps.authz }) as MiddlewareHandler);
 
   app.get("/health", (c) => c.json({ status: "ok", service: "lp-analytics" }));
 
-  // ---- internal-only (s2s): external callers get 404, never a hint the route exists.
-  app.use("/lp/internal/*", async (c, next) => {
-    if (!c.req.header(DUB_HEADERS.internal)) throw errors.notFound("route", c.req.path);
-    await next();
-  });
+  // ---- internal-only (s2s): INTERNAL in the policy table.
   app.post("/lp/internal/visits", async (c) => {
     await svc.ingestVisit(parseIngest(await readJson(c)));
     return c.body(null, 204);
@@ -91,55 +90,46 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/lp/internal/proposals", async (c) => c.json(await proposals.getPublic()));
   app.post("/lp/internal/proposals/submit", async (c) => c.json(await proposals.submit(await readJson(c)), 201));
 
-  // ---- user routes (signed-in + LP管理 policy gate) ----
-  app.use("/lp/*", async (c, next) => {
-    if (c.req.path.startsWith("/lp/internal/")) return next();
-    return deps.authz.requireAuth()(c, next);
-  });
-  const view = deps.authz.requireAppAccess("lp", "view");
-  const edit = deps.authz.requireAppAccess("lp", "edit");
-  // 公開版切り替え: LP管理 編集 + the lp:publish 詳細 key (dangerous, opt-in per role).
-  const publish = deps.authz.requireAppAccess("lp", "edit", { permission: "lp:publish" });
-
-  app.get("/lp/stats", view, async (c) => c.json(await svc.getStats(c.req.query())));
-  app.get("/lp/site-traffic", view, async (c) => c.json(await svc.getSiteTraffic(c.req.query())));
-  app.get("/lp/visits", view, async (c) => c.json(await svc.listVisits(c.req.query())));
-  app.get("/lp/links", view, async (c) => c.json(await svc.listLinks(c.req.query())));
-  app.post("/lp/links", edit, async (c) => c.json(await svc.createLink(reqCtx(c), await readJson(c), c.req.query()), 201));
-  app.patch("/lp/links/:id", edit, async (c) =>
+  // ---- user routes (signed-in; LP管理 view / edit / edit + lp:publish per the policy table) ----
+  app.get("/lp/stats", async (c) => c.json(await svc.getStats(c.req.query())));
+  app.get("/lp/site-traffic", async (c) => c.json(await svc.getSiteTraffic(c.req.query())));
+  app.get("/lp/visits", async (c) => c.json(await svc.listVisits(c.req.query())));
+  app.get("/lp/links", async (c) => c.json(await svc.listLinks(c.req.query())));
+  app.post("/lp/links", async (c) => c.json(await svc.createLink(reqCtx(c), await readJson(c), c.req.query()), 201));
+  app.patch("/lp/links/:id", async (c) =>
     c.json(await svc.setLinkActive(c.req.param("id"), await readJson(c), c.req.query())),
   );
-  app.get("/lp/publish", view, async (c) => c.json(await svc.getPublish()));
-  app.post("/lp/publish", publish, async (c) => c.json(await svc.setPublish(reqCtx(c), await readJson(c))));
+  app.get("/lp/publish", async (c) => c.json(await svc.getPublish()));
+  app.post("/lp/publish", async (c) => c.json(await svc.setPublish(reqCtx(c), await readJson(c))));
 
   // チケット: 販売 on/off は公開切り替えと同じ lp:publish。購入者一覧は個人情報なので edit。
-  app.get("/lp/tickets", view, async (c) => c.json(await tickets.getState()));
-  app.post("/lp/tickets/enabled", publish, async (c) => c.json(await tickets.setEnabled(reqCtx(c), await readJson(c))));
-  app.post("/lp/tickets/cta", publish, async (c) => c.json(await tickets.setCta(reqCtx(c), await readJson(c))));
-  app.post("/lp/tickets/fields", edit, async (c) => c.json(await tickets.setFields(reqCtx(c), await readJson(c))));
-  app.post("/lp/tickets/types", edit, async (c) => c.json(await tickets.createType(await readJson(c)), 201));
-  app.patch("/lp/tickets/types/:id", edit, async (c) =>
+  app.get("/lp/tickets", async (c) => c.json(await tickets.getState()));
+  app.post("/lp/tickets/enabled", async (c) => c.json(await tickets.setEnabled(reqCtx(c), await readJson(c))));
+  app.post("/lp/tickets/cta", async (c) => c.json(await tickets.setCta(reqCtx(c), await readJson(c))));
+  app.post("/lp/tickets/fields", async (c) => c.json(await tickets.setFields(reqCtx(c), await readJson(c))));
+  app.post("/lp/tickets/types", async (c) => c.json(await tickets.createType(await readJson(c)), 201));
+  app.patch("/lp/tickets/types/:id", async (c) =>
     c.json(await tickets.patchType(c.req.param("id"), await readJson(c))),
   );
-  app.get("/lp/tickets/orders", edit, async (c) => c.json(await tickets.listOrders(c.req.query())));
+  app.get("/lp/tickets/orders", async (c) => c.json(await tickets.listOrders(c.req.query())));
   // 要確認 -> 支払い済み の確定はお金と券を結び付ける操作なので、販売 on/off と同じ lp:publish。
-  app.post("/lp/tickets/orders/:id/approve", publish, async (c) =>
+  app.post("/lp/tickets/orders/:id/approve", async (c) =>
     c.json(await tickets.approve(reqCtx(c), c.req.param("id"))),
   );
 
   // 無料券のクーポン: コードは券と同じ価値を持つので、一覧（コードが見える）も発行・停止も販売 on/off と同じ lp:publish。
-  app.get("/lp/tickets/coupons", publish, async (c) => c.json(await tickets.listCoupons()));
-  app.post("/lp/tickets/coupons", publish, async (c) => c.json(await tickets.createCoupon(reqCtx(c), await readJson(c)), 201));
-  app.patch("/lp/tickets/coupons/:id", publish, async (c) =>
+  app.get("/lp/tickets/coupons", async (c) => c.json(await tickets.listCoupons()));
+  app.post("/lp/tickets/coupons", async (c) => c.json(await tickets.createCoupon(reqCtx(c), await readJson(c)), 201));
+  app.patch("/lp/tickets/coupons/:id", async (c) =>
     c.json(await tickets.setCouponActive(reqCtx(c), c.req.param("id"), await readJson(c))),
   );
 
   // 登壇者募集: 募集 on/off はチケット販売と同じ lp:publish。応募一覧は個人情報なので edit。
-  app.get("/lp/proposals", view, async (c) => c.json(await proposals.getState()));
-  app.post("/lp/proposals/enabled", publish, async (c) => c.json(await proposals.setEnabled(reqCtx(c), await readJson(c))));
-  app.post("/lp/proposals/fields", edit, async (c) => c.json(await proposals.setFields(reqCtx(c), await readJson(c))));
-  app.get("/lp/proposals/submissions", edit, async (c) => c.json(await proposals.list(c.req.query())));
-  app.patch("/lp/proposals/submissions/:id", edit, async (c) =>
+  app.get("/lp/proposals", async (c) => c.json(await proposals.getState()));
+  app.post("/lp/proposals/enabled", async (c) => c.json(await proposals.setEnabled(reqCtx(c), await readJson(c))));
+  app.post("/lp/proposals/fields", async (c) => c.json(await proposals.setFields(reqCtx(c), await readJson(c))));
+  app.get("/lp/proposals/submissions", async (c) => c.json(await proposals.list(c.req.query())));
+  app.patch("/lp/proposals/submissions/:id", async (c) =>
     c.json(await proposals.setStatus(reqCtx(c), c.req.param("id"), await readJson(c))),
   );
 

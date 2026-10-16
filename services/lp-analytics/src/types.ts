@@ -1,8 +1,8 @@
 // Service-local types for lp-analytics (LP管理: 流入URL + LP 訪問ログ). The wire shapes
 // mirror the contract frozen by fe2 (apps/fe2-app-shell/src/features/lp/lpApi.tsx) —
 // that file and the demo transport answer exactly these, so keep them in lockstep.
-import type { MiddlewareHandler, Context } from "hono";
-import type { common, identity, policy } from "@dub/types";
+import type { PermissionGranter } from "@dub/policy-gate";
+import type { common } from "@dub/types";
 import type { SiteTrafficSource } from "./site-traffic";
 import type { StripeClient } from "./stripe";
 
@@ -438,18 +438,10 @@ export interface ReqCtx {
   userId: common.UserId;
 }
 
-export interface Authz {
-  requireAuth(): MiddlewareHandler;
-  requireAppAccess(
-    app: string,
-    level: policy.AppAccessLevel,
-    extra?: { permission?: identity.PermissionKey; resolve?: (c: Context) => { orgId?: string } },
-  ): MiddlewareHandler;
-}
-
 export interface AppDeps {
   repo: LpRepo;
-  authz: Authz;
+  /** Decision point for policyGate (identity-roster /authz/check). */
+  authz: PermissionGranter;
   orgId: common.OrgId;
   /** 公開 LP の URL。流入URL はこれ + ?utm_source=<slug>。 */
   lpBaseUrl: string;
