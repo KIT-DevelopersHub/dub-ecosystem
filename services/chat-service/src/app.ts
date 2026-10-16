@@ -99,7 +99,12 @@ export function createApp(deps: AppDeps): Hono {
     const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
     const cacheKey = new Request(`https://chat-service.internal/unfurl?url=${encodeURIComponent(url)}`);
     const hit = await cache?.match(cacheKey).catch(() => undefined);
-    if (hit) return hit;
+    if (hit) {
+      // stored copy is `public` (Cache API requirement); the client always sees `private`
+      const out = new Response(hit.body, hit);
+      out.headers.set("cache-control", `private, max-age=${UNFURL_CACHE_TTL_SECONDS}`);
+      return out;
+    }
     const preview = deps.unfurler ? await deps.unfurler(url) : null;
     const body: UnfurlResponse = { url, preview };
     const res = c.json(body);

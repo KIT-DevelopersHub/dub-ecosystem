@@ -62,10 +62,8 @@ export class FakeAuthenticator implements Authenticator {
   };
   caps: identity.PermissionKey[] = ["event:read", "task:read"];
   capabilityCalls: { userId: string; scope?: CapabilityScope }[] = [];
-  verifiedTokens: string[] = []; // records every token passed to verify (Bearer or cookie)
 
-  async verify(_ctx: RequestContext, token: string): Promise<auth.AuthVerifyResponse> {
-    this.verifiedTokens.push(token);
+  async verify(): Promise<auth.AuthVerifyResponse> {
     return this.verifyResult;
   }
   async capabilities(_ctx: RequestContext, userId: string, _orgId: string, scope?: CapabilityScope): Promise<identity.PermissionKey[]> {
@@ -221,8 +219,6 @@ export interface Harness {
   mutations: MemoryMutationStore;
   ios: FakePushAdapter;
   android: FakePushAdapter;
-  macos: FakePushAdapter;
-  windows: FakePushAdapter;
   audit: AuditSink;
 }
 
@@ -247,8 +243,6 @@ export function makeHarness(): Harness {
   const mutations = new MemoryMutationStore();
   const ios = new FakePushAdapter();
   const android = new FakePushAdapter();
-  const macos = new FakePushAdapter();
-  const windows = new FakePushAdapter();
   const audit = new AuditSink();
   let seq = 0;
 
@@ -265,13 +259,13 @@ export function makeHarness(): Harness {
     changeLog,
     changeLogStore,
     mutations,
-    pushAdapters: { ios, android, macos, windows },
+    pushAdapters: { ios, android },
     pushRetry: { maxAttempts: 1 },
     audit: audit.fn,
     newRequestId: () => `req_${++seq}`,
   };
 
-  return { deps, auth: authService, identity, event, task, notification, authenticator, devices, deliveries, changeLog, changeLogStore, mutations, ios, android, macos, windows, audit };
+  return { deps, auth: authService, identity, event, task, notification, authenticator, devices, deliveries, changeLog, changeLogStore, mutations, ios, android, audit };
 }
 
 // ---- request builders ----

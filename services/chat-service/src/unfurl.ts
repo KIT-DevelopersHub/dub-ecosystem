@@ -5,7 +5,7 @@
 //
 // This is a server-side fetch of a USER-SUPPLIED URL, i.e. an SSRF surface. Guards
 // (fail-close, pure + unit-tested):
-//   * http(s) only; no credentials in the URL; no non-default-port tricks beyond 80/443/8080.
+//   * http(s) only; no credentials in the URL; default ports (80/443) only.
 //   * host must not be localhost / *.localhost / *.internal / an IP literal in a private,
 //     loopback, link-local (169.254 = cloud metadata) or reserved range.
 //   * every redirect hop is re-validated (manual redirect following, capped at 3).
@@ -32,7 +32,13 @@ export const UNFURL_TIMEOUT_MS = 3_000;
 export const UNFURL_MAX_BYTES = 512 * 1024;
 export const UNFURL_CACHE_TTL_SECONDS = 86_400;
 
-const ALLOWED_PORTS = new Set(["", "80", "443", "8080"]);
+// Real OGP pages live on the default ports; anything else only widens the scan surface.
+const ALLOWED_PORTS = new Set(["", "80", "443"]);
+
+// Limitation: the guard is string-based. A public hostname resolving to a private
+// address (DNS rebinding, wildcard DNS such as *.nip.io) cannot be detected in userland
+// on Workers; what bounds it is Cloudflare egress plus the `global_fetch_strictly_public`
+// compatibility flag in wrangler*.toml (same-zone fetches go through WAF/Access).
 
 // IPv4 literal -> blocked when in a private / loopback / link-local / reserved range.
 function isBlockedIpv4(host: string): boolean {
@@ -102,19 +108,35 @@ export function decodeEntities(s: string): string {
   });
 }
 
-function metaContent(html: string, keys: string[]): string | null {
-  // <meta property="og:title" content="..."> in either attribute order.
+// Only the <head> is parsed, and never more than this many bytes of it: OGP always lives
+// in the first few KB, and the regexes below must only ever see bounded input.
+export const UNFURL_HEAD_MAX_BYTES = 64 * 1024;
+
+// Tokenize <meta ...> tags first (each bounded and ">"-terminated), THEN read attributes
+// inside one tag. A single regex spanning "<meta[^>]*?name=...[^>]*?content=..." over the
+// whole body backtracks catastrophically on hostile HTML (many "<meta name=" with no ">").
+const META_TAG_RE = /<meta\s[^>]{0,2000}>/gi;
+const ATTR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+
+/** property/name -> decoded content for every <meta> in `head` (first occurrence wins). */
+function parseMetaTags(head: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const tag of head.matchAll(META_TAG_RE)) {
+    const attrs = new Map<string, string>();
+    for (const a of tag[0].slice(5).matchAll(ATTR_RE)) {
+      attrs.set(a[1]!.toLowerCase(), a[2] ?? a[3] ?? a[4] ?? "");
+    }
+    const key = (attrs.get("property") ?? attrs.get("name"))?.toLowerCase();
+    const content = attrs.get("content")?.trim();
+    if (key && content && !out.has(key)) out.set(key, decodeEntities(content));
+  }
+  return out;
+}
+
+function metaContent(meta: Map<string, string>, keys: string[]): string | null {
   for (const key of keys) {
-    const k = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    // Quotes must match (`"..."` or `'...'`), otherwise `content="Don't miss"` truncates at
-    // the apostrophe. The attribute name is anchored on whitespace so `data-name=` cannot match.
-    const attr = `\\s(?:property|name)\\s*=\\s*["']${k}["']`;
-    const content = `\\scontent\\s*=\\s*(?:"([^"]*)"|'([^']*)')`;
-    const re1 = new RegExp(`<meta[^>]*?${attr}[^>]*?${content}`, "i");
-    const re2 = new RegExp(`<meta[^>]*?${content}[^>]*?${attr}`, "i");
-    const m = re1.exec(html) ?? re2.exec(html);
-    const v = (m?.[1] ?? m?.[2])?.trim();
-    if (v) return decodeEntities(v);
+    const v = meta.get(key);
+    if (v) return v;
   }
   return null;
 }
@@ -128,12 +150,14 @@ function clip(s: string | null, max: number): string | null {
 
 /** Extract an OGP preview from HTML. Returns null when nothing presentable exists. */
 export function parseOgp(html: string, baseUrl: string): UnfurlPreview | null {
-  const head = html.slice(0, UNFURL_MAX_BYTES);
-  const titleTag = /<title[^>]*>([^<]*)<\/title>/i.exec(head)?.[1]?.trim();
-  const title = metaContent(head, ["og:title", "twitter:title"]) ?? (titleTag ? decodeEntities(titleTag) : null);
-  const description = metaContent(head, ["og:description", "twitter:description", "description"]);
-  const siteName = metaContent(head, ["og:site_name"]);
-  const rawImage = metaContent(head, ["og:image", "og:image:url", "twitter:image"]);
+  const headEnd = html.search(/<\/head\s*>/i);
+  const head = html.slice(0, Math.min(headEnd > 0 ? headEnd : html.length, UNFURL_HEAD_MAX_BYTES));
+  const meta = parseMetaTags(head);
+  const titleTag = /<title[^>]{0,500}>([^<]{0,2000})<\/title>/i.exec(head)?.[1]?.trim();
+  const title = metaContent(meta, ["og:title", "twitter:title"]) ?? (titleTag ? decodeEntities(titleTag) : null);
+  const description = metaContent(meta, ["og:description", "twitter:description", "description"]);
+  const siteName = metaContent(meta, ["og:site_name"]);
+  const rawImage = metaContent(meta, ["og:image", "og:image:url", "twitter:image"]);
   let imageUrl: string | null = null;
   if (rawImage) {
     try {

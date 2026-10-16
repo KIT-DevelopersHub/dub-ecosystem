@@ -17,6 +17,7 @@ describe("validateUnfurlUrl (SSRF guard)", () => {
     "file:///etc/passwd",
     "https://user:pw@example.com/",
     "https://example.com:9200/",
+    "http://example.com:8080/",
     "http://localhost/",
     "http://foo.localhost/",
     "http://intranet/",
