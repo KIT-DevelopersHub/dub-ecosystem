@@ -2,6 +2,7 @@
 // Edits/adds apply optimistically (先に反映→失敗時ロールバック＋トースト); destructive
 // deletes go through a ConfirmDialog in the view and await the server. All keys start
 // with the feature id via queryKeys.feature("members", ...).
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useToast } from "@dub/ui";
 import { queryKeys } from "../../lib/queryKeys.tsx";
@@ -32,6 +33,18 @@ export function useMembersOverview() {
 export function useIdentityUsers() {
   const api = useMembersApi();
   return useQuery({ queryKey: IDENTITY_USERS_KEY, queryFn: () => api.listIdentityUsers(), staleTime: 60_000 });
+}
+
+/** identity userId -> 表示ラベル(developershub.jp メール)。名簿の「紐付けアカウント」列と
+ *  ダウンロード(CSV / Excel)で同じ解決を使うための共有フック。identity-users クエリは
+ *  キャッシュを共有するので、同じ画面で複数回呼んでも追加リクエストにはならない。 */
+export function useAccountLabels(): Map<string, string> {
+  const identityUsers = useIdentityUsers();
+  return useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of identityUsers.data?.items ?? []) map.set(u.id, u.email || u.displayName);
+    return map;
+  }, [identityUsers.data]);
 }
 
 function messageFor(err: unknown, fallback: string): string {

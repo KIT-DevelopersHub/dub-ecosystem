@@ -20,7 +20,9 @@ import {
 import { ApiError, toDisplayableError } from "../../lib/api-client.tsx";
 import { useAppCapability } from "../../auth/AuthProvider.tsx";
 import { AppReadOnlyNotice } from "../../auth/AppReadOnlyNotice.tsx";
-import { useMembersOverview, useDeleteMember, useDeleteTeam } from "./hooks.ts";
+import { useMembersOverview, useDeleteMember, useDeleteTeam, useAccountLabels } from "./hooks.ts";
+import { RosterExportMenu } from "./RosterExportMenu.tsx";
+import { orgChartOrder } from "./orgChartOrder.ts";
 import { TeamsView } from "./TeamsView.tsx";
 import { OrgChartView } from "./OrgChartView.tsx";
 import { MemberFormDialog } from "./MemberFormDialog.tsx";
@@ -50,7 +52,13 @@ export function MembersPage(): JSX.Element {
   // 辞退(declined)はチーム別/組織図には出さない(データは保持・辞退者は運営名簿の
   // 「辞退者」フィルタで参照)。OrgChartView も内部で declined を除外しているが、
   // チーム別ビューと母集団を揃えるためここで先に落とす。
-  const rosterMembers = members.filter((m) => m.status !== "declined");
+  const rosterMembers = useMemo(() => members.filter((m) => m.status !== "declined"), [members]);
+
+  // ダウンロード用: 運営名簿(/members/roster)と同じ列・同じ並び(組織図順)で出す。この画面には
+  // 絞り込みが無いので母集団は表示中と同じ「辞退を除く全員」。
+  const teamsById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
+  const accountLabels = useAccountLabels();
+  const exportMembers = useMemo(() => orgChartOrder(rosterMembers), [rosterMembers]);
 
   const openAddMember = () => setMemberDialog({ open: true, editing: null });
   const openEditMember = (m: OrgMember) => setMemberDialog({ open: true, editing: m });
@@ -80,7 +88,13 @@ export function MembersPage(): JSX.Element {
           title="運営メンバー"
           description="運営メンバーの招待状況と所属チームを管理します（組織図PDFの代替）"
           actions={
-            <span style={{ display: "inline-flex", gap: "var(--dub-space-2)" }}>
+            <span style={{ display: "inline-flex", gap: "var(--dub-space-2)", alignItems: "center" }}>
+              <RosterExportMenu
+                members={exportMembers}
+                teamsById={teamsById}
+                accountLabels={accountLabels}
+                testId="members-export"
+              />
               <Button variant="secondary" iconLeft={<span aria-hidden>👥</span>} disabled={!canEdit} onClick={openAddTeam} testId="members-add-team">
                 チームを追加
               </Button>

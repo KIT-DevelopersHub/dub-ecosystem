@@ -26,6 +26,13 @@ export const MEMBER_STATUS_LABEL: Record<StatusGroup, string> = {
   declined: "辞退",
 };
 
+/**
+ * バッジを出さない通常メンバー(added)を「言葉で」呼ぶときのラベル。バッジは無印だが、
+ * フォームの選択肢・名簿の絞り込み・エクスポートのセル値では空欄だと意味が読めないので、
+ * ここを唯一の出所にする(以前は各所に "通常メンバー" リテラルが散っていた)。
+ */
+export const MEMBER_STATUS_PLAIN_LABEL = "通常メンバー";
+
 const TONE: Record<StatusGroup, BadgeTone> = {
   member: "neutral",
   pending: "warning",
@@ -53,6 +60,16 @@ export function statusTone(s: MemberStatus): BadgeTone {
   return TONE[statusGroup(s)];
 }
 
+/**
+ * 文字として書き出すときのステータス名(CSV / Excel のセル値)。バッジ同様 MEMBER_STATUS_LABEL
+ * を使うが、通常メンバーだけは空文字では意味が通らないので MEMBER_STATUS_PLAIN_LABEL を返す。
+ * ラベル文言はすべてこのファイルの定数が出所(エクスポート側で二重定義しない)。
+ */
+export function statusTextLabel(s: MemberStatus): string {
+  const g = statusGroup(s);
+  return g === "member" ? MEMBER_STATUS_PLAIN_LABEL : MEMBER_STATUS_LABEL[g];
+}
+
 export function isDeclined(s: MemberStatus): boolean {
   return s === "declined";
 }
@@ -70,7 +87,7 @@ export interface StatusOption {
   label: string;
 }
 export const WRITE_STATUS_OPTIONS: StatusOption[] = [
-  { value: "added", label: "通常メンバー" },
+  { value: "added", label: MEMBER_STATUS_PLAIN_LABEL },
   { value: "invited", label: MEMBER_STATUS_LABEL.pending },
   { value: "on_leave", label: MEMBER_STATUS_LABEL.onLeave },
   { value: "declined", label: MEMBER_STATUS_LABEL.declined },
@@ -88,7 +105,7 @@ export function toWriteStatus(s: MemberStatus): MemberStatus {
 export type RosterStatusFilter = "roster" | "member" | "pending" | "onLeave" | "declined";
 export const ROSTER_FILTER_OPTIONS: { value: RosterStatusFilter; label: string }[] = [
   { value: "roster", label: "在籍者(辞退以外)" },
-  { value: "member", label: "通常メンバー" },
+  { value: "member", label: MEMBER_STATUS_PLAIN_LABEL },
   { value: "pending", label: MEMBER_STATUS_LABEL.pending },
   { value: "onLeave", label: MEMBER_STATUS_LABEL.onLeave },
   { value: "declined", label: "辞退者" },

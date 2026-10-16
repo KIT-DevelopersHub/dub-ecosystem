@@ -67,6 +67,8 @@ import {
   Monitor,
   // カラー設定 (fe2 設定メニュー → カラー設定ダイアログ)
   Palette,
+  // 名簿のダウンロード (fe2 運営名簿 → CSV / Excel エクスポート)
+  Download,
   type LucideIcon,
 } from "lucide-react";
 import type { IconName } from "./types";
@@ -142,6 +144,8 @@ export const iconRegistry: Record<IconName, LucideIcon> = {
   monitor: Monitor,
   // カラー設定エントリ (fe2 設定メニュー)
   palette: Palette,
+  // 名簿のダウンロード (fe2 運営名簿 → CSV / Excel)
+  download: Download,
 };
 
 // Direct re-export of Lucide for advanced callers (still tree-shakable).

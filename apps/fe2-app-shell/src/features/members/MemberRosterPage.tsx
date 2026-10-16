@@ -18,8 +18,9 @@ import {
 } from "@dub/ui";
 import type { SelectOption } from "@dub/ui";
 import { ApiError, toDisplayableError } from "../../lib/api-client.tsx";
-import { useMembersOverview, useDeleteMember, useIdentityUsers, useUnlinkIdentity } from "./hooks.ts";
+import { useMembersOverview, useDeleteMember, useAccountLabels, useUnlinkIdentity } from "./hooks.ts";
 import { ListView } from "./ListView.tsx";
+import { RosterExportMenu } from "./RosterExportMenu.tsx";
 import { MemberFormDialog } from "./MemberFormDialog.tsx";
 import { LinkIdentityDialog } from "./LinkIdentityDialog.tsx";
 import type { OrgMember } from "./contracts.ts";
@@ -30,7 +31,6 @@ import styles from "./members.module.css";
 export function MemberRosterPage(): JSX.Element {
   const overview = useMembersOverview();
   const deleteMember = useDeleteMember();
-  const identityUsers = useIdentityUsers();
   const unlinkIdentity = useUnlinkIdentity();
 
   const [search, setSearch] = useState("");
@@ -43,13 +43,10 @@ export function MemberRosterPage(): JSX.Element {
   const members = overview.data?.members ?? [];
   const teamsById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
 
-  // identity userId -> display label for the linked-account column, and the set of
-  // accounts already linked to some member (disabled in the link picker; 1:1 link).
-  const accountLabels = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const u of identityUsers.data?.items ?? []) map.set(u.id, u.email || u.displayName);
-    return map;
-  }, [identityUsers.data]);
+  // identity userId -> display label for the linked-account column (shared with the
+  // ダウンロード menu), and the set of accounts already linked to some member (disabled
+  // in the link picker; 1:1 link).
+  const accountLabels = useAccountLabels();
   const takenIds = useMemo(
     () => new Set(members.map((m) => m.identityUserId).filter((id): id is string => !!id)),
     [members],
@@ -105,9 +102,19 @@ export function MemberRosterPage(): JSX.Element {
         title="運営名簿"
         description="運営メンバー全員の情報を一覧で表示します（氏名・役割・所属チーム・メール・紐付けアカウント）"
         actions={
-          <Button variant="primary" iconLeft={<span aria-hidden>＋</span>} onClick={openAddMember} testId="member-roster-add-member">
-            メンバーを追加
-          </Button>
+          // ダウンロードは読み取り操作なので権限ゲート無し。絞り込み後の行(filteredMembers)を
+          // そのまま渡すので、落ちてくるファイルは今画面に見えている名簿と一致する。
+          <span style={{ display: "inline-flex", gap: "var(--dub-space-2)", alignItems: "center" }}>
+            <RosterExportMenu
+              members={filteredMembers}
+              teamsById={teamsById}
+              accountLabels={accountLabels}
+              testId="member-roster-export"
+            />
+            <Button variant="primary" iconLeft={<span aria-hidden>＋</span>} onClick={openAddMember} testId="member-roster-add-member">
+              メンバーを追加
+            </Button>
+          </span>
         }
       />
 

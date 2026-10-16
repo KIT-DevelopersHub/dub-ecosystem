@@ -10,7 +10,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Button, Modal } from "@dub/ui";
 import { MailIcon } from "./gmail/icons.tsx";
-import { saveBlob } from "./mailApi.tsx";
+import { saveBlob } from "../../lib/save-blob.ts";
 import { TEXT_PREVIEW_MAX_BYTES, previewKind } from "./attach.ts";
 import type { ComposeAttachmentItem } from "./useComposeAttachments.tsx";
 

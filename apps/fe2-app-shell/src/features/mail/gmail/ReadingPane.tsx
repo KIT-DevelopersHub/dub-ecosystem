@@ -22,7 +22,8 @@ import { MailIcon } from "./icons.tsx";
 import { confirmPurge } from "./ThreadList.tsx";
 import { useMailStore } from "./useMailStore.tsx";
 import { useMailApi } from "../MailProvider.tsx";
-import { formatBytes, saveBlob } from "../mailApi.tsx";
+import { formatBytes } from "../mailApi.tsx";
+import { saveBlob } from "../../../lib/save-blob.ts";
 
 function fmtList(people: MailPerson[]): string {
   return people.map(displayName).join(", ");

@@ -13,7 +13,8 @@ import { queryKeys } from "../../lib/queryKeys.tsx";
 import { useMailApi } from "./MailProvider.tsx";
 import { MailFolderTabs } from "./MailFolderTabs.tsx";
 import { sanitizeHtml } from "./sanitize.tsx";
-import { formatBytes, saveBlob } from "./mailApi.tsx";
+import { formatBytes } from "./mailApi.tsx";
+import { saveBlob } from "../../lib/save-blob.ts";
 
 function formatSent(iso: string): string {
   const d = new Date(iso);

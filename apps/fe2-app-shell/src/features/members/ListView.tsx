@@ -11,22 +11,21 @@
 // 情報過多で幅の広い列(ローマ字/学科/学年/学校メール/Gmail)は defaultHidden で初期 off にし、
 // 初期表示の横スクロールを最小化する。developershub.jpメール(紐付いたアカウント)は既定表示 ON。
 // 選択は localStorage にユーザー単位で保存され、全部 on にすれば従来どおり全列表示。
+//
+// 列見出しの文字列は rosterColumns.ts(ROSTER_COLUMN_HEADER)が単一の真実で、この表と
+// ダウンロード(CSV / Excel)の両方が同じ定義を読む。氏名ローマ字 / フリガナ / 所属チーム名の
+// 組み立ても同じモジュールを共有し、画面と配布物で値がズレないようにする。
 import { DataTable, Tag, Button, IconButton, EmptyState } from "@dub/ui";
 import type { ColumnDef } from "@dub/ui";
 import type { MemberTeam, OrgMember } from "./contracts.ts";
 import { MemberStatusBadge } from "./MemberStatusBadge.tsx";
 import { hasStatusBadge } from "./memberStatus.ts";
+import { ROSTER_COLUMN_HEADER, kanaName, romajiName } from "./rosterColumns.ts";
 
-/** 氏名ローマ字を "Last First" で合成 (アルファベットのメール発行の確認用). */
-function romajiName(m: OrgMember): string {
-  const parts = [m.lastNameRomaji, m.firstNameRomaji].filter((x): x is string => !!x && x.trim().length > 0);
-  return parts.length > 0 ? parts.join(" ") : "—";
-}
-
-/** フリガナ(読み仮名)を "せい めい" で合成. 未入力なら "—"。 */
-function kanaName(m: OrgMember): string {
-  const parts = [m.lastNameKana, m.firstNameKana].filter((x): x is string => !!x && x.trim().length > 0);
-  return parts.length > 0 ? parts.join(" ") : "—";
+/** 未入力セルの表示。表では空白だと「列ズレ」に見えるので "—" を置く(配布物では空文字)。 */
+const DASH = "—";
+function orDash(value: string | null | undefined): string {
+  return value && value.trim().length > 0 ? value : DASH;
 }
 
 /** 1 行に収めつつ長い値は省略（…）+ ホバーで全文（title）。max はセルの上限幅. */
@@ -71,29 +70,29 @@ export function ListView({
   onUnlink: (m: OrgMember) => void;
 }): JSX.Element {
   const columns: ColumnDef<OrgMember>[] = [
-    { key: "name", header: "氏名", minWidth: "9rem", noWrap: true, cell: (m) => <Truncate text={m.name} max="12rem" /> },
-    { key: "nameKana", header: "フリガナ", minWidth: "9rem", noWrap: true, cell: (m) => <Truncate text={kanaName(m)} max="12rem" /> },
-    { key: "nameRomaji", header: "氏名（ローマ字）", minWidth: "11rem", noWrap: true, defaultHidden: true, cell: (m) => <Truncate text={romajiName(m)} max="14rem" /> },
-    { key: "department", header: "学科", minWidth: "7rem", noWrap: true, defaultHidden: true, cell: (m) => m.department ?? "—" },
-    { key: "grade", header: "学年", minWidth: "5rem", noWrap: true, defaultHidden: true, cell: (m) => m.grade ?? "—" },
-    { key: "role", header: "担当・役割", minWidth: "9rem", noWrap: true, cell: (m) => <Truncate text={m.roleTitle ?? "—"} max="12rem" /> },
+    { key: "name", header: ROSTER_COLUMN_HEADER.name, minWidth: "9rem", noWrap: true, cell: (m) => <Truncate text={m.name} max="12rem" /> },
+    { key: "nameKana", header: ROSTER_COLUMN_HEADER.nameKana, minWidth: "9rem", noWrap: true, cell: (m) => <Truncate text={orDash(kanaName(m))} max="12rem" /> },
+    { key: "nameRomaji", header: ROSTER_COLUMN_HEADER.nameRomaji, minWidth: "11rem", noWrap: true, defaultHidden: true, cell: (m) => <Truncate text={orDash(romajiName(m))} max="14rem" /> },
+    { key: "department", header: ROSTER_COLUMN_HEADER.department, minWidth: "7rem", noWrap: true, defaultHidden: true, cell: (m) => m.department ?? DASH },
+    { key: "grade", header: ROSTER_COLUMN_HEADER.grade, minWidth: "5rem", noWrap: true, defaultHidden: true, cell: (m) => m.grade ?? DASH },
+    { key: "role", header: ROSTER_COLUMN_HEADER.role, minWidth: "9rem", noWrap: true, cell: (m) => <Truncate text={m.roleTitle ?? DASH} max="12rem" /> },
     ...(leaderNames
       ? [
           {
             key: "leader",
-            header: "リーダー",
+            header: ROSTER_COLUMN_HEADER.leader,
             minWidth: "8rem",
             noWrap: true,
             cell: (m: OrgMember) => (
-              <Truncate text={m.leaderId ? leaderNames.get(m.leaderId) ?? "—" : "—"} max="10rem" />
+              <Truncate text={m.leaderId ? leaderNames.get(m.leaderId) ?? DASH : DASH} max="10rem" />
             ),
           } as ColumnDef<OrgMember>,
         ]
       : []),
-    { key: "status", header: "ステータス", minWidth: "7rem", noWrap: true, cell: (m) => (hasStatusBadge(m.status) ? <MemberStatusBadge status={m.status} testId={`members-status-${m.id}`} /> : <span data-testid={`members-status-${m.id}`}>—</span>) },
+    { key: "status", header: ROSTER_COLUMN_HEADER.status, minWidth: "7rem", noWrap: true, cell: (m) => (hasStatusBadge(m.status) ? <MemberStatusBadge status={m.status} testId={`members-status-${m.id}`} /> : <span data-testid={`members-status-${m.id}`}>{DASH}</span>) },
     {
       key: "account",
-      header: "developershub.jpメール",
+      header: ROSTER_COLUMN_HEADER.account,
       minWidth: "13rem",
       noWrap: true,
       cell: (m) =>
@@ -112,11 +111,11 @@ export function ListView({
     },
     {
       key: "teams",
-      header: "所属チーム",
+      header: ROSTER_COLUMN_HEADER.teams,
       minWidth: "10rem",
       cell: (m) =>
         m.teamIds.length === 0 ? (
-          "—"
+          DASH
         ) : (
           <span style={{ display: "inline-flex", gap: "var(--dub-space-1)", flexWrap: "wrap" }}>
             {m.teamIds.map((id) => (
@@ -127,12 +126,12 @@ export function ListView({
           </span>
         ),
     },
-    { key: "contact", header: "連絡先", minWidth: "9rem", noWrap: true, cell: (m) => <Truncate text={m.contact ?? "—"} max="12rem" /> },
-    { key: "schoolEmail", header: "学校メール", minWidth: "13rem", noWrap: true, defaultHidden: true, cell: (m) => <Truncate text={m.schoolEmail ?? "—"} max="16rem" /> },
-    { key: "gmail", header: "Gmail", minWidth: "13rem", noWrap: true, defaultHidden: true, cell: (m) => <Truncate text={m.gmail ?? "—"} max="16rem" /> },
+    { key: "contact", header: ROSTER_COLUMN_HEADER.contact, minWidth: "9rem", noWrap: true, cell: (m) => <Truncate text={m.contact ?? DASH} max="12rem" /> },
+    { key: "schoolEmail", header: ROSTER_COLUMN_HEADER.schoolEmail, minWidth: "13rem", noWrap: true, defaultHidden: true, cell: (m) => <Truncate text={m.schoolEmail ?? DASH} max="16rem" /> },
+    { key: "gmail", header: ROSTER_COLUMN_HEADER.gmail, minWidth: "13rem", noWrap: true, defaultHidden: true, cell: (m) => <Truncate text={m.gmail ?? DASH} max="16rem" /> },
     {
       key: "actions",
-      header: "操作",
+      header: ROSTER_COLUMN_HEADER.actions,
       align: "right",
       minWidth: "6rem",
       noWrap: true,

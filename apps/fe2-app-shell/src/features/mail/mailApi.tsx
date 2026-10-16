@@ -178,19 +178,6 @@ export function attachmentDownloadPath(kind: "messages" | "sent", messageId: str
   return `${MAIL}/${kind}/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attId)}`;
 }
 
-/** Trigger a browser "Save as" for an in-memory Blob (from downloadAttachment). */
-export function saveBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Revoke on the next tick so the click's navigation has grabbed the URL first.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 /** Human-readable byte size (KB/MB) for the attachment chips. */
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
