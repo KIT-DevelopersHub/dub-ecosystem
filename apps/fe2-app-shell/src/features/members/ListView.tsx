@@ -46,6 +46,7 @@ export function ListView({
   members,
   teamsById,
   accountLabels,
+  readOnly = false,
   onEdit,
   onDelete,
   onLink,
@@ -55,6 +56,8 @@ export function ListView({
   teamsById: Map<string, MemberTeam>;
   /** identity userId -> display label (email/name) for the linked-account column. */
   accountLabels: Map<string, string>;
+  /** 書き込み権限が無い(member-service が 403 にする)ときは全操作を disabled にする。 */
+  readOnly?: boolean;
   onEdit: (m: OrgMember) => void;
   onDelete: (m: OrgMember) => void;
   onLink: (m: OrgMember) => void;
@@ -78,10 +81,10 @@ export function ListView({
             <Tag tone="success">
               <Truncate text={accountLabels.get(m.identityUserId) ?? m.identityUserId} max="9rem" />
             </Tag>
-            <IconButton name="x" aria-label={`${m.name} のアカウント紐付けを解除`} onClick={() => onUnlink(m)} testId={`members-unlink-${m.id}`} />
+            <IconButton name="x" aria-label={`${m.name} のアカウント紐付けを解除`} disabled={readOnly} onClick={() => onUnlink(m)} testId={`members-unlink-${m.id}`} />
           </span>
         ) : (
-          <Button variant="ghost" size="sm" onClick={() => onLink(m)} testId={`members-link-${m.id}`}>
+          <Button variant="ghost" size="sm" disabled={readOnly} onClick={() => onLink(m)} testId={`members-link-${m.id}`}>
             未設定・紐付け
           </Button>
         ),
@@ -115,11 +118,12 @@ export function ListView({
       hideable: false,
       cell: (m) => (
         <span style={{ display: "inline-flex", gap: "var(--dub-space-1)", justifyContent: "flex-end" }}>
-          <IconButton name="edit" aria-label={`${m.name} を編集`} onClick={() => onEdit(m)} testId={`members-edit-${m.id}`} />
+          <IconButton name="edit" aria-label={`${m.name} を編集`} disabled={readOnly} onClick={() => onEdit(m)} testId={`members-edit-${m.id}`} />
           <IconButton
             name="trash"
             aria-label={`${m.name} を削除`}
             variant="danger"
+            disabled={readOnly}
             onClick={() => onDelete(m)}
             testId={`members-delete-${m.id}`}
           />

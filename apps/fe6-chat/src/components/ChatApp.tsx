@@ -17,9 +17,10 @@ import { CreateChannelModal } from "./CreateChannelModal";
 import styles from "../styles/chat.module.css";
 
 export function ChatApp({ initialChannelId, eventId }: { initialChannelId?: common.ChannelId; eventId?: common.EventId }) {
-  const { api, can } = useChatRuntime();
+  const { api, can, currentUserId } = useChatRuntime();
   const unread = useChatStore((s) => s.unread);
   const setUnread = useChatStore((s) => s.setUnread);
+  const setTeams = useChatStore((s) => s.setTeams);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [active, setActive] = useState<common.ChannelId | null>(initialChannelId ?? null);
   const [threadOpen, setThreadOpen] = useState(false);
@@ -67,6 +68,23 @@ export function ChatApp({ initialChannelId, eventId }: { initialChannelId?: comm
       cancelled = true;
     };
   }, [reloadChannels, eventId]);
+
+  // 運営チーム (チーム単位メンションの候補) と自分の所属チームを一度だけ読み込む。
+  // member-service が落ちていてもチャットは開けるべきなので、失敗は「チームなし」に倒す。
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [teamsRes, myTeamsRes] = await Promise.allSettled([api.listTeams(), api.listMyTeamIds(currentUserId)]);
+      if (cancelled) return;
+      setTeams(
+        teamsRes.status === "fulfilled" ? teamsRes.value : [],
+        myTeamsRes.status === "fulfilled" ? myTeamsRes.value : [],
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, currentUserId, setTeams]);
 
   const onSelect = useCallback((channelId: common.ChannelId) => {
     setActive(channelId);

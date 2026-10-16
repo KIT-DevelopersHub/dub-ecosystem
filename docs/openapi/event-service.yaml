@@ -204,6 +204,69 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /events/{id}/section-layout:
+    get:
+      operationId: getEventSectionLayout
+      summary: Get an event's detail-section layout
+      tags:
+        - events
+      description: |-
+        Requires event:read. ONE layout per event, shared by every viewer.
+        version 0 + updatedAt null means never saved (clients fall back to catalog order).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current section layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSectionLayout'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: saveEventSectionLayout
+      summary: Replace an event's detail-section layout (optimistic lock)
+      tags:
+        - events
+      description: Requires event:write. Stale `version` is rejected with 409.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveEventSectionLayoutRequest'
+      responses:
+        '200':
+          description: Saved layout (version incremented)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSectionLayout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /events/{id}/actions:
     get:
       operationId: listActions
@@ -630,6 +693,55 @@ components:
             - string
             - 'null'
           description: null = end of results.
+    EventSectionLayoutData:
+      type: object
+      description: Which detail sections are shown, hidden, and in what order.
+      required:
+        - order
+        - hidden
+      properties:
+        order:
+          type: array
+          description: Preferred order of section ids; ids absent fall back to catalog order.
+          items:
+            type: string
+        hidden:
+          type: array
+          description: Section ids hidden from the resting (non-edit) view.
+          items:
+            type: string
+    EventSectionLayout:
+      type: object
+      required:
+        - eventId
+        - data
+        - version
+        - updatedAt
+      properties:
+        eventId:
+          type: string
+        data:
+          $ref: '#/components/schemas/EventSectionLayoutData'
+        version:
+          type: integer
+          description: 0 = never saved.
+        updatedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: null = never saved.
+    SaveEventSectionLayoutRequest:
+      type: object
+      required:
+        - data
+        - version
+      properties:
+        data:
+          $ref: '#/components/schemas/EventSectionLayoutData'
+        version:
+          type: integer
+          description: Version the client last read; a mismatch is a 409.
     ParticipantList:
       type: object
       description: Event participants (UserSummary-shaped).

@@ -87,7 +87,10 @@ const MAINTAINER_KEYS: identity.PermissionKey[] = [
 // admin is fully covered; the other tiers get their per-app keys computed from their
 // domain bundle via withAppAccess (non-breaking: they can reach today exactly what they
 // could before, now expressed as explicit per-app toggles).
-const SYSTEM_ROLES: { name: string; permissions: identity.PermissionKey[] }[] = [
+// Exported so other services' policy tests can assert their route rules against the REAL
+// seeded bundles (a role x endpoint allow matrix) instead of a hand-copied fixture that
+// silently rots when a bundle changes here.
+export const SYSTEM_ROLES: { name: string; permissions: identity.PermissionKey[] }[] = [
   { name: "admin", permissions: ALL_KEYS() },
   {
     name: "maintainer",

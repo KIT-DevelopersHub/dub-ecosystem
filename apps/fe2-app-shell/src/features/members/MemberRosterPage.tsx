@@ -15,6 +15,8 @@ import {
   ErrorState,
 } from "@dub/ui";
 import { ApiError, toDisplayableError } from "../../lib/api-client.tsx";
+import { useAppEditAccess } from "../../auth/AuthProvider.tsx";
+import { AppReadOnlyNotice } from "../../auth/AppReadOnlyNotice.tsx";
 import { useMembersOverview, useDeleteMember, useIdentityUsers, useUnlinkIdentity } from "./hooks.ts";
 import { ListView } from "./ListView.tsx";
 import { MemberFormDialog } from "./MemberFormDialog.tsx";
@@ -23,6 +25,10 @@ import type { OrgMember } from "./contracts.ts";
 import styles from "./members.module.css";
 
 export function MemberRosterPage(): JSX.Element {
+  // 書き込み(追加/編集/削除/紐付け/解除)の可否は member-service の requireMembersEdit と
+  // 同条件 = 運営メンバー app が「編集」 AND identity:admin。ここを見ずにボタンを出していた
+  // ため、権限の無い運営が「紐付け」を押すと 403 になっていた(UI と 403 の不一致)。
+  const { allowed: canEdit } = useAppEditAccess("members", "identity:admin");
   const overview = useMembersOverview();
   const deleteMember = useDeleteMember();
   const identityUsers = useIdentityUsers();
@@ -80,11 +86,12 @@ export function MemberRosterPage(): JSX.Element {
 
   return (
     <div data-testid="member-roster-page">
+      <AppReadOnlyNotice appId="members" permission="identity:admin" testId="members-roster-readonly-notice" />
       <PageHeader
         title="運営名簿"
         description="運営メンバー全員の情報を一覧で表示します（氏名・役割・所属チーム・メール・紐付けアカウント）"
         actions={
-          <Button variant="primary" iconLeft={<span aria-hidden>＋</span>} onClick={openAddMember} testId="member-roster-add-member">
+          <Button variant="primary" iconLeft={<span aria-hidden>＋</span>} disabled={!canEdit} onClick={openAddMember} testId="member-roster-add-member">
             メンバーを追加
           </Button>
         }
@@ -106,6 +113,7 @@ export function MemberRosterPage(): JSX.Element {
         members={filteredMembers}
         teamsById={teamsById}
         accountLabels={accountLabels}
+        readOnly={!canEdit}
         onEdit={openEditMember}
         onDelete={(m) => setConfirm(m)}
         onLink={(m) => setLinkDialog({ open: true, member: m })}

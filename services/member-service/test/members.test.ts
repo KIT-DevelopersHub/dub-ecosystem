@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createApp, makeDeps, fakeAuthz, call } from "./harness";
 import type { identity } from "@dub/types";
+import { policy } from "@dub/types";
 
 describe("member-service HTTP surface", () => {
   it("health is open", async () => {
@@ -26,6 +27,35 @@ describe("member-service HTTP surface", () => {
     const app = createApp(makeDeps({ authz: fakeAuthz(new Set<identity.PermissionKey>(["identity:read"])) }));
     const res = await call(app, "POST", "/members/teams", { body: { name: "会場" } });
     expect(res.status).toBe(403);
+  });
+
+  // ── policy layer: the 運営メンバー app's 3 段階 gates writes server-side ─────────────
+  it("403s a write when ロール管理 set 運営メンバー to 閲覧 (even with identity:admin)", async () => {
+    const viewer = new Set<identity.PermissionKey>(["identity:read", "identity:admin", "app:members:view"]);
+    const app = createApp(makeDeps({ authz: fakeAuthz(viewer) }));
+    expect((await call(app, "GET", "/members/overview")).status).toBe(200); // 閲覧 still reads
+    expect((await call(app, "POST", "/members/teams", { body: { name: "会場" } })).status).toBe(403);
+    expect((await call(app, "DELETE", "/members/teams/team_x")).status).toBe(403);
+  });
+
+  it("403s a write when 運営メンバー is 無効", async () => {
+    const off = new Set<identity.PermissionKey>(["identity:read", "identity:admin"]);
+    const app = createApp(makeDeps({ authz: fakeAuthz(off) }));
+    expect((await call(app, "POST", "/members/teams", { body: { name: "会場" } })).status).toBe(403);
+  });
+
+  it("運営メンバー=編集 does NOT unlock 参加届の反映確定 (per-app, not per-service)", async () => {
+    const membersOnly = new Set<identity.PermissionKey>([
+      "identity:read",
+      "identity:admin",
+      "app:members:view",
+      "app:members:edit",
+    ]);
+    const app = createApp(makeDeps({ authz: fakeAuthz(membersOnly) }));
+    // 運営メンバー writes pass...
+    expect((await call(app, "POST", "/members/teams", { body: { name: "会場" } })).status).toBe(201);
+    // ...while the 参加届 app is still 無効 for this role.
+    expect((await call(app, "POST", "/members/participation/part_x/resolve", { body: { action: "skip" } })).status).toBe(403);
   });
 
   it("GET /members/teams returns the canonical team list with a derived unique key", async () => {
@@ -201,6 +231,34 @@ describe("member-service identity linking (#1)", () => {
     const stale = await call(app, "POST", `/members/people/${m.json.id}/identity-link`, { body: { identityUserId: "usr_d", version: 999 } });
     expect(stale.status).toBe(409);
     expect(stale.json.error.code).toBe("MEMBER_VERSION_CONFLICT");
+  });
+
+  // ── 紐付けが要求する権限の「正典」 ────────────────────────────────────────────────
+  // メール名簿/運営名簿の「紐付け」ボタンは、この表と同じ条件で出す(= UI と 403 が食い違わ
+  // ない)。ここを FE の useCanMembersEdit / useAppEditAccess が鏡写しにする。
+  it("identity-link demands 運営メンバー=編集 AND identity:admin (UI ゲートの正典)", async () => {
+    const keys = (app: string, level: "view" | "edit") => policy.keysForAppLevel(app, level);
+    const denied: Record<string, identity.PermissionKey[]> = {
+      // ロール管理=編集 だけ (fe7 メール名簿が誤って見ていた条件)
+      "ロール管理=編集のみ": ["identity:read", "identity:admin", ...keys("admin", "edit")],
+      // 運営メンバー=編集 だが identity:admin なし (fe2 MembersPage が見ていた条件)
+      "運営メンバー=編集/identity:admin なし": ["identity:read", ...keys("members", "edit")],
+      // 閲覧のみ (運営名簿がノーガードでボタンを見せていた条件)
+      "運営メンバー=閲覧": ["identity:read", ...keys("members", "view")],
+    };
+    for (const granted of Object.values(denied)) {
+      const app = createApp(makeDeps({ authz: fakeAuthz(new Set(granted)) }));
+      const res = await call(app, "POST", "/members/people/member_x/identity-link", { body: { identityUserId: "usr_x", version: 1 } });
+      expect(res.status).toBe(403);
+      expect(res.json.error.code).toBe("FORBIDDEN");
+    }
+    // 両方そろってはじめて通る (= adminGrants)
+    const ok = createApp(makeDeps());
+    const created = await call(ok, "POST", "/members/people", { body: { name: "G", status: "added", teamIds: [] } });
+    const linked = await call(ok, "POST", `/members/people/${created.json.id}/identity-link`, {
+      body: { identityUserId: "usr_g", version: created.json.version },
+    });
+    expect(linked.status).toBe(200);
   });
 
   it("re-linking the SAME member to its current account is idempotent (no conflict)", async () => {

@@ -34,7 +34,7 @@ import {
   useMembersOverview,
   useUnlinkMemberIdentity,
 } from "../hooks/useRosterApi";
-import { usePermissions } from "../hooks/usePermissions";
+import { usePermissions, useCanAdminEdit, useCanMembersEdit } from "../hooks/usePermissions";
 import { useRosterContext } from "../providers/RosterProvider";
 import { DEFAULT_USER_FILTERS, type UserListFilters, type UserStatusFilter } from "../lib/listUsersQuery";
 import { displayError } from "../lib/errorDisplay";
@@ -100,6 +100,7 @@ export function UserListPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [linkAccount, setLinkAccount] = useState<RosterUser | null>(null);
   const { can } = usePermissions();
+  const canAdminEdit = useCanAdminEdit();
   const { me } = useRosterContext();
   const query = useUsers({ ...filters, ...(cursor ? { cursor } : {}) });
   // ⑤ Unfiltered total for the「X件中Y件」summary (cheap: cached, one page in demo).
@@ -117,9 +118,13 @@ export function UserListPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const currentUserId = me?.user.id ?? "";
-  const canInvite = can("identity:admin");
-  const canManageRoles = can("identity:admin"); // grant/revoke org-wide roles inline
-  const canLinkMembers = can("identity:admin"); // link/unlink 運営メンバー from the メール名簿 side
+  // 管理アプリが「編集」でなければ書き込み UI は出さない(サーバの requireAdminEdit と同条件)。
+  const canInvite = canAdminEdit;
+  const canManageRoles = canAdminEdit; // grant/revoke org-wide roles inline
+  // 紐付け/解除は member-service (運営メンバー app) への書き込み。ロール管理(admin)の編集では
+  // なく、サーバの requireMembersEdit と同じ判定で出す(でないと押した瞬間 403 になる)。
+  const membersEdit = useCanMembersEdit();
+  const canLinkMembers = membersEdit.allowed;
   const roles = rolesQuery.data?.items ?? [];
   // identity userId -> the 運営メンバー linked to it (1:1). Drives the「運営メンバー」列.
   const memberByIdentity = new Map(
@@ -155,7 +160,7 @@ export function UserListPage() {
   // Selection acts on the currently-loaded rows; drop keys that left the filter.
   const visibleIds = new Set(items.map((u) => u.id));
   const effectiveSelected = selectedIds.filter((id) => visibleIds.has(id));
-  const canBulk = can("identity:admin");
+  const canBulk = canAdminEdit;
   // Resolve the selection against the freshest list so the pane reflects saved edits
   // and closes itself if the selected user drops out of the current filter.
   const selectedUser = items.find((u) => u.id === selectedId) ?? null;
@@ -256,6 +261,20 @@ export function UserListPage() {
       <p style={noticeTextStyle}>
         名簿は Cloudflare Email Routing の @developershub.jp アドレスと同期します。「運営メンバー」列から各アドレスを運営メンバーと紐付け・解除できます。ロール列をクリックすると、各メンバーのロールをその場で追加・削除できます。表示名や在籍状態の変更は、名前をクリックすると右側でその場で編集できます。
       </p>
+
+      {/* ボタンが出ない理由を明示する(「紐付けが見当たらない」で詰まらせない)。 */}
+      {canAdminEdit && !canLinkMembers ? (
+        <Card testId="fe7-users-member-link-forbidden">
+          <div style={noticeBodyStyle}>
+            <span style={noticeTitleStyle}>運営メンバーとの紐付けは編集権限が必要です</span>
+            <p style={noticeTextStyle}>
+              {membersEdit.reason === "read_only"
+                ? "「運営メンバー」アプリが閲覧のみの権限です。ロール管理で自分のロールの「運営メンバー」を編集に変更すると、この画面から紐付け・解除ができます。"
+                : "「運営メンバー」アプリの権限がありません。ロール管理で自分のロールの「運営メンバー」を編集に変更すると、この画面から紐付け・解除ができます。"}
+            </p>
+          </div>
+        </Card>
+      ) : null}
 
       {notConnected ? (
         <Card testId="fe7-routing-unconfigured">

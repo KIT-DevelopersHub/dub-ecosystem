@@ -19,6 +19,8 @@ export { FeatureBoard } from "./FeatureBoard.tsx";
 export {
   deriveLane,
   groupByLane,
+  isReviewLane,
+  isRunningLane,
   LANES,
   LANE_LABELS,
   type Lane,

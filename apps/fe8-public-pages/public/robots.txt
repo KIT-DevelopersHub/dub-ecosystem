@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://developershub.jp/sitemap.xml
+Sitemap: https://hokuriku-it-conf.com/sitemap.xml

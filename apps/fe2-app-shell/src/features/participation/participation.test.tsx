@@ -9,7 +9,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "@dub/ui";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { ApiClient, RequestInput } from "../../lib/api-client.tsx";
+import { ApiError, type ApiClient, type RequestInput } from "../../lib/api-client.tsx";
+import { FakeAuthProvider, editorPermissions, viewerPermissions } from "../../auth/test-support.tsx";
 import { createParticipationApi, type ParticipationApi } from "./participationApi.tsx";
 import { ParticipationApiProvider } from "./ParticipationProvider.tsx";
 import { ParticipationPage } from "./ParticipationPage.tsx";
@@ -52,13 +53,21 @@ function makeApi(overrides: Partial<ParticipationApi> = {}): ParticipationApi {
   } as ParticipationApi;
 }
 
-function wrap(ui: ReactNode, api: ParticipationApi): JSX.Element {
+// Default subject: 参加届 app at 編集 (+ identity:admin) — what member-service demands to
+// 反映確定 a submission. Pass `permissions` to render as a 閲覧 subject instead.
+function wrap(
+  ui: ReactNode,
+  api: ParticipationApi,
+  permissions = editorPermissions("participation", ["identity:read", "identity:admin"]),
+): JSX.Element {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        <ParticipationApiProvider value={api}>{ui}</ParticipationApiProvider>
-      </ToastProvider>
+      <FakeAuthProvider permissions={permissions}>
+        <ToastProvider>
+          <ParticipationApiProvider value={api}>{ui}</ParticipationApiProvider>
+        </ToastProvider>
+      </FakeAuthProvider>
     </QueryClientProvider>
   );
 }
@@ -182,6 +191,17 @@ const SUBMISSION: Participation = {
   submittedAt: "2026-08-15T10:00:00.000Z", createdAt: "2026-08-15T10:00:00.000Z", updatedAt: "2026-08-15T10:00:00.000Z",
 };
 
+describe("ParticipationListPage — 3 段階 (policy) の 閲覧 tier", () => {
+  it("閲覧のみのとき 反映確定(追加する/しない)を押せない", async () => {
+    const api = makeApi({ list: vi.fn(() => Promise.resolve({ participations: [SUBMISSION] })) });
+    render(wrap(<ParticipationListPage />, api, viewerPermissions("participation", ["identity:read"])));
+    expect(await screen.findByTestId("participation-list-table")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("participation-readonly-notice")).toBeInTheDocument());
+    expect((screen.getByTestId("participation-add-p_1") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("participation-skip-p_1") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe("ParticipationListPage", () => {
   it("renders submitted 参加届 rows with the school email + Gmail", async () => {
     const api = makeApi({ list: vi.fn(() => Promise.resolve({ participations: [SUBMISSION] })) });
@@ -272,6 +292,72 @@ describe("ParticipationListPage", () => {
     await waitFor(() =>
       expect(resolve).toHaveBeenCalledWith("p_1", { action: "link", memberId: "m_manual", expectedVersion: 5 }),
     );
+  });
+
+  // 二重紐付け (サーバ 409 MEMBER_PARTICIPATION_ALREADY_LINKED) の再発防止。
+  // 以前は「押せるのに必ず 409 で失敗する」ボタンが出ており、英語のトーストだけが見えていた。
+  it("他の参加届に反映済みのメンバーは 手動検索で『紐付け済み』になり選べない", async () => {
+    const taken = rosterMember({ id: "m_taken", name: "黒川", status: "added", version: 7 });
+    // p_2 が既に m_taken を押さえている（reviewState=added + memberId）。
+    const OTHER: Participation = { ...SUBMISSION, id: "p_2", name: "別提出", reviewState: "added", memberId: "m_taken" };
+    const resolve = vi.fn();
+    const api = makeApi({
+      list: vi.fn(() => Promise.resolve({ participations: [SUBMISSION, OTHER] })),
+      candidates: vi.fn(() => Promise.resolve({ candidates: [] })),
+      overview: vi.fn(() => Promise.resolve({ teams: [], members: [taken] })),
+      resolve,
+    });
+    render(wrap(<ParticipationListPage />, api));
+    await userEvent.click(await screen.findByTestId("participation-add-p_1"));
+    await userEvent.click(await screen.findByTestId("participation-resolve-manual"));
+    const row = await screen.findByTestId("participation-manual-link-m_taken");
+    expect(screen.getByTestId("participation-taken-m_taken")).toHaveTextContent("「別提出」の参加届に紐付け済み");
+    expect((row as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(row);
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("他の参加届に反映済みのメンバーは 自動候補でも選べない", async () => {
+    const candidate: ParticipationCandidate = {
+      memberId: "m_taken", name: "黒川", status: "invited", schoolEmail: "kurokawa@school.ac.jp",
+      gmail: null, version: 3, matchedBy: ["email"],
+    };
+    const OTHER: Participation = { ...SUBMISSION, id: "p_2", name: "別提出", reviewState: "added", memberId: "m_taken" };
+    const resolve = vi.fn();
+    const api = makeApi({
+      list: vi.fn(() => Promise.resolve({ participations: [SUBMISSION, OTHER] })),
+      candidates: vi.fn(() => Promise.resolve({ candidates: [candidate] })),
+      resolve,
+    });
+    render(wrap(<ParticipationListPage />, api));
+    await userEvent.click(await screen.findByTestId("participation-add-p_1"));
+    const button = await screen.findByTestId("participation-link-m_taken");
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(button);
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("反映確定のエラーは日本語で理由が出る (409 already linked)", async () => {
+    const resolve = vi.fn(() =>
+      Promise.reject(
+        new ApiError(409, {
+          error: {
+            code: "MEMBER_PARTICIPATION_ALREADY_LINKED",
+            message: "member m_x is already linked to another 参加届",
+            retryable: false,
+          },
+        }),
+      ),
+    );
+    const api = makeApi({
+      list: vi.fn(() => Promise.resolve({ participations: [SUBMISSION] })),
+      candidates: vi.fn(() => Promise.resolve({ candidates: [] })),
+      resolve,
+    });
+    render(wrap(<ParticipationListPage />, api));
+    await userEvent.click(await screen.findByTestId("participation-add-p_1"));
+    await userEvent.click(await screen.findByTestId("participation-resolve-create"));
+    expect(await screen.findByText(/既に別の参加届に紐付いています/)).toBeInTheDocument();
   });
 
   it("「しない」→ 確認 → 対象外 (skip) を確定する", async () => {

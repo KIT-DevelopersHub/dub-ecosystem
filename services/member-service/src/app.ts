@@ -52,6 +52,14 @@ export function createApp(deps: AppDeps): Hono {
   const { authz } = deps;
   const READ = "identity:read" as const;
   const WRITE = "identity:admin" as const;
+  // POLICY gates (@dub/types `policy`). This service hosts TWO apps: 運営メンバー (teams /
+  // people) and 参加届 (submissions), each with its own row in ロール管理. A write therefore
+  // demands identity:admin AND 編集 on the app the route belongs to — setting 運営メンバー to
+  // 閲覧 stops team/people writes without also freezing 参加届の反映確定, and vice versa.
+  // Reads stay on plain identity:read: GET /members/teams is the canonical team list other
+  // apps (gantt 等) read, so gating it on the 運営メンバー app would break them.
+  const requireMembersEdit = authz.requireAppAccess("members", "edit", { permission: WRITE });
+  const requireParticipationEdit = authz.requireAppAccess("participation", "edit", { permission: WRITE });
 
   // ---- internal-only guard: /members/internal/* requires the x-dub-internal marker.
   // The gateway strips all x-dub-* off external requests (spoof-defense), so only genuine
@@ -68,6 +76,16 @@ export function createApp(deps: AppDeps): Hono {
   app.post("/members/internal/participation", async (c) => {
     const body = await readJson<member.SubmitParticipationRequest>(c);
     return c.json(await svc.submitParticipation(internalReqCtx(c), body), 201);
+  });
+
+  // チーム単位メンションの展開 (chat-service → member-service, s2s のみ).
+  // ?teamIds=team_a,team_b -> { userIds }: そのチームに属し identity アカウントに
+  // リンク済みのメンバー。チャットは投稿者の権限で呼ぶわけではない(通知のための
+  // 名簿参照)ので identity:read は課さず、x-dub-internal だけで閉じる。
+  app.get("/members/internal/team-members", async (c) => {
+    const raw = c.req.query("teamIds") ?? "";
+    const teamIds = raw.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
+    return c.json(await svc.listTeamIdentityUserIds(teamIds));
   });
 
   // Self 参加届 (アカウント設定 → 参加情報). The gateway's GET/POST /api/v1/me/participation
@@ -103,21 +121,21 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/members/teams", authz.requirePermission(READ), async (c) => {
     return c.json(await svc.listTeams(reqCtx(c)));
   });
-  app.post("/members/teams", authz.requirePermission(WRITE), async (c) => {
+  app.post("/members/teams", requireMembersEdit, async (c) => {
     const body = await readJson<member.CreateTeamRequest>(c);
     return c.json(await svc.createTeam(reqCtx(c), body), 201);
   });
-  app.patch("/members/teams/:id", authz.requirePermission(WRITE), async (c) => {
+  app.patch("/members/teams/:id", requireMembersEdit, async (c) => {
     const body = await readJson<member.UpdateTeamRequest>(c);
     return c.json(await svc.updateTeam(reqCtx(c), c.req.param("id"), body));
   });
-  app.delete("/members/teams/:id", authz.requirePermission(WRITE), async (c) => {
+  app.delete("/members/teams/:id", requireMembersEdit, async (c) => {
     await svc.deleteTeam(reqCtx(c), c.req.param("id"));
     return c.json({ ok: true });
   });
 
   // ---- people ----
-  app.post("/members/people", authz.requirePermission(WRITE), async (c) => {
+  app.post("/members/people", requireMembersEdit, async (c) => {
     const body = await readJson<member.CreateMemberRequest>(c);
     return c.json(await svc.createMember(reqCtx(c), body), 201);
   });
@@ -128,15 +146,15 @@ export function createApp(deps: AppDeps): Hono {
     const member = await svc.getByIdentityUserId(reqCtx(c), c.req.param("identityUserId"));
     return c.json({ member });
   });
-  app.post("/members/people/:id/identity-link", authz.requirePermission(WRITE), async (c) => {
+  app.post("/members/people/:id/identity-link", requireMembersEdit, async (c) => {
     const body = await readJson<member.LinkIdentityRequest>(c);
     return c.json(await svc.linkIdentity(reqCtx(c), c.req.param("id"), body));
   });
-  app.patch("/members/people/:id", authz.requirePermission(WRITE), async (c) => {
+  app.patch("/members/people/:id", requireMembersEdit, async (c) => {
     const body = await readJson<member.UpdateMemberRequest>(c);
     return c.json(await svc.updateMember(reqCtx(c), c.req.param("id"), body));
   });
-  app.delete("/members/people/:id", authz.requirePermission(WRITE), async (c) => {
+  app.delete("/members/people/:id", requireMembersEdit, async (c) => {
     await svc.deleteMember(reqCtx(c), c.req.param("id"));
     return c.json({ ok: true });
   });
@@ -156,7 +174,7 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(await svc.listParticipationCandidates(reqCtx(c), c.req.param("id")));
   });
   // 反映確定 (link/create/skip) — roster を書き換えるので identity:admin。
-  app.post("/members/participation/:id/resolve", authz.requirePermission(WRITE), async (c) => {
+  app.post("/members/participation/:id/resolve", requireParticipationEdit, async (c) => {
     const body = await readJson<member.ResolveParticipationRequest>(c);
     return c.json(await svc.resolveParticipation(reqCtx(c), c.req.param("id"), body));
   });

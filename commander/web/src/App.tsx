@@ -42,7 +42,8 @@ export function App({ client, api, initialTab = "board" }: AppProps) {
     <ChatProvider {...(client ? { client } : {})} {...(api ? { api } : {})}>
       <div
         style={{
-          maxWidth: 1200,
+          // ボードは 8 レーン + 広い完了列なので画面幅いっぱいまで使う。
+          maxWidth: tab === "board" ? 1920 : 1200,
           margin: "0 auto",
           padding: 24,
           fontFamily: "var(--dub-font-family-sans, system-ui, sans-serif)",

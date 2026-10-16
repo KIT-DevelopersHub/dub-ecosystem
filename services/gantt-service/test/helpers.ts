@@ -36,9 +36,17 @@ export function fakeAuthClient(opts: { allow: boolean }): AuthClient {
     if (!opts.allow) throw new DubError(CommonErrorCodes.FORBIDDEN, "denied", { status: 403 });
     await next();
   };
+  // Policy PEP stub: gantt's routes gate on event:read today, so the app-level check just
+  // follows `allow` (the real client decides via @dub/types policy — see auth-client tests).
+  const requireAppAccess = (): MiddlewareHandler => async (c, next) => {
+    if (!opts.allow) throw new DubError(CommonErrorCodes.FORBIDDEN, "denied", { status: 403 });
+    await next();
+  };
   return {
     requireAuth,
     requirePermission,
+    requireAppAccess,
+    appAccessLevel: async () => (opts.allow ? "edit" : "none"),
     verify: async () => {
       throw new Error("unused");
     },

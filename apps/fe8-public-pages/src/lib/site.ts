@@ -4,7 +4,7 @@ export const SITE = {
   name: "DevelopersHub",
   nameJa: "DevelopersHub",
   tagline: "北陸の開発者コミュニティ基盤",
-  url: "https://developershub.jp",
+  url: "https://hokuriku-it-conf.com",
   locale: "ja_JP",
   lang: "ja",
   ogImage: "/og-default.png",

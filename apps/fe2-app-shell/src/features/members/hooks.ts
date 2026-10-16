@@ -34,8 +34,17 @@ export function useIdentityUsers() {
   return useQuery({ queryKey: IDENTITY_USERS_KEY, queryFn: () => api.listIdentityUsers(), staleTime: 60_000 });
 }
 
+// member-service の 409 はサービス固有コードで、message がサーバ実装の英語文
+// ("Version conflict for member_xxx")。そのままトーストに出すと意味が伝わらないので、
+// 何をすればよいかが分かる日本語に差し替える(紐付け失敗の理由はこの2つがほとんど)。
+const MEMBER_CONFLICT_JA: Record<string, string> = {
+  MEMBER_VERSION_CONFLICT: "ほかの画面で同じメンバーが更新されていました。最新の状態を再取得したので、もう一度お試しください",
+  MEMBER_IDENTITY_ALREADY_LINKED: "このアカウントは既に別の運営メンバーに紐付いています。先に紐付けを解除してください",
+};
+
 function messageFor(err: unknown, fallback: string): string {
-  return ApiError.isApiError(err) ? toDisplayableError(err).message : fallback;
+  if (!ApiError.isApiError(err)) return fallback;
+  return MEMBER_CONFLICT_JA[err.code] ?? toDisplayableError(err).message;
 }
 
 /** Generic optimistic overview mutation: snapshot → patch cache → rollback on error. */
@@ -141,12 +150,35 @@ export function useDeleteMember() {
   });
 }
 
+/** 古い version を送って 409 になったら、最新の overview を取り直して1回だけ再試行する。
+ *  この画面の version は他画面(メール名簿)の書き込みや別タブの編集で進むので、ユーザーから
+ *  見れば「紐付けを押しただけ」なのに競合エラーになる。無言で回復できる範囲は回復させる。 */
+function useRetryOnVersionConflict(): <T>(
+  memberId: string,
+  attempt: (version: number) => Promise<T>,
+  version: number,
+) => Promise<T> {
+  const api = useMembersApi();
+  return async <T,>(memberId: string, attempt: (version: number) => Promise<T>, version: number): Promise<T> => {
+    try {
+      return await attempt(version);
+    } catch (err) {
+      if (!ApiError.isApiError(err) || err.code !== "MEMBER_VERSION_CONFLICT") throw err;
+      const fresh = await api.getOverview();
+      const latest = fresh.members.find((m) => m.id === memberId);
+      if (!latest) throw err;
+      return attempt(latest.version);
+    }
+  };
+}
+
 /** Link (or unlink with identityUserId=null) a member to a login account (#1). Optimistic:
  *  the linked account shows immediately, rolling back on error (e.g. 409 already-linked). */
 export function useLinkIdentity() {
   const api = useMembersApi();
+  const retry = useRetryOnVersionConflict();
   return useOverviewMutation<{ id: string; req: LinkIdentityRequest }, OrgMember>({
-    mutationFn: ({ id, req }) => api.linkIdentity(id, req),
+    mutationFn: ({ id, req }) => retry(id, (version) => api.linkIdentity(id, { ...req, version }), req.version),
     optimistic: (prev, { id, req }) => ({
       ...prev,
       members: prev.members.map((m) =>
@@ -160,8 +192,10 @@ export function useLinkIdentity() {
 
 export function useUnlinkIdentity() {
   const api = useMembersApi();
+  const retry = useRetryOnVersionConflict();
   return useOverviewMutation<{ id: string; version: number }, OrgMember>({
-    mutationFn: ({ id, version }) => api.updateMember(id, { identityUserId: null, version }),
+    mutationFn: ({ id, version }) =>
+      retry(id, (v) => api.updateMember(id, { identityUserId: null, version: v }), version),
     optimistic: (prev, { id }) => ({
       ...prev,
       members: prev.members.map((m) => (m.id === id ? { ...m, identityUserId: null, version: m.version + 1 } : m)),

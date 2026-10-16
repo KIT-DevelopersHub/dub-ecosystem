@@ -14,6 +14,8 @@ const JA = {
   notFound: "対象が見つかりません（削除済みの可能性があります）",
   validation: "入力内容を確認してください",
   conflict: "競合が発生しました。最新の状態を再取得しました",
+  memberVersionConflict: "ほかの画面で同じメンバーが更新されていました。最新の状態を再取得したので、もう一度お試しください",
+  memberAlreadyLinked: "このメールアドレスは既に別の運営メンバーに紐付いています。先に紐付けを解除してください",
   generic: "エラーが発生しました。時間をおいて再試行してください",
   // Mail-gateway Email Routing failure modes — surfaced distinctly on the
   // 「発行済みアドレス」/ roster-sync surfaces instead of one generic line.
@@ -26,6 +28,11 @@ const JA = {
 // Cloudflare's Email Routing API itself rejects the request.
 const MAIL_EMAIL_ROUTING_UNCONFIGURED = "MAIL_EMAIL_ROUTING_UNCONFIGURED";
 const MAIL_EMAIL_ROUTING_UPSTREAM = "MAIL_EMAIL_ROUTING_UPSTREAM";
+
+// member-service の 409。どちらも CONFLICT ではなくサービス固有コードなので、明示しないと
+// default に落ちてサーバの英語生文 ("Version conflict for member_xxx") がトーストに出る。
+const MEMBER_VERSION_CONFLICT = "MEMBER_VERSION_CONFLICT";
+const MEMBER_IDENTITY_ALREADY_LINKED = "MEMBER_IDENTITY_ALREADY_LINKED";
 
 /**
  * Normalize any thrown/rejected value to the wire `ErrorResponse` envelope.
@@ -91,6 +98,12 @@ export function presentError(err: unknown): ErrorPresentation {
       };
     case CommonErrorCodes.CONFLICT:
       return { kind: "conflict", message: message || JA.conflict };
+    // 運営メンバーの楽観ロック競合 / 1:1 紐付け違反 — サーバの英語文ではなく何をすれば
+    // よいかが分かる日本語を出す(紐付け操作の失敗理由はこの2つがほとんど)。
+    case MEMBER_VERSION_CONFLICT:
+      return { kind: "conflict", message: JA.memberVersionConflict };
+    case MEMBER_IDENTITY_ALREADY_LINKED:
+      return { kind: "conflict", message: JA.memberAlreadyLinked };
     // 未設定: a required CF_EMAIL_ROUTING_* secret is unset — not user-retryable.
     case MAIL_EMAIL_ROUTING_UNCONFIGURED:
       return { kind: "retry", message: JA.unconfigured, retryable: false };

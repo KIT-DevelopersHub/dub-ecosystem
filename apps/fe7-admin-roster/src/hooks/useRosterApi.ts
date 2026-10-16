@@ -3,7 +3,7 @@
 // roll back on error; revoke / permission-bundle save / status change wait for the
 // server (called after a ConfirmDialog).
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import type { identity, common, auditLog, auth, chat, member } from "@dub/types";
+import type { identity, common, auditLog, auth, member } from "@dub/types";
 import { useRosterContext } from "../providers/RosterProvider";
 import { useToast } from "./useToast";
 import { queryKeys } from "../lib/queryKeys";
@@ -304,6 +304,10 @@ export function useOffboardUser() {
       qc.invalidateQueries({ queryKey: queryKeys.user(outcome.identity!.user.id) });
       qc.invalidateQueries({ queryKey: queryKeys.userRoles(outcome.identity!.user.id) });
       qc.invalidateQueries({ queryKey: queryKeys.emailAddresses() });
+      // step2 が紐付いた運営メンバーの在籍状態を PATCH する = その member の version が +1。
+      // ここで overview を捨てないと、同じ画面で続けて紐付け/解除を押したとき古い version を
+      // 送って MEMBER_VERSION_CONFLICT(409) になる。
+      qc.invalidateQueries({ queryKey: queryKeys.membersOverview() });
       toast(
         outcome.ok
           ? { kind: "success", title: "オフボードが完了しました" }
@@ -404,10 +408,26 @@ export function useCreateEmailAddress() {
 // 1:1 constraint (MEMBER_IDENTITY_ALREADY_LINKED 409). Optimistic per [[optimistic-ui-principle]].
 
 /** 運営メンバー一覧 (member-service overview). Read to show which member each email row is
- *  linked to, and to power the「運営メンバーと紐付け」picker. Needs identity:read (gateway). */
+ *  linked to, and to power the「運営メンバーと紐付け」picker. Needs identity:read (gateway).
+ *
+ *  NO staleTime + refetchOnMount:"always" — この overview の `version` は紐付け/解除の
+ *  楽観ロック値としてそのままサーバへ送られる。運営メンバー / 運営名簿 (fe2 feature) は同じ
+ *  /members/overview を **別のクエリキー** で持つため、あちらで在籍更新や参加届の反映確定が
+ *  走ると version が +1 され、こちらのキャッシュだけが古くなる。キャッシュを寝かせると
+ *  「紐付けを押しただけで MEMBER_VERSION_CONFLICT(409)」になるので、画面に入るたび必ず
+ *  取り直す(リクエスト1本 / タブ切替)。*/
 export function useMembersOverview(): UseQueryResult<member.MembersOverview> {
   const { api } = useRosterContext();
-  return useQuery({ queryKey: queryKeys.membersOverview(), queryFn: () => api.listMembersOverview(), staleTime: 60_000 });
+  return useQuery({
+    queryKey: queryKeys.membersOverview(),
+    queryFn: () => api.listMembersOverview(),
+    refetchOnMount: "always",
+  });
+}
+
+/** member-service の楽観ロック競合 (古い version を送った) か。 */
+export function isMemberVersionConflict(err: unknown): boolean {
+  return toErrorResponse(err)?.error.code === "MEMBER_VERSION_CONFLICT";
 }
 
 /** Patch the members-overview cache so a link/unlink reflects instantly (shared helper). */
@@ -429,14 +449,28 @@ function setMemberIdentityInCache(
   return prev;
 }
 
-/** OPTIMISTIC: link an 運営メンバー to a developershub.jp/identity account (メール名簿側)。 */
+/** OPTIMISTIC: link an 運営メンバー to a developershub.jp/identity account (メール名簿側)。
+ *
+ *  409 MEMBER_VERSION_CONFLICT は「他の画面で同じメンバーが更新され、手元の version が古い」
+ *  だけのことが多く、ユーザーに見せる価値のあるエラーではない。その場合は overview を
+ *  取り直して最新 version で **1 回だけ** 再試行する(それでも競合するなら本当の同時編集なので
+ *  エラーとして出す)。MEMBER_IDENTITY_ALREADY_LINKED は人が選び直す必要があるので再試行しない。*/
 export function useLinkMemberIdentity() {
   const { api } = useRosterContext();
   const qc = useQueryClient();
   const { toast } = useToast();
   return useMutation<member.Member, unknown, { member: member.Member; identityUserId: common.UserId }, { prev: member.MembersOverview | undefined }>({
-    mutationFn: ({ member: m, identityUserId }) =>
-      api.linkMemberIdentity(m.id, { identityUserId, version: m.version }),
+    mutationFn: async ({ member: m, identityUserId }) => {
+      try {
+        return await api.linkMemberIdentity(m.id, { identityUserId, version: m.version });
+      } catch (err) {
+        if (!isMemberVersionConflict(err)) throw err;
+        const fresh = await api.listMembersOverview();
+        const latest = fresh.members.find((x) => x.id === m.id);
+        if (!latest) throw err;
+        return api.linkMemberIdentity(m.id, { identityUserId, version: latest.version });
+      }
+    },
     onMutate: async ({ member: m, identityUserId }) => {
       await qc.cancelQueries({ queryKey: queryKeys.membersOverview() });
       const prev = setMemberIdentityInCache(qc, m.id, identityUserId);
@@ -458,7 +492,18 @@ export function useUnlinkMemberIdentity() {
   const qc = useQueryClient();
   const { toast } = useToast();
   return useMutation<member.Member, unknown, { member: member.Member }, { prev: member.MembersOverview | undefined }>({
-    mutationFn: ({ member: m }) => api.patchMember(m.id, { identityUserId: null, version: m.version }),
+    // link と同じ理由で、古い version による 409 は黙って最新 version で1回だけ再試行する。
+    mutationFn: async ({ member: m }) => {
+      try {
+        return await api.patchMember(m.id, { identityUserId: null, version: m.version });
+      } catch (err) {
+        if (!isMemberVersionConflict(err)) throw err;
+        const fresh = await api.listMembersOverview();
+        const latest = fresh.members.find((x) => x.id === m.id);
+        if (!latest) throw err;
+        return api.patchMember(m.id, { identityUserId: null, version: latest.version });
+      }
+    },
     onMutate: async ({ member: m }) => {
       await qc.cancelQueries({ queryKey: queryKeys.membersOverview() });
       const prev = setMemberIdentityInCache(qc, m.id, null);
@@ -471,37 +516,5 @@ export function useUnlinkMemberIdentity() {
     },
     onSuccess: () => toast({ kind: "success", title: "紐付けを解除しました" }),
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.membersOverview() }),
-  });
-}
-
-// ---- チャット: メッセージ削除ポリシー (RBAC-configurable delete behaviour) ----
-
-/** The workspace chat message-deletion policy (per privilege tier). Any authenticated
- *  admin may read it; the section stays read-only unless can("chat:moderate"). */
-export function useChatDeletionPolicy(): UseQueryResult<chat.DeletionPolicyResponse> {
-  const { api } = useRosterContext();
-  return useQuery({
-    queryKey: queryKeys.chatDeletionPolicy(),
-    queryFn: () => api.getChatDeletionPolicy(),
-    staleTime: 60_000,
-  });
-}
-
-/** NON-optimistic: save the deletion policy (ConfirmDialog upstream). Version-locked —
- *  the server 409s on a stale `version`; the caller re-reads and retries. */
-export function useUpdateChatDeletionPolicy() {
-  const { api } = useRosterContext();
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  return useMutation({
-    mutationFn: (req: chat.UpdateDeletionPolicyRequest) => api.updateChatDeletionPolicy(req),
-    onSuccess: (res) => {
-      qc.setQueryData(queryKeys.chatDeletionPolicy(), res);
-      toast({ kind: "success", title: "メッセージ削除ポリシーを保存しました" });
-    },
-    onError: (err) => {
-      const p = presentError(err);
-      toast({ kind: "error", title: "保存に失敗しました", description: "message" in p ? p.message : undefined });
-    },
   });
 }

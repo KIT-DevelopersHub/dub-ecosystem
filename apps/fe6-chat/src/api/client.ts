@@ -25,6 +25,7 @@ import type {
   ReadStateUpdateRequest,
   SearchHit,
   SearchMessagesRequest,
+  TeamSummary,
   UnreadSummary,
   UpdateChannelRequest,
   WsTicketResponse,
@@ -52,6 +53,10 @@ export interface ChatApiClient {
   listUnread(): Promise<UnreadSummary[]>; // subject from auth header — no ?userId= (chat review #10/#13)
   getWsTicket(id: common.ChannelId): Promise<WsTicketResponse>;
   resolveUsers(ids: common.UserId[]): Promise<identity.UserSummary[]>; // batch ≤50 (theme2 B1)
+  /** 運営チーム一覧 (member-service) — チーム単位メンションの候補 + 表示名解決に使う。 */
+  listTeams(): Promise<TeamSummary[]>;
+  /** 自分が所属するチームの id — 自分宛(チーム経由)メンションの判定に使う。 */
+  listMyTeamIds(userId: common.UserId): Promise<string[]>;
 }
 
 /** Error carrying the @dub/errors wire body so callers can map codes to UI. */
@@ -77,6 +82,9 @@ export interface HttpChatClientOptions {
 const API = "/api/v1";
 const CHAT = `${API}/chat`;
 const IDENTITY = `${API}/identity`;
+// 運営チームは member-service が単一の真実源。チームメンションはそこを読むだけで、
+// chat 側にチームを複製しない。
+const MEMBERS = `${API}/members`;
 const IDENTITY_BATCH_MAX = 50;
 
 function qs(params: Record<string, string | number | undefined>): string {
@@ -228,5 +236,22 @@ export class HttpChatClient implements ChatApiClient {
     // identity /users returns common.Paginated<UserSummary> ({ items, nextCursor }); unwrap to array.
     const res = await this.request<unknown>("GET", `${IDENTITY}/users${qs({ ids: batch.join(",") })}`);
     return unwrapItems<identity.UserSummary>(res);
+  }
+  async listTeams(): Promise<TeamSummary[]> {
+    // member-service returns { teams: Team[] }; unwrapItems also covers a bare array.
+    const res = await this.request<unknown>("GET", `${MEMBERS}/teams`);
+    if (res && typeof res === "object" && Array.isArray((res as { teams?: unknown }).teams)) {
+      return (res as { teams: TeamSummary[] }).teams;
+    }
+    return unwrapItems<TeamSummary>(res);
+  }
+  async listMyTeamIds(userId: common.UserId): Promise<string[]> {
+    if (!userId) return [];
+    // Reverse lookup 運営メンバー <- identity account. Not linked => no teams (null member).
+    const res = await this.request<{ member: { teamIds?: string[] } | null }>(
+      "GET",
+      `${MEMBERS}/people/by-identity/${encodeURIComponent(userId)}`,
+    );
+    return res?.member?.teamIds ?? [];
   }
 }
