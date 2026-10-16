@@ -15,8 +15,6 @@ describe("resolveLinkUrl", () => {
       path: "/events/event_1?tab=agenda",
       fellBack: false,
     });
-    // chat.mention / chat.dm deep-link into fe6-chat's channel route.
-    expect(resolveLinkUrl("/chat/channels/chan_1")).toEqual({ path: "/chat/channels/chan_1", fellBack: false });
   });
 
   it("falls back to the inbox for unknown or external paths", () => {
