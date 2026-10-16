@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "usage-stale",
+  "worker": "dub-demo-usage-stale",
+  "url": "https://dub-demo-usage-stale.developershub-site.workers.dev",
+  "deployedSha": "d6d20c6c",
+  "branch": "fix/usage-meter-stale-collection",
+  "actor": "ko-tarou",
+  "markers": ["fe2-usage-stale-notice"],
+  "live": true,
+  "verifiedAt": "2026-10-11T13:19:01Z",
+  "updatedAt": "2026-10-11T13:19:01Z",
+  "note": "PR #613 usage-meter stale 表示 (/usage?usage-stale=1)"
+}
