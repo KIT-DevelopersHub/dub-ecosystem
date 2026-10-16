@@ -1,8 +1,12 @@
-// NotificationInboxPage — the /notifications route. Owns filter state, mirrors
-// it to the URL, wires list paging + read operations + click-through navigation
-// (FE5 §2-1/§2-2, tests 1-8,14).
+// NotificationInboxPage — the /notifications route. Owns filter state, wires list
+// paging + read operations + click-through navigation (FE5 §2-1/§2-2, tests 1-8,14).
+// The active tab is read from the URL on first mount (deep-linkable, e.g. ?cat=chat)
+// but is NOT mirrored back to the URL as the user switches tabs: writing the URL from
+// here (raw window.history OR a router navigate that drops the client-only `cat`/`unread`
+// search params) desynced TanStack Router and silently broke the next click-through
+// navigation — the bug where タブでチャット通知を押しても実チャット画面へ遷移しなかった.
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { PageHeader, Stack } from "@dub/ui";
 import type { InboxItem } from "../contracts/notification-api";
 import { useNotificationDeps } from "../context";
@@ -10,7 +14,6 @@ import { useInbox } from "../hooks/useInbox";
 import {
   EMPTY_FILTER,
   parseInboxFilter,
-  serializeInboxFilter,
   type InboxFilter,
 } from "../lib/inbox-filter";
 import { matchesCategoryFilter } from "../lib/type-dictionary";
@@ -50,23 +53,22 @@ export function NotificationInboxPage(props: NotificationInboxPageProps): ReactN
   // Narrow the loaded items to the active tab before rendering + for the mark-all affordance.
   const visibleItems = inbox.items.filter((i) => matchesCategoryFilter(i.type, filter.category));
 
-  // Mirror filter -> URL (shareable / back-nav; test 3).
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const qs = serializeInboxFilter(filter).toString();
-    const next = qs ? `?${qs}` : window.location.pathname;
-    window.history.replaceState(null, "", next);
-  }, [filter]);
-
-  // Activating a row marks it read and opens the full-text / detail dialog (FB: the
-  // compact card truncates the body, so the full text / sender / time live in the
-  // dialog). Any in-app link is followed from a button inside the dialog, not the click.
+  // Activating a row marks it read. A notification that resolves to a concrete in-app
+  // deep-link (chat DM/@mention -> its channel, tasks/events/files -> the resource) navigates
+  // STRAIGHT THROUGH on a single click — matching the bell dropdown + demo behavior (前は
+  // チャット通知を押しても実チャット画面へ遷移しなかった). Only text-only notifications with no
+  // link fall back to the full-text detail dialog (FB: the compact card truncates the body).
   const onActivate = useCallback(
     (item: InboxItem) => {
       void inbox.markRead(item.id);
+      const target = resolveLinkUrl(itemLinkUrl(item));
+      if (target && !target.fellBack) {
+        navigate(target.path);
+        return;
+      }
       setSelected(item);
     },
-    [inbox],
+    [inbox, navigate],
   );
 
   // Follow the selected item's in-app link (from the dialog), then close.

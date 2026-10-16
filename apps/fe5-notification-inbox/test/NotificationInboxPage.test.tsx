@@ -33,7 +33,7 @@ describe("NotificationInboxPage", () => {
     });
   });
 
-  it("unread-only filter refetches and syncs the URL (test 3)", async () => {
+  it("unread-only filter refetches to only the unread items (test 3)", async () => {
     const { deps } = makeDeps();
     renderWithDeps(<NotificationInboxPage initialFilter={{ unreadOnly: false, category: "all", type: "" }} />, deps);
     await screen.findByTestId("fe5-inbox-list");
@@ -44,10 +44,9 @@ describe("NotificationInboxPage", () => {
       expect(screen.getAllByTestId("fe5-inbox-unread-dot")).toHaveLength(3);
       expect(within(screen.getByTestId("fe5-inbox-list")).getAllByRole("listitem")).toHaveLength(3);
     });
-    expect(window.location.search).toContain("unread=1");
   });
 
-  it("clicking an unread item optimistically marks read + opens the detail dialog, whose link button navigates (tests 4,8)", async () => {
+  it("clicking a linked item optimistically marks read + navigates straight to its deep-link on a single click (tests 4,8)", async () => {
     const { deps, harness } = makeDeps();
     useUnreadStore.setState({ count: 3, initialized: true });
     renderWithDeps(<NotificationInboxPage initialFilter={{ unreadOnly: false, category: "all", type: "" }} />, deps);
@@ -58,11 +57,10 @@ describe("NotificationInboxPage", () => {
       expect(screen.getByTestId("fe5-inbox-item-notif_0001")).toHaveAttribute("data-unread", "false");
     });
     expect(useUnreadStore.getState().count).toBe(2); // optimistic decrement
-    // The full-text / detail dialog opens; navigation happens from its link button, not the click.
-    const dialog = await screen.findByTestId("fe5-notif-detail-dialog");
-    expect(harness.navigate).not.toHaveBeenCalled();
-    await user.click(within(dialog).getByTestId("fe5-notif-detail-open"));
+    // A notification with a concrete in-app deep-link navigates straight through on the
+    // single click (matching the bell dropdown + demo); no detail dialog is opened.
     expect(harness.navigate).toHaveBeenCalledWith("/tasks/task_ship_fe5");
+    expect(screen.queryByTestId("fe5-notif-detail-dialog")).not.toBeInTheDocument();
   });
 
   it("feedback notification shows the resolved sender name and its full body in the detail dialog", async () => {
@@ -141,20 +139,18 @@ describe("NotificationInboxPage", () => {
     const list = () => screen.getByTestId("fe5-inbox-list");
     const user = userEvent.setup();
 
-    // メール tab -> only the mail item; genre is conveyed by the active tab + URL.
+    // メール tab -> only the mail item; genre is conveyed by the active tab.
     await user.click(screen.getByTestId("fe5-inbox-catfilter-tab-mail"));
     await waitFor(() => {
       const rows = within(list()).getAllByRole("listitem");
       expect(rows).toHaveLength(1);
     });
-    expect(window.location.search).toContain("cat=mail");
 
     // 参加届 tab -> only the participation item.
     await user.click(screen.getByTestId("fe5-inbox-catfilter-tab-participation"));
     await waitFor(() => {
       expect(within(list()).getAllByRole("listitem")).toHaveLength(1);
     });
-    expect(window.location.search).toContain("cat=participation");
 
     // アプリアップデート tab -> the two release items.
     await user.click(screen.getByTestId("fe5-inbox-catfilter-tab-app_update"));
@@ -168,14 +164,12 @@ describe("NotificationInboxPage", () => {
       expect(within(list()).getAllByRole("listitem")).toHaveLength(1);
     });
     expect(within(list()).getByTestId("fe5-inbox-item-notif_fb01")).toBeInTheDocument();
-    expect(window.location.search).toContain("cat=feedback");
 
     // チャット tab -> the two chat.mention / chat.dm items.
     await user.click(screen.getByTestId("fe5-inbox-catfilter-tab-chat"));
     await waitFor(() => {
       expect(within(list()).getAllByRole("listitem")).toHaveLength(2);
     });
-    expect(window.location.search).toContain("cat=chat");
 
     // Back to すべて (All) -> everything is visible again (all seeded items, both audiences).
     await user.click(screen.getByTestId("fe5-inbox-catfilter-tab-all"));
