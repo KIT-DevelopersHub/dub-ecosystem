@@ -1,0 +1,14 @@
+{
+  "kind": "demo-feature",
+  "slug": "lp-visits",
+  "worker": "dub-demo-lp-visits",
+  "url": "https://dub-demo-lp-visits.developershub-site.workers.dev",
+  "deployedSha": "c54ec782",
+  "branch": "feat/lp-visit-log",
+  "actor": "ko-tarou",
+  "markers": ["fe2-lp-tabs","fe2-lp-visits-screen","ログ管理"],
+  "live": true,
+  "verifiedAt": "2026-09-28T14:20:08Z",
+  "updatedAt": "2026-09-28T14:20:08Z",
+  "note": "LP訪問ログ(ログ管理タブ)"
+}
