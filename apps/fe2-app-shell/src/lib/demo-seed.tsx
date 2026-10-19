@@ -21,11 +21,11 @@
 // boot mock and surface as a normal NOT_FOUND (in-frame fallback, never a white
 // screen), so "what is seeded vs. still stubbed" stays honest.
 import type { ErrorResponse } from "@dub/errors";
-import type { auditLog, event, gantt, gateway, identity, mail, meeting, notification, task } from "@dub/types";
+import type { auditLog, auth as authTypes, event, gantt, gateway, identity, mail, meeting, notification, task } from "@dub/types";
 // Value import (namespace) for the frozen RBAC catalog served to the admin screen.
 import { identity as identityValues, appRegistry, member as memberValues } from "@dub/types";
 import { createMockFetch } from "./mock-api-client.tsx";
-import { createSlackImportSim, mockUnfurl, type ImportedChannel } from "../composition/featureEntries";
+import { buildForwardBody, createCustomEmojiSim, createSlackImportSim, demoMessageLink, mockUnfurl, seedLaterDemoPrefs, type ImportedChannel } from "../composition/featureEntries";
 
 const ORG = "org_demo";
 const ME_ID = "usr_demo";
@@ -54,6 +54,7 @@ const DEMO_PERMISSIONS: identity.PermissionKey[] = [
   "chat:moderate",
   "chat:delete_channel",
   "chat:slack_import",
+  "chat:emoji_import",
   "audit:read",
   // The real admin role holds these (identity migrations 0005 / 0017). Drive共有 の「設定」 is
   // 編集 for the demo admin; ?driveSettings=view|none previews the other two levels.
@@ -1490,7 +1491,12 @@ function createRosterStore() {
     }
   }
 
-  return { handle, addUsers };
+  /** Login account by id (アカウント発行メールの CC 解決用). */
+  function findUser(id: string): DemoRosterUser | undefined {
+    return users.find((u) => u.id === id);
+  }
+
+  return { handle, addUsers, findUser };
 }
 
 // ── transport helpers ─────────────────────────────────────────────────────────
@@ -1623,7 +1629,19 @@ function createChatStore({ addUsers }: { addUsers: (list: { id: string; displayN
   // unfurl for known hosts; none for unknown) is visible without typing anything.
   const generalMessages = [
     msg({ id: "msg_01SEEDGEN0000000000000SYS", authorId: null, body: "Channel #general created.", createdAt: "2026-08-01T00:00:00.000Z" }),
-    msg({ id: "msg_01SEEDGEN0000000000000WEL", authorId: ME_ID, body: "北陸ITカンファレンス運営チャンネルへようこそ 🎉", createdAt: "2026-08-01T00:05:00.000Z" }),
+    // Custom emoji reactions: :kit-dev: is registered from the start (image), :partyparrot:
+    // only after an admin runs 「Slack の絵文字を取り込む」 (text until then — the before/after).
+    msg({
+      id: "msg_01SEEDGEN0000000000000WEL",
+      authorId: ME_ID,
+      body: "北陸ITカンファレンス運営チャンネルへようこそ 🎉",
+      createdAt: "2026-08-01T00:05:00.000Z",
+      reactions: [
+        { emoji: "🎉", userIds: ["usr_bob", "usr_emi"] },
+        { emoji: ":kit-dev:", userIds: ["usr_bob", ME_ID] },
+        { emoji: ":partyparrot:", userIds: ["usr_emi"] },
+      ],
+    }),
     msg({
       id: "msg_01SEEDGEN0000000000000URL",
       authorId: "usr_bob",
@@ -1644,7 +1662,44 @@ function createChatStore({ addUsers }: { addUsers: (list: { id: string; displayN
       body: "<!team:team_hq> 明日の定例は 10:00 開始に変更します。<!team:team_corp> 契約書のレビューもお願いします 🙏",
       createdAt: "2026-08-01T00:14:00.000Z",
     }),
+    // メッセージリンクの展開 (Slack unfurl): 同じチャンネル / DM / 読めないメッセージへのリンク。
+    msg({
+      id: "msg_01SEEDGEN0000000000000ZUL",
+      authorId: "usr_emi",
+      body: `LP の場所はこのメッセージにまとまっています ${demoMessageLink("chn_general", "msg_01SEEDGEN0000000000000URL")}`,
+      createdAt: "2026-08-01T00:16:00.000Z",
+    }),
+    msg({
+      id: "msg_01SEEDGEN0000000000000ZUM",
+      authorId: ME_ID,
+      body: `DM で相談された件です ${demoMessageLink("chn_dm_bob", "msg_01SEEDDMB0000000000000001")} 削除されたメッセージへのリンクはこう見えます ${demoMessageLink("chn_general", "msg_01SEEDGEN000000000000GONE")}`,
+      createdAt: "2026-08-01T00:18:00.000Z",
+    }),
+    // 転送 (Slack の「メッセージを転送する」): 引用カードで表示される。
+    msg({
+      id: "msg_01SEEDGEN0000000000000ZVF",
+      authorId: "usr_bob",
+      body: buildForwardBody({
+        comment: "定例の変更、全体にも共有しておきます",
+        text: "明日の定例は 10:00 開始に変更します。",
+        authorName: "佐藤 太郎",
+        sourceChannelName: "#team-soukatsu",
+      }),
+      createdAt: "2026-08-01T00:20:00.000Z",
+    }),
   ];
+  // 「後で」: the demo admin starts with saved items, reminders and one 完了 (this device only).
+  seedLaterDemoPrefs(ME_ID, {
+    saved: [
+      { messageId: "msg_01SEEDGEN0000000000000URL", channelId: "chn_general", authorId: "usr_bob", excerpt: "LP の最新版はこちらです https://developershub.jp/conf/2026" },
+      { messageId: "msg_01SEEDDMB0000000000000001", channelId: "chn_dm_bob", authorId: "usr_bob", excerpt: "LP の文言、確認してもらえますか？急ぎではないです 🙏" },
+    ],
+    reminders: [
+      { messageId: "msg_01SEEDGEN0000000000000ZTM", channelId: "chn_general", authorId: "usr_bob", excerpt: "@統括チーム 明日の定例は 10:00 開始に変更します。", inMinutes: 180 },
+      { messageId: "msg_01SEEDGEN0000000000000UR2", channelId: "chn_general", authorId: ME_ID, excerpt: "こっちは画像なしのサイトです https://example.com/", inMinutes: 60 * 24 * 3 },
+    ],
+    completed: [{ messageId: "msg_01SEEDGEN0000000000000WEL", channelId: "chn_general", authorId: ME_ID, excerpt: "北陸ITカンファレンス運営チャンネルへようこそ 🎉" }],
+  });
   // Posted messages persist for the session (per channel) so a sent URL renders
   // its card in place; ids are minted ascending so they sort after the seed.
   const posted = new Map<string, ReturnType<typeof msg>[]>();
@@ -1673,6 +1728,8 @@ function createChatStore({ addUsers }: { addUsers: (list: { id: string; displayN
     authors: { me: ME_ID, a: "usr_bob", b: "usr_emi", disabled: "usr_ken" },
     onDone: materializeImport,
   });
+  // カスタム絵文字 (Slack): the shared fe6 simulator (two pre-imported, the rest on import).
+  const customEmoji = createCustomEmojiSim();
   const simResponse = (r: ReturnType<typeof slackImport.step>): Response =>
     r.ok ? json(r.value, r.status) : json({ error: { code: r.code, message: r.message, retryable: false } } satisfies ErrorResponse, r.status);
 
@@ -1684,6 +1741,40 @@ function createChatStore({ addUsers }: { addUsers: (list: { id: string; displayN
   ];
 
   function handle(method: string, pathname: string, url: URL, body: unknown): Response | null {
+    if (pathname.startsWith("/api/v1/chat/custom-emojis")) {
+      if (method === "GET" && pathname === "/api/v1/chat/custom-emojis") return json({ items: customEmoji.list() });
+      if (method === "POST" && pathname === "/api/v1/chat/custom-emojis/slack-import") {
+        const after = (body as { after?: unknown } | null)?.after;
+        return json(customEmoji.importStep(typeof after === "string" ? after : null));
+      }
+      const img = /^\/api\/v1\/chat\/custom-emojis\/([^/]+)\/image$/.exec(pathname);
+      if (img && method === "GET") {
+        const found = customEmoji.image(decodeURIComponent(img[1]!));
+        if (!found) return notFound(`GET ${pathname}`);
+        return new Response(found.body, { status: 200, headers: { "content-type": found.contentType, "cache-control": "private, max-age=86400" } });
+      }
+      return null;
+    }
+    {
+      // Reaction toggle (Slack-parity, incl. custom ":name:") on any demo message — mutated in
+      // place so the reaction survives a timeline refetch for the session.
+      const m = /^\/api\/v1\/chat\/messages\/([^/]+)\/reactions$/.exec(pathname);
+      if (m && method === "POST") {
+        const id = decodeURIComponent(m[1]!);
+        const emoji = (body as { emoji?: unknown } | null)?.emoji;
+        if (typeof emoji !== "string" || !emoji) return validationFailed("emoji is required");
+        const all = [...generalMessages, ...dmMessages, ...[...imported.values()].flatMap((x) => x.messages), ...[...posted.values()].flat()] as DemoMessage[];
+        const target = all.find((x) => x.id === id);
+        if (!target) return notFound(`POST ${pathname}`);
+        const me = currentAccount().id;
+        const reactions = ((target.reactions as { emoji: string; userIds: string[] }[] | undefined) ?? []).map((r) => ({ ...r, userIds: [...r.userIds] }));
+        const r = reactions.find((x) => x.emoji === emoji);
+        if (!r) reactions.push({ emoji, userIds: [me] });
+        else r.userIds = r.userIds.includes(me) ? r.userIds.filter((u) => u !== me) : [...r.userIds, me];
+        target.reactions = reactions.filter((x) => x.userIds.length > 0);
+        return json({ messageId: id, reactions: target.reactions });
+      }
+    }
     if (pathname.startsWith("/api/v1/chat/slack-import/")) {
       if (method === "GET" && pathname === "/api/v1/chat/slack-import/channels") return json({ items: slackImport.listChannels() });
       if (method === "GET" && pathname === "/api/v1/chat/slack-import/jobs") {
@@ -2080,7 +2171,7 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
   if (method === "POST") {
     // task create (カレンダーの予定追加 / マイタスク). Appended to the in-memory seed so
     // the new 予定 survives a refetch within the session.
-    if (pathname === "/api/v1/tasks") {
+    if (pathname === "/api/v1/tasks" || pathname === "/api/v1/tasks/calendar-events") {
       const b = (body ?? {}) as Partial<task.CreateTaskRequest>;
       if (typeof b.title !== "string" || !b.title.trim()) return notFound(`POST ${pathname}`);
       const now = new Date().toISOString();
@@ -2203,7 +2294,7 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
     // Detail-panel edit (title/status/priority/担当/チーム/開始日/期日). Updates the task and,
     // when the dates change, mirrors them onto the gantt row so the BAR moves immediately.
     {
-      const id = seg(/^\/api\/v1\/tasks\/([^/]+)$/);
+      const id = seg(/^\/api\/v1\/tasks\/(?:calendar-events\/)?([^/]+)$/);
       if (id) {
         const t = TASKS.find((x) => x.id === id);
         if (!t) return notFound(`PATCH ${pathname}`);
@@ -2231,7 +2322,7 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
   // task archive (カレンダーの予定削除). task-service soft-deletes; the demo drops the row
   // so every list (calendar / マイタスク) stops showing it.
   if (method === "DELETE") {
-    const id = seg(/^\/api\/v1\/tasks\/([^/]+)$/);
+    const id = seg(/^\/api\/v1\/tasks\/(?:calendar-events\/)?([^/]+)$/);
     if (id) {
       const i = TASKS.findIndex((x) => x.id === id);
       if (i < 0) return notFound(`DELETE ${pathname}`);
@@ -3017,8 +3108,16 @@ function createMembersStore() {
     member_5: ["やまだ", "さぶろう"],
     member_6: ["たむら", "み"],
   };
+  // Gmail (参加届から流入) の seed。アカウント発行メールの確認用: 高岡 は紐付け済み(行から再送)、
+  // 鈴木 一郎 / 黒川 誠 は未紐付け(紐付け直後に送信確認が出る)。
+  const GMAIL: Record<string, string> = {
+    member_1: "takaoka.demo@gmail.com",
+    member_3: "suzuki.ichiro@gmail.com",
+    member_h2: "kurokawa.dev@gmail.com",
+  };
   for (const mem of members) {
     const kana = KANA[mem.id];
+    if (GMAIL[mem.id]) mem.gmail = GMAIL[mem.id]!;
     if (kana) {
       mem.lastNameKana = kana[0];
       mem.firstNameKana = kana[1];
@@ -3426,7 +3525,51 @@ function createMembersStore() {
     return null;
   }
 
-  return { handle };
+  /** 運営メンバー linked to a login (アカウント発行メールの宛先解決用). */
+  function findByIdentity(identityUserId: string): DemoMember | undefined {
+    return members.find((x) => x.identityUserId === identityUserId);
+  }
+
+  // アカウント設定 (GET/POST /api/v1/me/participation): ログイン中アカウントに紐付いた名簿の
+  // 行そのものを読み書きする (member-service と同じく 本人の情報 + 連絡先 だけ編集可)。
+  function selfEntry(identityUserId: string, method: string, body: any): Response {
+    let mem = findByIdentity(identityUserId);
+    if (method === "POST") {
+      const r = memberValues.parsePersonProfilePatch((body ?? {}) as Record<string, unknown>);
+      if (r.errors.length > 0) {
+        return json({ error: { code: "VALIDATION_FAILED", message: "invalid", retryable: false } } satisfies ErrorResponse, 400);
+      }
+      if (!mem) {
+        mem = {
+          ...memberValues.emptyPersonProfile(),
+          id: nid("member"), orgId: ORG, name: "", roleTitle: null, status: "added", teamIds: [],
+          identityUserId, leaderId: null, contact: null,
+          sortOrder: (members.length + 1) * 1024, version: 1, createdAt: isoNow(), updatedAt: isoNow(),
+        };
+        members.push(mem);
+      }
+      Object.assign(mem, r.value);
+      if (body?.contact !== undefined) mem.contact = typeof body.contact === "string" && body.contact.trim() ? body.contact.trim() : null;
+      mem.name = [mem.lastName, mem.firstName].filter((x) => !!x).join(" ") || mem.name || (mem.gmail ?? mem.schoolEmail ?? "").split("@")[0] || "メンバー";
+      mem.version += 1;
+      mem.updatedAt = isoNow();
+    }
+    if (!mem) return json({ ...memberValues.emptyPersonProfile(), contact: null, operations: null });
+    const leader = mem.leaderId ? members.find((x) => x.id === mem!.leaderId) : undefined;
+    return json({
+      ...memberValues.pickPersonProfile(mem),
+      contact: mem.contact,
+      operations: {
+        name: mem.name,
+        roleTitle: mem.roleTitle,
+        status: mem.status,
+        teams: teams.filter((t) => mem!.teamIds.includes(t.id)).map((t) => ({ id: t.id, name: t.name, color: t.color })),
+        leaderName: leader?.name ?? null,
+      },
+    });
+  }
+
+  return { handle, findByIdentity, selfEntry };
 }
 
 // ── LP管理 → 流入URL / ログ管理 ────────────────────────────────────────────────
@@ -4254,9 +4397,47 @@ export function createDemoFetch(): typeof fetch {
     // success (204) so the 設定 → パスワード変更 flow is exercisable end-to-end offline.
     // Nothing is persisted — the demo session is stateless for credentials.
     if (method === "POST" && url.pathname === "/api/v1/me/password") return json(null, 204);
+    // アカウント設定の「本人の情報 / 運営での情報」= 名簿の自分の行。
+    if ((method === "GET" || method === "POST") && url.pathname === "/api/v1/me/participation") {
+      return membersStore.selfEntry(currentMe().user.id, method, parsedBody);
+    }
 
     // Registering a meeting takes seconds against Google; keep 「作成中…」 visible like production.
     if (method === "POST" && url.pathname === "/api/v1/meetings") await new Promise((r) => setTimeout(r, 3_000));
+
+    // アカウント発行メール (gateway-owned): member Gmail (to) + login (cc). Nothing is sent.
+    {
+      const am = /^\/api\/v1\/admin\/users\/([^/]+)\/account-mail$/.exec(url.pathname);
+      if (am && method === "POST") {
+        const uid = decodeURIComponent(am[1]!);
+        const linked = membersStore.findByIdentity(uid);
+        const gmail = (linked?.gmail ?? "").trim();
+        if (!linked || !gmail) return problem("VALIDATION_FAILED", "運営メンバーの Gmail が登録されていません", 400);
+        const res: authTypes.AdminSendAccountMailResponse = {
+          ok: true,
+          to: gmail,
+          cc: roster.findUser(uid)?.email ?? "",
+          appUrl: "https://app.developershub.jp",
+          passwordSource: "existing",
+          messageId: `demo_msg_${Date.now()}`,
+        };
+        return json(res);
+      }
+      // Admin password issue / view (メール名簿の右ペイン): generated on demand, never stored.
+      const pw = /^\/api\/v1\/admin\/users\/([^/]+)\/password$/.exec(url.pathname);
+      if (pw && method === "POST") {
+        const generated = !(parsedBody as authTypes.AdminSetPasswordRequest | undefined)?.password;
+        const res: authTypes.AdminSetPasswordResponse = generated
+          ? { ok: true, password: `Demo-${Math.random().toString(36).slice(2, 10)}` }
+          : { ok: true };
+        return json(res);
+      }
+      if (pw && method === "GET") {
+        const uid = decodeURIComponent(pw[1]!);
+        const res: authTypes.AdminViewPasswordResponse = { userId: uid, email: roster.findUser(uid)?.email ?? "", password: "Demo-pass-1234" };
+        return json(res);
+      }
+    }
 
     const hit =
       roster.handle(method, url.pathname, url, parsedBody) ??
