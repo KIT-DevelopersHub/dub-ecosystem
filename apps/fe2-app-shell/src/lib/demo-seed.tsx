@@ -4816,7 +4816,11 @@ function createLpSiteConfigStore(deps: {
   proposals: { enabled: boolean; updatedAt: string | null };
 }) {
   let publishedLayout = lpValues.defaultLayout();
-  let draftJson: unknown = null;
+  // LOCAL-ONLY（連動の確認用・push しない）: 下書きを最初から v3.6 にして、開いてすぐ連動を試せるようにする。
+  let draftJson: unknown = {
+    layout: lpValues.defaultLayout(),
+    release: { versionId: "v3.6", ticketsEnabled: false, ticketsCtaEnabled: false, proposalsEnabled: false },
+  };
   let revision = 0;
   let draftUpdatedAt: string | null = null;
   let publishedAt: string | null = null;
