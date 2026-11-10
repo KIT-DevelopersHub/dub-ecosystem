@@ -4,7 +4,9 @@
   "private": true,
   "description": "FE5 — notification inbox / preferences / header bell. FeatureModule for the admin SPA (FE2). Renders and operates on notification-service contracts via @dub/api-client; owns no server or data.",
   "type": "module",
-  "sideEffects": ["*.css"],
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     ".": {
       "types": "./src/index.ts",
@@ -19,10 +21,13 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@dub/types": "workspace:*",
-    "@dub/tokens": "workspace:*",
+    "@astryxdesign/core": "0.7.11",
+    "@astryxdesign/theme-neutral": "0.7.11",
     "@dub/errors": "workspace:*",
-    "@dub/ui": "workspace:*"
+    "@dub/tokens": "workspace:*",
+    "@dub/types": "workspace:*",
+    "@dub/ui": "workspace:*",
+    "@stylexjs/stylex": "^0.19.0"
   },
   "peerDependencies": {
     "react": "^18.3.1",
@@ -41,6 +46,8 @@
     "jsdom": "^25.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-dom19": "npm:react-dom@19.2.0",
+    "react19": "npm:react@19.2.0",
     "typescript": "^5.7.2",
     "vite": "^5.4.11",
     "vitest": "^2.1.8",

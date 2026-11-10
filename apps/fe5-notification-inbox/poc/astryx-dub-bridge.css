@@ -1,0 +1,32 @@
+/* Astryx tokens -> @dub/tokens. @dub/tokens stays the single source of truth;
+   dark mode follows because both use :root[data-theme="dark"]. */
+@layer astryx-theme {
+  :root {
+    --color-accent: var(--dub-color-brand-500);
+    --color-on-accent: var(--dub-color-text-inverse);
+    --color-text-primary: var(--dub-color-text-primary);
+    --color-text-secondary: var(--dub-color-text-secondary);
+    --color-text-accent: var(--dub-color-text-link);
+    --color-background-body: var(--dub-color-surface-base);
+    --color-background-surface: var(--dub-color-surface-raised);
+    --color-background-card: var(--dub-color-surface-raised);
+    --color-background-popover: var(--dub-color-surface-overlay);
+    --color-background-muted: var(--dub-color-surface-sunken);
+    --color-border: var(--dub-color-border-default);
+    --color-border-emphasized: var(--dub-color-border-strong);
+    --spacing-0: var(--dub-space-0);
+    --spacing-1: var(--dub-space-1);
+    --spacing-2: var(--dub-space-2);
+    --spacing-3: var(--dub-space-3);
+    --spacing-4: var(--dub-space-4);
+    --spacing-5: var(--dub-space-5);
+    --spacing-6: var(--dub-space-6);
+    --spacing-8: var(--dub-space-8);
+    --spacing-10: var(--dub-space-10);
+    --spacing-12: var(--dub-space-12);
+    --spacing-16: var(--dub-space-16);
+    --radius-element: var(--dub-radius-md);
+    --radius-container: var(--dub-radius-lg);
+    --radius-full: var(--dub-radius-full);
+  }
+}
