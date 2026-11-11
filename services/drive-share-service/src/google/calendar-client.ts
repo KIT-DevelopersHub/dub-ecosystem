@@ -71,8 +71,9 @@ export interface CalendarAclRule {
 export interface CalendarClient {
   createCalendar(summary: string, timeZone: string): Promise<{ id: string }>;
   listAcl(calendarId: string): Promise<CalendarAclRule[]>;
-  /** Share the calendar read-only with one address. */
-  insertAcl(calendarId: string, email: string): Promise<{ id: string }>;
+  /** Share the calendar read-only with one address. Google mails the "shared with you" notice only
+   *  with `sendNotifications: true`; omitted = no mail. */
+  insertAcl(calendarId: string, email: string, opts?: { sendNotifications?: boolean }): Promise<{ id: string }>;
   /** Idempotent: an already-removed rule is success. */
   deleteAcl(calendarId: string, ruleId: string): Promise<void>;
   /** Creates the event with a new Google Meet link. With `input.id`, an existing event of that
@@ -201,10 +202,11 @@ export function createGoogleCalendarClient(deps: { token: TokenProvider; fetchIm
       return rules;
     },
 
-    async insertAcl(calendarId, email) {
-      // sendNotifications stays at Google's default (true): the share mail carries the
-      // "add this calendar" link members use to show it in their own calendar list.
-      const res = await call(`${cal(calendarId)}/acl`, {
+    async insertAcl(calendarId, email, opts) {
+      // Always explicit: Google's default (true) mails on every insert, re-shares included.
+      const url = new URL(`${cal(calendarId)}/acl`);
+      url.searchParams.set("sendNotifications", opts?.sendNotifications ? "true" : "false");
+      const res = await call(url.toString(), {
         method: "POST",
         body: JSON.stringify({ role: "reader", scope: { type: "user", value: email } }),
       });

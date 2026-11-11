@@ -74,6 +74,12 @@ export interface MeetingStore {
   listAcl(orgId: string, calendarId: string): Promise<MeetingAclRow[]>;
   putAcl(row: MeetingAclRow): Promise<void>;
   removeAcl(orgId: string, calendarId: string, email: string): Promise<void>;
+  /** Records that `email` gets the share mail for `calendarId`. true = first time ever (send it);
+   *  false = already recorded (a re-share after removal, a repair or a retry: no mail). Survives
+   *  removeAcl on purpose. */
+  claimAclNotice(orgId: string, calendarId: string, email: string, at: string): Promise<boolean>;
+  /** Undo a claim whose share Google certainly refused (no mail went out). */
+  releaseAclNotice(orgId: string, calendarId: string, email: string): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -277,6 +283,19 @@ export function createD1MeetingStore(db: DbClient): MeetingStore {
         orgId, calendarId, email,
       );
     },
+    async claimAclNotice(orgId, calendarId, email, at) {
+      const r = await db.run(
+        `INSERT OR IGNORE INTO driveshare_meeting_calendar_acl_notice (org_id, calendar_id, email, notified_at) VALUES (?, ?, ?, ?)`,
+        orgId, calendarId, email, at,
+      );
+      return r.meta.changes > 0;
+    },
+    async releaseAclNotice(orgId, calendarId, email) {
+      await db.run(
+        `DELETE FROM driveshare_meeting_calendar_acl_notice WHERE org_id = ? AND calendar_id = ? AND email = ?`,
+        orgId, calendarId, email,
+      );
+    },
   };
 }
 
@@ -288,6 +307,7 @@ export function createInMemoryMeetingStore(): MeetingStore & {
   meetings: Map<string, MeetingRow>;
   invites: Map<string, MeetingInviteRow[]>;
   acl: MeetingAclRow[];
+  notices: Set<string>;
 } {
   const calendars: MeetingCalendarRow[] = [];
   const meetings = new Map<string, MeetingRow>();
@@ -296,6 +316,7 @@ export function createInMemoryMeetingStore(): MeetingStore & {
     meetings,
     invites,
     acl: [] as MeetingAclRow[],
+    notices: new Set<string>(),
     async getCalendar(orgId: string, targetId: string, accountId: string) {
       const c = calendars.find((r) => r.orgId === orgId && r.targetId === targetId && r.accountId === accountId);
       return c ? { ...c } : null;
@@ -361,6 +382,15 @@ export function createInMemoryMeetingStore(): MeetingStore & {
     },
     async removeAcl(orgId: string, calendarId: string, email: string) {
       store.acl = store.acl.filter((r) => !(r.orgId === orgId && r.calendarId === calendarId && r.email === email));
+    },
+    async claimAclNotice(orgId: string, calendarId: string, email: string) {
+      const k = `${orgId} ${calendarId} ${email}`;
+      if (store.notices.has(k)) return false;
+      store.notices.add(k);
+      return true;
+    },
+    async releaseAclNotice(orgId: string, calendarId: string, email: string) {
+      store.notices.delete(`${orgId} ${calendarId} ${email}`);
     },
   };
   return store;

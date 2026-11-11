@@ -16,11 +16,13 @@ export interface MockCalendarState {
   deleted: Set<string>;
   /** Meet links made open to anyone (openMeet). */
   openMeets: Set<string>;
+  /** "calendarId email" of every share mail Google would have sent (insertAcl with sendNotifications). */
+  notices: string[];
   seq: number;
 }
 
 export function createMockCalendarState(): MockCalendarState {
-  return { calendars: new Map(), deleted: new Set(), openMeets: new Set(), seq: 0 };
+  return { calendars: new Map(), deleted: new Set(), openMeets: new Set(), notices: [], seq: 0 };
 }
 
 /** `state` is injectable so a deployed mock keeps its calendars across requests in one isolate
@@ -61,8 +63,9 @@ export function createMockCalendarClient(state: MockCalendarState = createMockCa
     async listAcl(calendarId) {
       return calendarOf(calendarId).acl.map((r) => ({ ...r }));
     },
-    async insertAcl(calendarId, email) {
+    async insertAcl(calendarId, email, opts) {
       const c = calendarOf(calendarId);
+      if (opts?.sendNotifications) state.notices.push(`${calendarId} ${email.toLowerCase()}`);
       const id = `user:${email}`;
       if (!c.acl.some((r) => r.id === id)) c.acl.push({ id, role: "reader", email: email.toLowerCase() });
       return { id };

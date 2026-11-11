@@ -211,3 +211,23 @@ CREATE TABLE driveshare_google_api_usage (
 );
 `.trim(),
 };
+
+// Physical twin: infra/d1/migrations/driveshare/0006_meeting_calendar_acl_notice.sql (lockstep test).
+// Who already got the "calendar shared with you" mail per calendar. Unlike the ACL ledger it keeps
+// rows after an unshare, so a re-share never mails twice. Seeded from the ledger: every share made
+// before this was inserted with Google's default sendNotifications=true, i.e. already mailed.
+export const DRIVESHARE_MEETING_ACL_NOTICE_MIGRATION: Migration = {
+  namespace: "driveshare",
+  id: "0006_meeting_calendar_acl_notice",
+  up: `
+CREATE TABLE driveshare_meeting_calendar_acl_notice (
+  org_id      TEXT NOT NULL,
+  calendar_id TEXT NOT NULL,
+  email       TEXT NOT NULL,
+  notified_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, calendar_id, email)
+);
+INSERT OR IGNORE INTO driveshare_meeting_calendar_acl_notice (org_id, calendar_id, email, notified_at)
+  SELECT org_id, calendar_id, email, '' FROM driveshare_meeting_calendar_acl;
+`.trim(),
+};

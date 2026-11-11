@@ -156,8 +156,10 @@ to the system admin role only.
   `POST /meetings/sync` → `withoutGoogleAccount`.
 - **Calendar sharing**: a role calendar is shared read-only (ACL `reader`) with that role's
   members only; the 全体 calendar with every active member. Google mails each new reader an
-  "add this calendar" link, so members get it only for their own roles. Someone who leaves a role
-  loses that share on the next sync (no mail). Attendees see their own meetings on their main
+  "add this calendar" link, so members get it only for their own roles, and only the first time
+  they get that calendar (`driveshare_meeting_calendar_acl_notice`): re-shares after leaving and
+  rejoining, repairs and retries are silent. Someone who leaves a role loses that share on the
+  next sync (no mail). Attendees see their own meetings on their main
   calendar regardless.
 - **Recurrence**: RRULE in `Asia/Tokyo` — weekly / biweekly / monthly_weekday (第N X曜日 of the
   first occurrence; a 5th weekday means the last one, `-1`), optional `until` (inclusive JST date).

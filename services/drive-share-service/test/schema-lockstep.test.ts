@@ -4,12 +4,13 @@
 // whitespace so only DDL changes trip the guard.
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
-import { DRIVESHARE_ATTENDANCE_MIGRATION, DRIVESHARE_GOOGLE_API_USAGE_MIGRATION, DRIVESHARE_GOOGLE_ACCOUNT_MIGRATION, DRIVESHARE_MEETINGS_MIGRATION, DRIVESHARE_SCHEMA_MIGRATION } from "../src/schema";
+import { DRIVESHARE_ATTENDANCE_MIGRATION, DRIVESHARE_MEETING_ACL_NOTICE_MIGRATION, DRIVESHARE_GOOGLE_API_USAGE_MIGRATION, DRIVESHARE_GOOGLE_ACCOUNT_MIGRATION, DRIVESHARE_MEETINGS_MIGRATION, DRIVESHARE_SCHEMA_MIGRATION } from "../src/schema";
 
 const PHYSICAL_SQL_PATH = new URL("../../../infra/d1/migrations/driveshare/0001_init.sql", import.meta.url);
 const GOOGLE_ACCOUNT_SQL_PATH = new URL("../../../infra/d1/migrations/driveshare/0002_google_account.sql", import.meta.url);
 const ATTENDANCE_SQL_PATH = new URL("../../../infra/d1/migrations/driveshare/0004_meeting_attendance.sql", import.meta.url);
 const GOOGLE_API_USAGE_SQL_PATH = new URL("../../../infra/d1/migrations/driveshare/0005_google_api_usage.sql", import.meta.url);
+const ACL_NOTICE_SQL_PATH = new URL("../../../infra/d1/migrations/driveshare/0006_meeting_calendar_acl_notice.sql", import.meta.url);
 const MEETINGS_SQL_PATH = new URL("../../../infra/d1/migrations/driveshare/0003_meetings.sql", import.meta.url);
 
 function normalizeDdl(sql: string): string {
@@ -47,5 +48,10 @@ describe("schema.ts <-> physical migration lockstep", () => {
   it("google api usage schema const equals infra/d1/migrations/driveshare/0005_google_api_usage.sql", () => {
     const physical = readFileSync(GOOGLE_API_USAGE_SQL_PATH, "utf8");
     expect(normalizeDdl(DRIVESHARE_GOOGLE_API_USAGE_MIGRATION.up)).toBe(normalizeDdl(physical));
+  });
+
+  it("acl notice schema const equals infra/d1/migrations/driveshare/0006_meeting_calendar_acl_notice.sql", () => {
+    const physical = readFileSync(ACL_NOTICE_SQL_PATH, "utf8");
+    expect(normalizeDdl(DRIVESHARE_MEETING_ACL_NOTICE_MIGRATION.up)).toBe(normalizeDdl(physical));
   });
 });

@@ -3,7 +3,8 @@
 // account (created lazily, named after the role / 全体); every meeting is an event on its target's
 // calendar with a Meet link and the target's members as attendees. A target calendar is shared
 // read-only with that target's members only (the 全体 one with every active member), so each member
-// gets the "add this calendar" mail just for their own roles.
+// gets the "add this calendar" mail just for their own roles — and once per calendar: a re-share,
+// repair or retry is silent (driveshare_meeting_calendar_acl_notice).
 //
 // Invite / share address per member: the 名簿 Gmail. A member without one (hasGoogle false) and the
 // shared group / bot addresses (NON_PERSONAL_LOCAL_PARTS) are left out of both: they have no Google
@@ -169,7 +170,7 @@ function budgeted(client: CalendarClient, limit: number, deadline = Infinity): C
     exhausted: () => hit,
     createCalendar: async (s, tz) => (spend(), client.createCalendar(s, tz)),
     listAcl: async (c) => (spend(), client.listAcl(c)),
-    insertAcl: async (c, e) => (spend(), client.insertAcl(c, e)),
+    insertAcl: async (c, e, o) => (spend(), client.insertAcl(c, e, o)),
     deleteAcl: async (c, r) => (spend(), client.deleteAcl(c, r)),
     insertEvent: async (c, i) => (spend(), client.insertEvent(c, i)),
     getEvent: async (c, e) => (spend(), client.getEvent(c, e)),
@@ -410,6 +411,29 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
     return end === null || nowMs < end + ENDED_SYNC_GRACE_MS;
   };
 
+  /** Share one calendar with one address, mailing the "shared with you" notice only the first time
+   *  that address ever gets this calendar. The claim comes before the insert, so concurrent runs and
+   *  a retry after an unclear failure (Google may have shared and mailed) never mail twice. Only a
+   *  limit — Google certainly refused, nothing was mailed — gives the notice back for the retry. */
+  async function shareOnce(cal: CalendarClient, calendarId: string, email: string): Promise<{ id: string }> {
+    let notify: boolean;
+    try {
+      notify = await store.claimAclNotice(orgId, calendarId, email, deps.now());
+    } catch (err) {
+      // No record = no mail: a missing notice beats a repeated one.
+      notify = false;
+      log("meeting_calendar_acl_notice_claim_failed", { calendarId, message: err instanceof Error ? err.message : String(err) });
+    }
+    try {
+      return await cal.insertAcl(calendarId, email, { sendNotifications: notify });
+    } catch (err) {
+      if (notify && (err instanceof BudgetExhausted || isCalendarQuota(err))) {
+        await store.releaseAclNotice(orgId, calendarId, email).catch(() => undefined);
+      }
+      throw err;
+    }
+  }
+
   /** Share one calendar read-only with exactly `desired` (plus whatever was shared by hand). `st` is
    *  updated in place, so the caller saves what was learned even when this throws. */
   async function reconcileAcl(
@@ -438,7 +462,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         key: `add:${email}`,
         email,
         op: async () => {
-          const rule = await cal.insertAcl(calendarId, email);
+          const rule = await shareOnce(cal, calendarId, email);
           await store.putAcl({ orgId, calendarId, email, ruleId: rule.id });
         },
       });
