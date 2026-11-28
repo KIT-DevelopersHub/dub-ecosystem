@@ -199,7 +199,7 @@ export function EventHubOverview({
           <Fact
             icon="clock"
             label="本番まで"
-            value={days === null ? null : days === 0 ? "今日" : `あと ${days} 日`}
+            value={days === null ? null : days < 0 ? "開催済み" : days === 0 ? "今日" : `あと ${days} 日`}
             testId="fe3-overview-fact-countdown"
           />
         </div>
@@ -215,14 +215,14 @@ export function EventHubOverview({
               onClick={() => nav.navigate(l.href)}
               data-testid={`fe3-overview-app-${l.id}`}
             >
-              <span className={styles.appIcon}>
-                <Icon name={l.icon} />
+              <span className={styles.appTop}>
+                <span className={styles.appIcon}>
+                  <Icon name={l.icon} />
+                </span>
+                <Badge tone={l.scoped ? "brand" : "neutral"}>{l.scoped ? "このイベント" : "全体"}</Badge>
               </span>
-              <span className={styles.appText}>
-                <span className={styles.appLabel}>{l.label}</span>
-                <span className={styles.appDesc}>{l.desc}</span>
-              </span>
-              <Badge tone={l.scoped ? "brand" : "neutral"}>{l.scoped ? "このイベント" : "全体"}</Badge>
+              <span className={styles.appLabel}>{l.label}</span>
+              <span className={styles.appDesc}>{l.desc}</span>
             </button>
           ))}
         </div>

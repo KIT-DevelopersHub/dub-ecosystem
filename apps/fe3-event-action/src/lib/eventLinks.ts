@@ -19,7 +19,7 @@ export function eventAppLinks(eventId: common.EventId): EventAppLink[] {
     {
       id: "gantt",
       label: "ガント",
-      desc: "このイベントの日程",
+      desc: "日程と進み具合",
       icon: "clock",
       href: `${eventRoutes.tasks(eventId)}/gantt`,
       scoped: true,
@@ -27,7 +27,7 @@ export function eventAppLinks(eventId: common.EventId): EventAppLink[] {
     {
       id: "tasks",
       label: "タスク",
-      desc: "このイベントのタスク",
+      desc: "担当と期限",
       icon: "check-square",
       href: eventRoutes.tasks(eventId),
       scoped: true,
@@ -35,7 +35,7 @@ export function eventAppLinks(eventId: common.EventId): EventAppLink[] {
     {
       id: "chat",
       label: "チャット",
-      desc: "このイベントのやりとり",
+      desc: "運営のやりとり",
       icon: "message-square",
       href: chatHref(eventId),
       scoped: true,
@@ -43,7 +43,7 @@ export function eventAppLinks(eventId: common.EventId): EventAppLink[] {
     {
       id: "calendar",
       label: "カレンダー",
-      desc: "予定（全体）",
+      desc: "運営全体の予定",
       icon: "calendar",
       href: "/calendar",
       scoped: false,
@@ -51,7 +51,7 @@ export function eventAppLinks(eventId: common.EventId): EventAppLink[] {
     {
       id: "mail",
       label: "メール",
-      desc: "運営メール（全体）",
+      desc: "運営メールの送受信",
       icon: "inbox",
       href: "/mail",
       scoped: false,
@@ -59,7 +59,7 @@ export function eventAppLinks(eventId: common.EventId): EventAppLink[] {
     {
       id: "members",
       label: "運営メンバー",
-      desc: "メンバーとチーム（全体）",
+      desc: "メンバーとチーム",
       icon: "users",
       href: "/members",
       scoped: false,
@@ -67,12 +67,11 @@ export function eventAppLinks(eventId: common.EventId): EventAppLink[] {
   ];
 }
 
-/** Whole days from `now` until the event starts; null when unknown or already started. */
+/** Whole days from `now` until the event starts (negative once past); null when unknown. */
 export function daysUntil(startsAt: string | null, now: Date = new Date()): number | null {
   if (!startsAt) return null;
   const t = new Date(startsAt).getTime();
   if (Number.isNaN(t)) return null;
   const diff = t - now.getTime();
-  if (diff < 0) return null;
-  return Math.ceil(diff / 86_400_000);
+  return diff < 0 ? Math.floor(diff / 86_400_000) : Math.ceil(diff / 86_400_000);
 }

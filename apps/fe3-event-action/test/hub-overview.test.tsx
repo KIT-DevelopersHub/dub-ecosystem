@@ -26,9 +26,9 @@ describe("eventAppLinks", () => {
 
 describe("daysUntil", () => {
   const now = new Date("2026-08-01T00:00:00Z");
-  it("counts whole days ahead and hides past / missing dates", () => {
+  it("counts whole days ahead, goes negative once past, null when unknown", () => {
     expect(daysUntil("2026-08-05T00:00:00Z", now)).toBe(4);
-    expect(daysUntil("2026-07-30T00:00:00Z", now)).toBeNull();
+    expect(daysUntil("2026-07-30T00:00:00Z", now)).toBeLessThan(0);
     expect(daysUntil(null, now)).toBeNull();
     expect(daysUntil("not a date", now)).toBeNull();
   });
