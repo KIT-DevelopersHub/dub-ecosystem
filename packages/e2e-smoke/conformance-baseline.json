@@ -43,17 +43,23 @@
   },
   "chat-service": {
     "missingInSpec": [
+      "DELETE /chat/events/{}/slack-bots/{}",
       "GET /chat/custom-emojis",
       "GET /chat/custom-emojis/{}/image",
+      "GET /chat/events/{}/slack-bots",
+      "GET /chat/slack-bots/channels",
       "GET /chat/slack-import/channels",
       "GET /chat/slack-import/jobs",
       "GET /chat/slack-import/jobs/{}",
       "GET /chat/times/preview",
       "POST /chat/custom-emojis/slack-import",
+      "POST /chat/events/{}/slack-bots",
+      "POST /chat/events/{}/slack-bots/{}/send",
       "POST /chat/slack-import/jobs",
       "POST /chat/slack-import/jobs/{}/step",
       "POST /chat/times/bulk",
-      "POST /internal/events-async"
+      "POST /internal/events-async",
+      "PUT /chat/events/{}/slack-bots/{}"
     ],
     "missingInCode": []
   },
