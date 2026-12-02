@@ -353,6 +353,4 @@ export interface AppDeps {
   newActionId: () => common.ActionId;
   /** AI digest + Q&A (#879). Absent => feature OFF (same as enabled:false). */
   digest?: import("./digest/types").DigestDeps;
-  /** 定例 Meeting アプリ (/events/:id/teirei)。Absent => those routes answer 412. */
-  teirei?: import("./teirei").Teirei;
 }

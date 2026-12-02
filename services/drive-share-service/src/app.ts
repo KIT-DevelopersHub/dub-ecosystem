@@ -19,6 +19,7 @@ import type { MeetingsService } from "./meetings-service";
 import type { AttendanceService } from "./attendance-service";
 import type { GoogleLinkService } from "./google-link";
 import type { RoleFollowService } from "./role-follow";
+import type { TeireiService } from "./teirei-service";
 import { POLICY_TABLE } from "./policy-table";
 import type {
   CompleteGoogleConnectRequest,
@@ -48,6 +49,8 @@ export interface AppDeps {
   /** Role follow (called synchronously by identity) + the role-grant backfill. Lazy, like meetings. Absent (tests that
    *  do not exercise it) = those two routes answer 503. */
   roleFollow?: () => RoleFollowService;
+  /** 定例 Meeting (/meetings/teirei): カレンダーの定例 × Drive の議事録・資料。Absent = those routes answer 503. */
+  teirei?: () => TeireiService;
 }
 
 type Vars = PolicyGateVars;
@@ -189,6 +192,26 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   );
 
   // ---- カレンダー > ミーティング (gateway segment /meetings; same shared Google account) ----
+  // ---- 定例 Meeting (/meetings/teirei, app:teirei:*) — registered before /meetings/:id ----
+  const teireiSvc = (): TeireiService => {
+    if (!deps.teirei) throw errors.upstreamUnavailable("teirei");
+    return deps.teirei();
+  };
+  app.get("/meetings/teirei", async (c) => c.json(await teireiSvc().list()));
+  app.put("/meetings/teirei/:meetingId/settings", async (c) =>
+    c.json(await teireiSvc().updateSettings(c.req.param("meetingId"), await parseBody<unknown>(c), c.get("userId"))),
+  );
+  app.post("/meetings/teirei/:meetingId/docs/:date/:kind", async (c) =>
+    c.json(await teireiSvc().create(c.req.param("meetingId"), c.req.param("date"), c.req.param("kind"), await parseBody<unknown>(c), c.get("userId")), 201),
+  );
+  app.put("/meetings/teirei/:meetingId/docs/:date/:kind", async (c) =>
+    c.json(await teireiSvc().link(c.req.param("meetingId"), c.req.param("date"), c.req.param("kind"), await parseBody<unknown>(c), c.get("userId"))),
+  );
+  app.delete("/meetings/teirei/:meetingId/docs/:date/:kind", async (c) => {
+    await teireiSvc().unlink(c.req.param("meetingId"), c.req.param("date"), c.req.param("kind"));
+    return c.body(null, 204);
+  });
+
   app.get("/meetings", async (c) => c.json(await (await deps.meetings()).list()));
 
   app.get("/meetings/targets", async (c) => c.json(await (await deps.meetings()).targets(c.get("userId"))));

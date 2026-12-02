@@ -130,8 +130,7 @@ describe("route coverage (POLICY_TABLE <-> router)", () => {
 // `event:admin`, which organizer holds, so organizers could always archive an event.
 // The last three rows are not system roles but the key shapes worth freezing separately.
 const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
-  // 0042_teirei_app_perms.sql: 定例 Meeting (未公開アプリ) は admin にだけ付与。
-  admin: [...FULL, "app:teirei:view", "app:teirei:edit"],
+  admin: [...FULL],
   maintainer: [...FULL],
   organizer: [...FULL],
   member: [...VIEWER],
@@ -192,18 +191,6 @@ const ADMIN_ONLY = ["DELETE /events/:id", "POST /events/:id/digest/run"];
 // Not reachable by ANY role: INTERNAL is a different axis from permissions entirely.
 const INTERNAL_ROUTES = ["GET /health"];
 
-// 定例 Meeting (app:teirei:* + event:read)。未公開アプリなので admin だけ (identity 0042)。
-const TEIREI = [
-  "DELETE /events/:id/teirei/:meetingId",
-  "DELETE /events/:id/teirei/:meetingId/sessions/:sessionId",
-  "GET /events/:id/teirei",
-  "GET /events/:id/teirei/:meetingId/sessions",
-  "POST /events/:id/teirei",
-  "POST /events/:id/teirei/:meetingId/sessions",
-  "PUT /events/:id/teirei/:meetingId",
-  "PUT /events/:id/teirei/:meetingId/sessions/:sessionId",
-];
-
 const FULL_SURFACE = [...READS, ...WRITES, ...ADMIN_ONLY].sort();
 const READ_WRITE = [...READS, ...WRITES].sort();
 const READ_ONLY = [...READS].sort();
@@ -212,7 +199,7 @@ const NONE: string[] = [];
 describe("role x endpoint matrix (frozen)", () => {
   // Loosening a rule adds a route to one of these arrays — a visible diff in review.
   const EXPECTED: Record<keyof typeof ROLE_KEYS, string[]> = {
-    admin: [...FULL_SURFACE, ...TEIREI].sort(),
+    admin: FULL_SURFACE,
     maintainer: FULL_SURFACE,
     // Identical to admin, and deliberately asserted as such: organizer holds event:admin per
     // 0002, so archiving an event IS open to organizers. See ROLE_KEYS above.
@@ -232,7 +219,7 @@ describe("role x endpoint matrix (frozen)", () => {
   });
 
   it("the matrix covers the whole table (no route omitted from the snapshot)", () => {
-    const everyRoute = [...INTERNAL_ROUTES, ...FULL_SURFACE, ...TEIREI].sort();
+    const everyRoute = [...INTERNAL_ROUTES, ...FULL_SURFACE].sort();
     expect(everyRoute).toEqual(Object.keys(POLICY_TABLE).sort());
     expect(everyRoute).toEqual(protectableRouteKeys(createApp(makeDeps())).sort());
   });

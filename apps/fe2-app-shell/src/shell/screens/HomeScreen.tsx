@@ -74,7 +74,7 @@ const APP_TILES: AppTile[] = [
   { id: "sponsor", label: "スポンサー", desc: "名刺と営業の進捗・目標をチームで共有", icon: "folder", path: "/sponsor" },
   { id: "goals", label: "目標管理", desc: "チームの月間目標と KPI の進捗", icon: "flag", path: "/goals" },
   { id: "accounting", label: "会計", desc: "領収書の発行者情報（所在地・登録番号）", icon: "file", path: "/accounting" },
-  { id: "teirei", label: "定例 Meeting", desc: "毎週の定例のアジェンダ・出欠・宿題と発表モード", icon: "users", path: "/teirei" },
+  { id: "teirei", label: "定例 Meeting", desc: "カレンダーの定例ごとに Drive の議事録・資料をまとめる", icon: "users", path: "/teirei" },
 ];
 
 /** One clickable app tile. Renders as an anchor (real href for accessibility /

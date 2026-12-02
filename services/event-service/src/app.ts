@@ -168,60 +168,6 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   });
 
   // ---- actions (hierarchy: created only under an event) ----
-  // ---- 定例 Meeting アプリ (admin; 未公開) — イベントの中のアプリ。定例はパスのイベントに属する ----
-  // 表 (POLICY_TABLE) = app:teirei:* + event:read の型レベル。ここ = そのイベントがこの org にあるか (404) と、
-  // 行の event_id での絞り込み (Teirei が持つ)。
-  const teirei = async (c: Context<{ Variables: Vars }>) => {
-    if (!deps.teirei) throw errors.preconditionFailed("teirei_not_configured");
-    const ctx = reqCtx(c);
-    const eventId = c.req.param("id") ?? "";
-    await svc.assertEvent(ctx, eventId);
-    return { store: deps.teirei, eventId, ctx };
-  };
-  app.get("/events/:id/teirei", async (c) => {
-    const { store, eventId } = await teirei(c);
-    return c.json(await store.list(eventId));
-  });
-  app.post("/events/:id/teirei", async (c) => {
-    const { store, eventId, ctx } = await teirei(c);
-    return c.json(await store.create(eventId, await readJson<unknown>(c), ctx.userId), 201);
-  });
-  app.put("/events/:id/teirei/:meetingId", async (c) => {
-    const { store, eventId } = await teirei(c);
-    return c.json(await store.update(eventId, c.req.param("meetingId"), await readJson<unknown>(c)));
-  });
-  app.delete("/events/:id/teirei/:meetingId", async (c) => {
-    const { store, eventId } = await teirei(c);
-    await store.remove(eventId, c.req.param("meetingId"));
-    return c.body(null, 204);
-  });
-  app.get("/events/:id/teirei/:meetingId/sessions", async (c) => {
-    const { store, eventId } = await teirei(c);
-    return c.json(await store.listSessions(eventId, c.req.param("meetingId")));
-  });
-  app.post("/events/:id/teirei/:meetingId/sessions", async (c) => {
-    const { store, eventId, ctx } = await teirei(c);
-    const raw = await c.req.text();
-    let body: unknown = {};
-    if (raw) {
-      try {
-        body = JSON.parse(raw);
-      } catch {
-        throw errors.validationFailed([{ field: "body", reason: "invalid_json" }]);
-      }
-    }
-    return c.json(await store.createNext(eventId, c.req.param("meetingId"), body, ctx.userId), 201);
-  });
-  app.put("/events/:id/teirei/:meetingId/sessions/:sessionId", async (c) => {
-    const { store, eventId } = await teirei(c);
-    return c.json(await store.updateSession(eventId, c.req.param("meetingId"), c.req.param("sessionId"), await readJson<unknown>(c)));
-  });
-  app.delete("/events/:id/teirei/:meetingId/sessions/:sessionId", async (c) => {
-    const { store, eventId } = await teirei(c);
-    await store.removeSession(eventId, c.req.param("meetingId"), c.req.param("sessionId"));
-    return c.body(null, 204);
-  });
-
   app.get("/events/:id/actions", async (c) => {
     const q = c.req.query();
     return c.json(

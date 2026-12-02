@@ -65,6 +65,7 @@ const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
     "app:driveshare:view", "app:driveshare:edit", "drive:read", "drive:write", "identity:admin", "drive:settings_view", "drive:settings_edit",
     "app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_edit",
     "app:hr:view", "app:hr:edit", "hr:read", "hr:write", "hr:admin",
+    "app:teirei:view", "app:teirei:edit",
   ],
   maintainer: ["app:driveshare:view", "app:driveshare:edit", "drive:read", "drive:write"],
   organizer: ["app:driveshare:view"],
@@ -92,6 +93,10 @@ const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
   "hr-viewer": ["app:hr:view", "hr:read"],
   // 人事 at 編集 (identity/0025 gives role_sys_admin these; others opt in).
   "hr-editor": ["app:hr:view", "app:hr:edit", "hr:read", "hr:write"],
+  // 定例 Meeting at 閲覧 without ミーティング: the calendar key is required too, so nothing opens.
+  "teirei-viewer-without-meetings": ["app:teirei:view"],
+  // 定例 Meeting at 閲覧 + ミーティング「見る」: the list only.
+  "teirei-viewer": ["app:teirei:view", "calendar:meetings_view"],
 };
 
 /**
@@ -149,9 +154,16 @@ const ATTENDANCE_WRITE = [
   "PUT /meetings/attendance/settings",
 ];
 // Not reachable by ANY role: INTERNAL is a different axis from permissions entirely.
+const TEIREI_READ = ["GET /meetings/teirei"];
+const TEIREI_WRITE = [
+  "DELETE /meetings/teirei/:meetingId/docs/:date/:kind",
+  "POST /meetings/teirei/:meetingId/docs/:date/:kind",
+  "PUT /meetings/teirei/:meetingId/docs/:date/:kind",
+  "PUT /meetings/teirei/:meetingId/settings",
+];
 const INTERNAL_ROUTES = ["GET /internal/health", "POST /internal/role-membership"];
 // The whole external surface — what a caller can reach through api-gateway at most.
-const FULL = [...READS, ...WRITES, ...SETTINGS_READ, ...SETTINGS_WRITE, ...MEETINGS_READ, ...MEETINGS_WRITE, ...SELF, ...ATTENDANCE_READ, ...ATTENDANCE_WRITE].sort();
+const FULL = [...READS, ...WRITES, ...SETTINGS_READ, ...SETTINGS_WRITE, ...MEETINGS_READ, ...MEETINGS_WRITE, ...SELF, ...ATTENDANCE_READ, ...ATTENDANCE_WRITE, ...TEIREI_READ, ...TEIREI_WRITE].sort();
 const OPERATOR = [...READS, ...WRITES, ...SELF].sort();
 const READ_ONLY = [...READS, ...SELF].sort();
 /** Every signed-in caller reaches the self routes and nothing else. */
@@ -175,6 +187,8 @@ describe("role x endpoint matrix (frozen)", () => {
     "meetings-editor": [...NONE, ...MEETINGS_READ, ...MEETINGS_WRITE].sort(),
     "hr-viewer": [...NONE, ...ATTENDANCE_READ].sort(),
     "hr-editor": [...NONE, ...ATTENDANCE_READ, ...ATTENDANCE_WRITE].sort(),
+    "teirei-viewer-without-meetings": NONE,
+    "teirei-viewer": [...NONE, ...TEIREI_READ].sort(),
   };
 
   it("matches the committed matrix for every role", () => {

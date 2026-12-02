@@ -79,20 +79,12 @@
   },
   "event-service": {
     "missingInSpec": [
-      "DELETE /events/{}/teirei/{}",
-      "DELETE /events/{}/teirei/{}/sessions/{}",
       "GET /events/{}/details",
       "GET /events/{}/page-layout",
       "GET /events/{}/section-layout",
-      "GET /events/{}/teirei",
-      "GET /events/{}/teirei/{}/sessions",
-      "POST /events/{}/teirei",
-      "POST /events/{}/teirei/{}/sessions",
       "PUT /events/{}/details",
       "PUT /events/{}/page-layout",
-      "PUT /events/{}/section-layout",
-      "PUT /events/{}/teirei/{}",
-      "PUT /events/{}/teirei/{}/sessions/{}"
+      "PUT /events/{}/section-layout"
     ],
     "missingInCode": []
   },

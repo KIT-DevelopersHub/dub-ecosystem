@@ -1,36 +1,28 @@
-// 定例 Meeting の api アダプタと runtime provider。イベントの中のアプリなので、読み書きは
-// /api/v1/events/:eventId/teirei (パスは @dub/types teirei.meetingsPath / sessionsPath が SoT) → gateway → event-service。
+// 定例 Meeting の api アダプタと runtime provider。読み書きは /api/v1/meetings/teirei (パスは @dub/types teirei が SoT)
+// → gateway (segment meetings) → drive-share-service。カレンダーの定例と Drive の議事録・資料の対応だけを扱う。
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { teirei } from "@dub/types";
 import type { ApiClient } from "../../lib/api-client.tsx";
 
 export interface TeireiApi {
-  list(eventId: string): Promise<teirei.ListMeetingsResponse>;
-  create(eventId: string, body: teirei.CreateMeetingRequest): Promise<teirei.CreateMeetingResponse>;
-  update(eventId: string, id: string, body: teirei.UpdateMeetingRequest): Promise<teirei.Meeting>;
-  remove(eventId: string, id: string): Promise<void>;
-  sessions(eventId: string, meetingId: string): Promise<teirei.ListSessionsResponse>;
-  createNext(eventId: string, meetingId: string, body: teirei.CreateNextSessionRequest): Promise<teirei.MeetingSession>;
-  updateSession(eventId: string, meetingId: string, id: string, body: teirei.UpdateSessionRequest): Promise<teirei.MeetingSession>;
-  removeSession(eventId: string, meetingId: string, id: string): Promise<void>;
+  list(): Promise<teirei.ListTeireiResponse>;
+  createDoc(meetingId: string, date: string, kind: teirei.DocKind, body: teirei.CreateDocRequest): Promise<teirei.CreateDocResponse>;
+  linkDoc(meetingId: string, date: string, kind: teirei.DocKind, body: teirei.LinkDocRequest): Promise<teirei.MeetingDoc>;
+  unlinkDoc(meetingId: string, date: string, kind: teirei.DocKind): Promise<void>;
+  saveSettings(meetingId: string, body: teirei.UpdateSettingsRequest): Promise<teirei.TeireiSettings>;
 }
 
 const api1 = (path: string) => `/api/v1${path}` as `/api/v1/${string}`;
 
 export function createTeireiApi(api: ApiClient): TeireiApi {
   return {
-    list: (eventId) => api.request<teirei.ListMeetingsResponse>({ method: "GET", path: api1(teirei.meetingsPath(eventId)) }),
-    create: (eventId, body) =>
-      api.request<teirei.CreateMeetingResponse, teirei.CreateMeetingRequest>({ method: "POST", path: api1(teirei.meetingsPath(eventId)), body }),
-    update: (eventId, id, body) =>
-      api.request<teirei.Meeting, teirei.UpdateMeetingRequest>({ method: "PUT", path: api1(teirei.meetingsPath(eventId, id)), body }),
-    remove: (eventId, id) => api.request<void>({ method: "DELETE", path: api1(teirei.meetingsPath(eventId, id)) }),
-    sessions: (eventId, meetingId) => api.request<teirei.ListSessionsResponse>({ method: "GET", path: api1(teirei.sessionsPath(eventId, meetingId)) }),
-    createNext: (eventId, meetingId, body) =>
-      api.request<teirei.MeetingSession, teirei.CreateNextSessionRequest>({ method: "POST", path: api1(teirei.sessionsPath(eventId, meetingId)), body }),
-    updateSession: (eventId, meetingId, id, body) =>
-      api.request<teirei.MeetingSession, teirei.UpdateSessionRequest>({ method: "PUT", path: api1(teirei.sessionsPath(eventId, meetingId, id)), body }),
-    removeSession: (eventId, meetingId, id) => api.request<void>({ method: "DELETE", path: api1(teirei.sessionsPath(eventId, meetingId, id)) }),
+    list: () => api.request<teirei.ListTeireiResponse>({ method: "GET", path: api1(teirei.teireiPath()) }),
+    createDoc: (m, d, k, body) =>
+      api.request<teirei.CreateDocResponse, teirei.CreateDocRequest>({ method: "POST", path: api1(teirei.docPath(m, d, k)), body }),
+    linkDoc: (m, d, k, body) => api.request<teirei.MeetingDoc, teirei.LinkDocRequest>({ method: "PUT", path: api1(teirei.docPath(m, d, k)), body }),
+    unlinkDoc: (m, d, k) => api.request<void>({ method: "DELETE", path: api1(teirei.docPath(m, d, k)) }),
+    saveSettings: (m, body) =>
+      api.request<teirei.TeireiSettings, teirei.UpdateSettingsRequest>({ method: "PUT", path: api1(teirei.settingsPath(m)), body }),
   };
 }
 

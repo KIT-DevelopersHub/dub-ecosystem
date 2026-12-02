@@ -222,15 +222,6 @@ export const EVENT: AreaSpec = {
   pending: [
     { service: S, route: "GET /events/:id/apps" },
     { service: S, route: "PUT /events/:id/apps" },
-    // 定例 Meeting アプリ (/events/:id/teirei・イベントの中のアプリ) は新設したばかり。Commander から操作させるかは後で決める。
-    { service: S, route: "GET /events/:id/teirei" },
-    { service: S, route: "POST /events/:id/teirei" },
-    { service: S, route: "PUT /events/:id/teirei/:meetingId" },
-    { service: S, route: "DELETE /events/:id/teirei/:meetingId" },
-    { service: S, route: "GET /events/:id/teirei/:meetingId/sessions" },
-    { service: S, route: "POST /events/:id/teirei/:meetingId/sessions" },
-    { service: S, route: "PUT /events/:id/teirei/:meetingId/sessions/:sessionId" },
-    { service: S, route: "DELETE /events/:id/teirei/:meetingId/sessions/:sessionId" },
   ],
   ownerOpenedIrreversible: {
     "events.create": "オーナーが依頼表で「イベントの作成」を名指しで開放。作ったイベントはカタログから消せないが、中身は events.update で直せ、不要ならオーナーが Dub の画面でアーカイブできる",

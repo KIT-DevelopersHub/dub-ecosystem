@@ -173,11 +173,6 @@ export class EventService {
    * Removing this call from any method re-opens exactly the hole the table cannot see. The
    * route-by-route proof lives in test/policy-table.test.ts.
    */
-  /** 404 unless the event exists in this org (for event-scoped sub-apps such as 定例 Meeting). */
-  async assertEvent(_ctx: ReqCtx, id: common.EventId): Promise<void> {
-    await this.loadEvent(id);
-  }
-
   private async loadEvent(id: common.EventId): Promise<EventRow> {
     const row = await this.deps.repo.getEvent(id);
     if (!row || row.orgId !== this.deps.orgId) throw errors.notFound("event", id);

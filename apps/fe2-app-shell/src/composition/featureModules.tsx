@@ -424,7 +424,7 @@ function adaptAccounting(api: ApiClient): FeatureModule {
 }
 
 // ── teirei (FE2-local feature) ────────────────────────────────────────────────
-// 定例 Meeting: イベントの中の定例と回 (アジェンダ・出欠・宿題)。event-service /events/:id/teirei を読む/書くので
+// 定例 Meeting: カレンダーの繰り返しの定例 × Drive の議事録・資料。drive-share-service /meetings/teirei を読む/書くので
 // TeireiProvider で包む。nav は会計の隣 (order 54)。未公開 (PUBLISHED_APPS 外) なので admin 以外はグレー。
 function adaptTeirei(api: ApiClient): FeatureModule {
   const wrap = providerWrapper(TeireiProvider, api);

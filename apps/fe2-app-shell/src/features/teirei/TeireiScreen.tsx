@@ -1,30 +1,32 @@
-// 定例 Meeting: イベントの中のアプリ。ヘッダーで選んでいるイベントの定例 (毎週◯曜 何時) を選び、その回 (第N回) を開いて
-// アジェンダ・出欠・決まったこと・宿題を書く。「次の回を作る」で一番新しい回をコピーして次の回を作る (毎週のスライドのコピーの置き換え)。
+// 定例 Meeting: カレンダー > ミーティング で作った繰り返しの定例を一覧にし、回 (日付) ごとに Drive の
+// 「議事録」(Google ドキュメント)・「資料」(Google スライド) を作る・紐付けて埋め込みで見る。中身は Drive にだけあり、
+// 編集は「Google で開く」。定例そのものはカレンダーで作る (ここでは作らない)。
 import { useState } from "react";
-import { Button, EmptyState, ErrorState, IconButton, PageHeader, SegmentedControl, Select, Skeleton, SkeletonCard, Stack } from "@dub/ui";
+import { Badge, EmptyState, ErrorState, IconButton, PageHeader, SegmentedControl, Select, SkeletonCard, Stack, Tabs } from "@dub/ui";
 import { teirei } from "@dub/types";
-import { useCurrentEventId } from "@dub/fe3-event-action";
 import { useAppCapability } from "../../auth/AuthProvider.tsx";
-import { useEventTitle } from "../../lib/eventTarget.tsx";
-import { isTemp, useCreateNextSession, useMeetings, useSessions } from "./teireiHooks.ts";
-import { MeetingDrawer } from "./parts/MeetingDrawer.tsx";
-import { SessionEditor } from "./parts/SessionEditor.tsx";
+import { useTeirei } from "./teireiHooks.ts";
+import { DocPanel } from "./parts/DocPanel.tsx";
+import { SettingsDrawer } from "./parts/SettingsDrawer.tsx";
 import styles from "./teirei.module.css";
 
-const LAST = "__last__";
+const jstToday = (): string => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
-function scheduleText(m: teirei.Meeting): string {
-  return [`毎週${teirei.WEEKDAY_LABELS[m.weekday] ?? ""}曜 ${m.startTime}`, m.location].filter(Boolean).join(" ・ ");
+/** 開いた時の回: 今日以降で一番近い回 (資料を準備する回)。無ければ一番新しい回。 */
+function defaultOccurrence(occ: readonly teirei.TeireiOccurrence[]): teirei.TeireiOccurrence | null {
+  const today = jstToday();
+  const upcoming = occ.filter((o) => o.date >= today);
+  return upcoming[upcoming.length - 1] ?? occ[0] ?? null;
 }
 
-function MeetingBody({ eventId, meeting, canEdit, onEdit }: { eventId: string; meeting: teirei.Meeting; canEdit: boolean; onEdit: () => void }): JSX.Element {
-  const sessions = useSessions(eventId, meeting.id);
-  const next = useCreateNextSession(eventId, meeting);
-  // null = 一番新しい回 (次の回を作った直後もそれが開く)。
+const marks = (o: teirei.TeireiOccurrence): string =>
+  [o.minutes ? "議事録" : "", o.slides ? "資料" : ""].filter(Boolean).join("・") || "未作成";
+
+function MeetingBody({ meeting, canEdit, onSettings }: { meeting: teirei.TeireiMeeting; canEdit: boolean; onSettings: () => void }): JSX.Element {
   const [selected, setSelected] = useState<string | null>(null);
-  const items = sessions.data?.items ?? [];
-  const session = items.find((s) => s.id === selected) ?? items[0] ?? null;
-  const pendingMeeting = isTemp(meeting);
+  const [kind, setKind] = useState<teirei.DocKind>("slides");
+  const occurrence = meeting.occurrences.find((o) => o.date === selected) ?? defaultOccurrence(meeting.occurrences);
+  const today = jstToday();
 
   return (
     <Stack gap={5}>
@@ -32,54 +34,46 @@ function MeetingBody({ eventId, meeting, canEdit, onEdit }: { eventId: string; m
         <div className={styles.meetingInfo}>
           <h2 className={styles.meetingTitle}>{meeting.title}</h2>
           <p className={styles.note}>
-            {scheduleText(meeting)}
-            {meeting.url && (
+            {teirei.scheduleLabel(meeting)} ・ {meeting.targetName}
+            {meeting.htmlLink && (
               <>
                 {" ・ "}
-                <a href={meeting.url} target="_blank" rel="noreferrer" className={styles.link}>オンラインで参加</a>
+                <a href={meeting.htmlLink} target="_blank" rel="noreferrer" className={styles.link}>カレンダーで開く</a>
+              </>
+            )}
+            {meeting.meetUrl && (
+              <>
+                {" ・ "}
+                <a href={meeting.meetUrl} target="_blank" rel="noreferrer" className={styles.link}>Meet</a>
               </>
             )}
           </p>
         </div>
-        {canEdit && <IconButton name="settings" aria-label={`${meeting.title}の設定`} onClick={onEdit} disabled={pendingMeeting} testId="fe2-teirei-meeting-edit" />}
+        {canEdit && <IconButton name="settings" aria-label={`${meeting.title}の設定（テンプレート・置き場）`} onClick={onSettings} testId="fe2-teirei-settings-open" />}
       </section>
-      {pendingMeeting || sessions.isPending ? (
-        <div data-testid="fe2-teirei-session-skeleton" className={styles.sessionSkeleton}>
-          <Skeleton height={40} />
-          <SkeletonCard lines={6} />
-        </div>
-      ) : sessions.isError ? (
-        <ErrorState testId="fe2-teirei-session-error" error={{ code: "INTERNAL", message: "回を読み込めませんでした。" }} onRetry={() => void sessions.refetch()} />
+      {occurrence === null ? (
+        <EmptyState title="回がありません" description="この定例には、表示できる期間に回がありません。" icon="calendar" />
       ) : (
         <>
-          <div className={styles.sessionPicker}>
-            {items.length > 0 && (
-              <div className={styles.sessionSelect}>
-                <Select
-                  id="teirei-session-select"
-                  testId="fe2-teirei-session-select"
-                  value={session?.id ?? null}
-                  onChange={(id) => setSelected(id)}
-                  options={items.map((s) => ({ value: s.id, label: `第${s.number}回 ${teirei.formatSessionDate(s.date)}` }))}
-                />
-              </div>
-            )}
-            <Button
-              onClick={() => {
-                setSelected(null);
-                next.mutate({});
-              }}
-              disabled={!canEdit || next.isPending}
-              testId="fe2-teirei-next"
-            >
-              {items.length > 0 ? "次の回を作る（前の回をコピー）" : "第1回を作る"}
-            </Button>
+          <div className={styles.picker}>
+            <div className={styles.pickerSelect}>
+              <Select
+                id="teirei-occurrence"
+                testId="fe2-teirei-occurrence"
+                value={occurrence.date}
+                onChange={setSelected}
+                options={meeting.occurrences.map((o) => ({ value: o.date, label: `${teirei.formatDate(o.date)}${o.date === today ? "（今日）" : ""} ― ${marks(o)}` }))}
+              />
+            </div>
+            {occurrence.date >= today && <Badge tone="info">{occurrence.date === today ? "今日" : "これから"}</Badge>}
           </div>
-          {session ? (
-            <SessionEditor key={session.id} eventId={eventId} meeting={meeting} session={session} canEdit={canEdit} />
-          ) : (
-            <EmptyState title="まだ回がありません" description="「第1回を作る」で、全体定例のアジェンダ (連絡事項・要望と返答・各チームの進捗 …) が入った回を作ります。" icon="calendar" />
-          )}
+          <Tabs
+            testId="fe2-teirei-kind-tabs"
+            activeId={kind}
+            onChange={(id) => setKind(id as teirei.DocKind)}
+            items={teirei.DOC_KINDS.map((k) => ({ id: k, label: `${teirei.DOC_KIND_LABELS[k]}${occurrence[k] ? "" : "（未作成）"}` }))}
+          />
+          <DocPanel key={`${occurrence.date}-${kind}`} meeting={meeting} occurrence={occurrence} kind={kind} canEdit={canEdit} />
         </>
       )}
     </Stack>
@@ -88,14 +82,11 @@ function MeetingBody({ eventId, meeting, canEdit, onEdit }: { eventId: string; m
 
 export function TeireiScreen(): JSX.Element {
   const { canEdit, readOnly } = useAppCapability("teirei");
-  const eventId = useCurrentEventId();
-  const eventTitle = useEventTitle(eventId);
-  const list = useMeetings(eventId);
+  const list = useTeirei();
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<teirei.Meeting | "new" | null>(null);
+  const [settingsOf, setSettingsOf] = useState<teirei.TeireiMeeting | null>(null);
   const meetings = list.data?.items ?? [];
-  // LAST = 作ったばかりの定例 (一覧の最後・仮 id から本物の id に替わっても追える)。
-  const meeting = (selected === LAST ? meetings[meetings.length - 1] : meetings.find((m) => m.id === selected)) ?? meetings[0] ?? null;
+  const meeting = meetings.find((m) => m.id === selected) ?? meetings[0] ?? null;
 
   return (
     <div className={styles.page}>
@@ -103,51 +94,48 @@ export function TeireiScreen(): JSX.Element {
         <PageHeader
           testId="fe2-teirei-header"
           title="定例 Meeting"
-          description={`${eventTitle ? `${eventTitle} の` : "このイベントの"}定例です。回ごとにアジェンダ・出欠・決まったこと・宿題をまとめ、発表モードでそのまま投影できます。`}
-          actions={<Button variant="secondary" onClick={() => setEditing("new")} disabled={!canEdit || eventId === null} testId="fe2-teirei-create">定例を作成</Button>}
+          description="カレンダーで作った繰り返しの定例を、回ごとに「議事録」と「資料」にまとめます。ファイルは Google Drive にあり、ここでは埋め込みで見て、編集は Google で開きます。"
         />
-        {readOnly && <p className={styles.note}>閲覧のみの権限です。作成・編集はできません。</p>}
-        {eventId === null ? (
-          <EmptyState testId="fe2-teirei-no-event" title="イベントを選んでください" description="定例 Meeting はイベントの中のアプリです。上の「イベントを選択」でイベントを選ぶと、そのイベントの定例が表示されます。" icon="calendar" />
-        ) : list.isPending ? (
-          <div data-testid="fe2-teirei-skeleton" className={styles.sessionSkeleton}>
+        {readOnly && <p className={styles.note}>閲覧のみの権限です。ファイルの作成・紐付けはできません。</p>}
+        {list.isPending ? (
+          <div data-testid="fe2-teirei-skeleton" className={styles.skeleton}>
             <SkeletonCard lines={2} />
-            <SkeletonCard lines={6} />
+            <SkeletonCard media lines={4} />
           </div>
         ) : list.isError ? (
           <ErrorState testId="fe2-teirei-error" error={{ code: "INTERNAL", message: "定例を読み込めませんでした。" }} onRetry={() => void list.refetch()} />
-        ) : meeting === null ? (
-          <EmptyState
-            testId="fe2-teirei-empty"
-            title="定例がありません"
-            description="「定例を作成」で、曜日・時刻・場所と最初の回を決めます。"
-            icon="users"
-            action={canEdit ? <Button onClick={() => setEditing("new")}>定例を作成</Button> : undefined}
-          />
         ) : (
           <>
-            {meetings.length > 1 && (
-              <SegmentedControl
-                aria-label="定例を選ぶ"
-                testId="fe2-teirei-meeting-switch"
-                value={meeting.id}
-                onChange={setSelected}
-                options={meetings.map((m) => ({ value: m.id, label: m.title, testId: `fe2-teirei-meeting-tab-${m.id}` }))}
-              />
+            {list.data.account.email === null && (
+              <p className={styles.warning} role="status" data-testid="fe2-teirei-no-account">
+                Google アカウントが繋がっていないため、Drive にファイルを作れません。Drive共有 &gt; 設定 で繋いでください。
+              </p>
             )}
-            <MeetingBody key={meeting.id} eventId={eventId} meeting={meeting} canEdit={canEdit} onEdit={() => setEditing(meeting)} />
+            {meeting === null ? (
+              <EmptyState
+                testId="fe2-teirei-empty"
+                title="繰り返しの定例がありません"
+                description="カレンダー > ミーティング で「毎週」などの繰り返しのミーティングを作ると、ここに並びます。"
+                icon="calendar"
+              />
+            ) : (
+              <>
+                {meetings.length > 1 && (
+                  <SegmentedControl
+                    aria-label="定例を選ぶ"
+                    testId="fe2-teirei-meeting-switch"
+                    value={meeting.id}
+                    onChange={setSelected}
+                    options={meetings.map((m) => ({ value: m.id, label: m.title, testId: `fe2-teirei-meeting-tab-${m.id}` }))}
+                  />
+                )}
+                <MeetingBody key={meeting.id} meeting={meeting} canEdit={canEdit} onSettings={() => setSettingsOf(meeting)} />
+              </>
+            )}
           </>
         )}
       </Stack>
-      {editing && eventId !== null && (
-        <MeetingDrawer
-          key={editing === "new" ? "new" : editing.id}
-          eventId={eventId}
-          meeting={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-          onCreated={() => setSelected(LAST)}
-        />
-      )}
+      {settingsOf && <SettingsDrawer key={settingsOf.id} meeting={settingsOf} onClose={() => setSettingsOf(null)} />}
     </div>
   );
 }

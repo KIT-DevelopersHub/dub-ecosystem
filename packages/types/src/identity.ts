@@ -140,8 +140,8 @@ export const PERMISSION_CATALOG = [
   { key: "accounting:read", name: "Read accounting settings", description: "View the organization's issuer details (legal name, address, invoice registration number) used on receipts", domain: "accounting", dangerous: false },
   { key: "app:accounting:view", name: "Open 会計 app", description: "Open and view the 会計 app", domain: "app", dangerous: false },
   { key: "app:accounting:edit", name: "Edit in 会計 app", description: "Change the issuer details printed on receipts (implies view)", domain: "app", dangerous: false },
-  { key: "app:teirei:view", name: "Open 定例 Meeting app", description: "Open and view the 定例 Meeting app (recurring meetings, their sessions, agenda, attendance and homework)", domain: "app", dangerous: false },
-  { key: "app:teirei:edit", name: "Edit in 定例 Meeting app", description: "Create recurring meetings, create the next session from the previous one and edit agenda, attendance, decisions and homework (implies view)", domain: "app", dangerous: false },
+  { key: "app:teirei:view", name: "Open 定例 Meeting app", description: "Open and view the 定例 Meeting app (recurring calendar meetings and the Drive minutes / slides linked to each occurrence)", domain: "app", dangerous: false },
+  { key: "app:teirei:edit", name: "Edit in 定例 Meeting app", description: "Create minutes / slides on Drive for an occurrence (from the previous one or a template), link existing Drive files and set templates (implies view)", domain: "app", dangerous: false },
   // 代理表示 (admin impersonation). Own domain so ロール管理 shows it under 「その他」 as its own
   // group (it is an org-wide capability, not part of the roster app's 詳細設定).
   { key: "identity:impersonate", name: "View the app as another member", description: "Start a short, audited impersonation session to see exactly what a member sees (admins cannot be impersonated)", domain: "impersonation", dangerous: true },

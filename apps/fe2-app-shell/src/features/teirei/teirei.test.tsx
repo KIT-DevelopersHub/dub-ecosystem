@@ -1,11 +1,10 @@
-// 定例 Meeting のテスト。demo transport が /events/:id/teirei の契約に応答すること (REAL api-client 経由) と、
-// 画面のイベント未選択・スケルトン・空表示・権限の出し分け・次の回の楽観作成・自動保存・発表モード。
+// 定例 Meeting のテスト。demo transport が /meetings/teirei の契約に応答すること (REAL api-client 経由・カレンダーの
+// 繰り返しの定例だけが並ぶ) と、画面のスケルトン・空表示・権限の出し分け・作成の楽観反映と巻き戻し・URL での紐付け・埋め込み。
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "@dub/ui";
-import { teirei, type identity } from "@dub/types";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCurrentEventStore } from "@dub/fe3-event-action";
+import type { identity, teirei } from "@dub/types";
+import { describe, expect, it, vi } from "vitest";
 import { editorPermissions, FakeAuthProvider, viewerPermissions } from "../../auth/test-support.tsx";
 import { createApiClient } from "../../lib/api-client.tsx";
 import { createDemoFetch } from "../../lib/demo-seed.tsx";
@@ -14,29 +13,30 @@ import { TeireiScreen } from "./TeireiScreen.tsx";
 
 const EDITOR = editorPermissions("teirei", []);
 const VIEWER = viewerPermissions("teirei", []);
-const settings = { title: "全体定例", weekday: 1, startTime: "20:00", location: "Lab2 206", url: "" };
+const FILE = "1g4uu79RGjxW0loVATtNmAp7uPHKlQNlP8C5z9EM4DbU";
 
-const MEETING: teirei.Meeting = {
-  ...settings, id: "tmtg_1", eventId: "evt_1", version: 1, sessionCount: 1, latestSession: { id: "tses_16", number: 16, date: "2026-11-30" },
-  createdBy: "usr_1", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z",
-};
+const slidesDoc: teirei.MeetingDoc = { meetingId: "mtg_all", date: "2020-01-06", kind: "slides", fileId: FILE, name: "全体定例 資料 2020-01-06", origin: "template", createdBy: "u", createdAt: "x" };
 
-function session16(): teirei.MeetingSession {
-  const content = teirei.defaultContent();
-  content.homework = [{ id: "hw_1", text: "会場の見積もり", assignee: "当日運営", due: null, done: false, fromNumber: null }];
-  return { id: "tses_16", meetingId: "tmtg_1", eventId: "evt_1", number: 16, date: "2026-11-30", content, version: 1, createdBy: "usr_1", createdAt: "x", updatedAt: "x" };
+function meetingOf(over: Partial<teirei.TeireiMeeting> = {}): teirei.TeireiMeeting {
+  return {
+    id: "mtg_all", title: "全体定例", recurrence: "weekly", startsAt: "2019-12-30T11:05:00.000Z", durationMinutes: 60, until: null,
+    targetName: "全体", meetUrl: null, htmlLink: null,
+    settings: { minutesTemplateId: null, slidesTemplateId: "tpl_slides_0000001", folderId: null },
+    occurrences: [
+      { date: "2020-01-13", startsAt: "", minutes: null, slides: null },
+      { date: "2020-01-06", startsAt: "", minutes: null, slides: slidesDoc },
+    ],
+    ...over,
+  };
 }
 
-function fakeApi(over: Partial<TeireiApi> = {}): TeireiApi {
+function fakeApi(over: Partial<TeireiApi> = {}, items = [meetingOf()]): TeireiApi {
   return {
-    list: vi.fn(async () => ({ items: [MEETING] })),
-    create: vi.fn(),
-    update: vi.fn(),
-    remove: vi.fn(async () => undefined),
-    sessions: vi.fn(async () => ({ items: [session16()] })),
-    createNext: vi.fn(),
-    updateSession: vi.fn(async (_e, _m, id, b) => ({ ...session16(), id, date: b.date, content: b.content, version: b.expectedVersion + 1 })),
-    removeSession: vi.fn(async () => undefined),
+    list: vi.fn(async () => ({ items, account: { email: "hackit@gmail.com" } })),
+    createDoc: vi.fn(async (m, d, k, b) => ({ doc: { ...slidesDoc, meetingId: m, date: d, kind: k, origin: b.from, fileId: "new_file_000000001" }, sharedRoles: [] })),
+    linkDoc: vi.fn(async (m, d, k) => ({ ...slidesDoc, meetingId: m, date: d, kind: k, origin: "linked" as const, name: "貼ったファイル" })),
+    unlinkDoc: vi.fn(async () => undefined),
+    saveSettings: vi.fn(async () => ({ minutesTemplateId: null, slidesTemplateId: null, folderId: null })),
     ...over,
   };
 }
@@ -54,106 +54,90 @@ function mount(api: TeireiApi, permissions: readonly identity.PermissionKey[] = 
   );
 }
 
+const pick = (date: string) => fireEvent.change(screen.getByTestId("fe2-teirei-occurrence"), { target: { value: date } });
+
 describe("定例 Meeting demo transport", () => {
-  it("keeps meetings per event, copies the latest session and checks versions", async () => {
+  it("lists the demo calendar's recurring meetings, creates from the previous one, links and unlinks", async () => {
     const api = createTeireiApi(createApiClient({ baseUrl: "http://demo", fetchImpl: createDemoFetch() }));
-    const [m] = (await api.list("evt_1")).items;
-    expect(m).toMatchObject({ title: "全体定例", latestSession: { number: 16 } });
-    expect((await api.list("evt_2")).items).toEqual([]);
-    const next = await api.createNext("evt_1", m!.id, {});
-    expect(next).toMatchObject({ number: 17, date: "2026-12-07" });
-    expect(next.content.carriedHomework.map((h) => h.text)).toContain("前夜祭の会場候補を 3 つ出す");
-    await expect(api.updateSession("evt_1", m!.id, next.id, { date: next.date, content: next.content, expectedVersion: 9 })).rejects.toMatchObject({ status: 409 });
-    expect((await api.updateSession("evt_1", m!.id, next.id, { date: "2026-12-08", content: next.content, expectedVersion: 1 })).version).toBe(2);
-    const created = await api.create("evt_2", { ...settings, firstNumber: 3, firstDate: "2026-12-07" });
-    expect(created.session.number).toBe(3);
-    await expect(api.create("evt_2", { ...settings, title: "", firstNumber: 0, firstDate: "x" })).rejects.toMatchObject({ status: 400 });
+    const res = await api.list();
+    expect(res.items.map((m) => m.title)).toContain("全体定例");
+    expect(res.items.map((m) => m.title)).not.toContain("Hackit 秋 キックオフ"); // 単発は出ない
+    const all = res.items.find((m) => m.id === "mtg_all")!;
+    const withSlides = all.occurrences.find((o) => o.slides !== null)!;
+    const later = all.occurrences.find((o) => o.date > withSlides.date)!;
+    const created = await api.createDoc("mtg_all", later.date, "slides", { from: "previous" });
+    expect(created.doc).toMatchObject({ origin: "previous", kind: "slides" });
+    await expect(api.createDoc("mtg_all", later.date, "slides", { from: "blank" })).rejects.toMatchObject({ status: 409 });
+    await expect(api.linkDoc("mtg_all", later.date, "minutes", { url: "https://example.com" })).rejects.toMatchObject({ status: 400 });
+    expect((await api.linkDoc("mtg_all", later.date, "minutes", { url: `https://docs.google.com/document/d/${FILE}/edit` })).origin).toBe("linked");
+    await api.unlinkDoc("mtg_all", later.date, "minutes");
+    expect((await api.list()).items.find((m) => m.id === "mtg_all")!.occurrences.find((o) => o.date === later.date)!.minutes).toBeNull();
   });
 });
 
 describe("TeireiScreen", () => {
-  beforeEach(() => useCurrentEventStore.getState().setEventId("evt_1"));
-  afterEach(() => {
-    useCurrentEventStore.getState().setEventId(null);
-    vi.useRealTimers();
-  });
-
-  it("asks to pick an event when none is selected", async () => {
-    useCurrentEventStore.getState().setEventId(null);
-    const api = fakeApi();
-    mount(api);
-    expect(await screen.findByTestId("fe2-teirei-no-event")).toBeInTheDocument();
-    expect(screen.getByTestId("fe2-teirei-create")).toBeDisabled();
-    expect(api.list).not.toHaveBeenCalled();
-  });
-
   it("shows a skeleton while loading, then the empty state", async () => {
-    let resolve: (v: teirei.ListMeetingsResponse) => void = () => {};
+    let resolve: (v: teirei.ListTeireiResponse) => void = () => {};
     mount(fakeApi({ list: () => new Promise((r) => { resolve = r; }) }));
     expect(screen.getByTestId("fe2-teirei-skeleton")).toBeInTheDocument();
-    act(() => resolve({ items: [] }));
+    act(() => resolve({ items: [], account: { email: "a@b" } }));
     expect(await screen.findByTestId("fe2-teirei-empty")).toBeInTheDocument();
   });
 
-  it("opens the latest session with the copied agenda and creates the next one optimistically", async () => {
-    let finish: (s: teirei.MeetingSession) => void = () => {};
-    const api = fakeApi({ createNext: vi.fn(() => new Promise<teirei.MeetingSession>((r) => { finish = r; })) });
-    mount(api);
-    expect(await screen.findByTestId("fe2-teirei-session-title")).toHaveTextContent("第16回");
-    expect(screen.getByDisplayValue("連絡事項")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("fe2-teirei-next"));
-    // サーバの返事を待たずに第17回が開き、前回の宿題が「確認」に入っている。
-    expect(await screen.findByText("第17回")).toBeInTheDocument();
-    expect(api.createNext).toHaveBeenCalledWith("evt_1", "tmtg_1", {});
-    fireEvent.click(screen.getByRole("tab", { name: /宿題/ }));
-    expect(screen.getByTestId("fe2-teirei-carried")).toHaveTextContent("会場の見積もり");
-    const s = session16();
-    await act(async () => finish({ ...s, id: "tses_17", number: 17, date: "2026-12-07", content: teirei.nextSessionContent(s) }));
-    await waitFor(() => expect(screen.getByTestId("fe2-teirei-session-select")).toBeInTheDocument());
+  it("embeds the linked Google Slides with an open-in-Google link", async () => {
+    mount(fakeApi());
+    await screen.findByTestId("fe2-teirei-occurrence");
+    pick("2020-01-06");
+    const frame = await screen.findByTestId("fe2-teirei-embed");
+    expect(frame.getAttribute("src")).toBe(`https://docs.google.com/presentation/d/${FILE}/embed?start=false&loop=false`);
+    expect(screen.getByTestId("fe2-teirei-open-slides").getAttribute("href")).toBe(`https://docs.google.com/presentation/d/${FILE}/edit`);
   });
 
-  it("autosaves edits with the session's version", async () => {
+  it("creates the next slides from the previous occurrence optimistically", async () => {
+    let finish: (v: teirei.CreateDocResponse) => void = () => {};
+    const api = fakeApi({ createDoc: vi.fn(() => new Promise<teirei.CreateDocResponse>((r) => { finish = r; })) });
+    mount(api);
+    await screen.findByTestId("fe2-teirei-occurrence");
+    pick("2020-01-13");
+    fireEvent.click(await screen.findByTestId("fe2-teirei-create-previous-slides"));
+    await waitFor(() => expect(api.createDoc).toHaveBeenCalledWith("mtg_all", "2020-01-13", "slides", { from: "previous" }));
+    expect(await screen.findByTestId("fe2-teirei-preview-skeleton")).toBeInTheDocument();
+    await act(async () => finish({ doc: { ...slidesDoc, date: "2020-01-13", origin: "previous", fileId: "new_file_000000001" }, sharedRoles: ["開発"] }));
+    expect((await screen.findByTestId("fe2-teirei-embed")).getAttribute("src")).toContain("new_file_000000001");
+  });
+
+  it("rolls back and explains when creation fails", async () => {
+    const { ApiError } = await import("../../lib/api-client.tsx");
+    const err = new ApiError(400, { error: { code: "VALIDATION_FAILED", message: "x", retryable: false, details: [{ field: "from", reason: "no_template" }] } });
+    mount(fakeApi({ createDoc: vi.fn(async () => { throw err; }) }));
+    await screen.findByTestId("fe2-teirei-occurrence");
+    pick("2020-01-13");
+    fireEvent.click(await screen.findByTestId("fe2-teirei-create-template-slides"));
+    expect(await screen.findByText(/テンプレートが設定されていません/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("fe2-teirei-empty-slides")).toBeInTheDocument());
+  });
+
+  it("links an existing Drive file by URL", async () => {
     const api = fakeApi();
     mount(api);
-    await screen.findByTestId("fe2-teirei-session-title");
-    fireEvent.click(screen.getByTestId("fe2-teirei-item-add-sec_notice"));
-    expect(screen.getByTestId("fe2-teirei-save-status")).toHaveTextContent("編集中");
-    await waitFor(() => expect(api.updateSession).toHaveBeenCalled(), { timeout: 2000 });
-    const [, , id, body] = (api.updateSession as ReturnType<typeof vi.fn>).mock.calls[0]!;
-    expect(id).toBe("tses_16");
-    expect(body.expectedVersion).toBe(1);
-    expect(body.content.sections.find((x: teirei.AgendaSection) => x.id === "sec_notice").items).toHaveLength(1);
-    await waitFor(() => expect(screen.getByTestId("fe2-teirei-save-status")).toHaveTextContent("保存済み"));
+    await screen.findByTestId("fe2-teirei-occurrence");
+    pick("2020-01-13");
+    fireEvent.click(screen.getByRole("tab", { name: /議事録/ }));
+    fireEvent.change(screen.getByTestId("fe2-teirei-link-url-minutes"), { target: { value: `https://docs.google.com/document/d/${FILE}/edit` } });
+    fireEvent.click(screen.getByTestId("fe2-teirei-link-minutes"));
+    await waitFor(() => expect(api.linkDoc).toHaveBeenCalledWith("mtg_all", "2020-01-13", "minutes", { url: `https://docs.google.com/document/d/${FILE}/edit` }));
+    expect(await screen.findByText("貼ったファイル")).toBeInTheDocument();
   });
 
-  it("rolls the draft back and shows an error when saving fails", async () => {
-    const api = fakeApi({ updateSession: vi.fn(async () => { throw new Error("boom"); }) });
-    mount(api);
-    await screen.findByTestId("fe2-teirei-session-title");
-    fireEvent.click(screen.getByTestId("fe2-teirei-item-add-sec_notice"));
-    await waitFor(() => expect(screen.getByTestId("fe2-teirei-save-status")).toHaveTextContent("保存できませんでした"), { timeout: 2000 });
-    expect(screen.getByTestId("fe2-teirei-section-sec_notice").querySelectorAll("li")).toHaveLength(0);
-  });
-
-  it("disables writes for a viewer but still lets them present", async () => {
+  it("disables writes for a viewer but still shows the embed", async () => {
     mount(fakeApi(), VIEWER);
-    await screen.findByTestId("fe2-teirei-session-title");
-    expect(screen.getByTestId("fe2-teirei-create")).toBeDisabled();
-    expect(screen.getByTestId("fe2-teirei-next")).toBeDisabled();
-    expect(screen.getByTestId("fe2-teirei-section-add")).toBeDisabled();
-    expect(screen.queryByTestId("fe2-teirei-meeting-edit")).toBeNull();
-    expect(screen.getByTestId("fe2-teirei-present-open")).toBeEnabled();
-  });
-
-  it("presents the session page by page", async () => {
-    mount(fakeApi());
-    await screen.findByTestId("fe2-teirei-session-title");
-    fireEvent.click(screen.getByTestId("fe2-teirei-present-open"));
-    expect(await screen.findByTestId("fe2-teirei-present-slide")).toHaveTextContent("第16回 全体定例");
-    fireEvent.click(screen.getByTestId("fe2-teirei-present-next"));
-    expect(screen.getByTestId("fe2-teirei-present-slide")).toHaveTextContent("アジェンダ");
-    fireEvent.keyDown(window, { key: "ArrowRight" });
-    expect(screen.getByTestId("fe2-teirei-present-slide")).toHaveTextContent("新メンバー紹介");
-    expect(screen.getByTestId("fe2-teirei-present-page")).toHaveTextContent("3 /");
+    await screen.findByTestId("fe2-teirei-occurrence");
+    pick("2020-01-13");
+    expect(screen.getByTestId("fe2-teirei-create-blank-slides")).toBeDisabled();
+    expect(screen.getByTestId("fe2-teirei-link-url-slides")).toBeDisabled();
+    expect(screen.queryByTestId("fe2-teirei-settings-open")).toBeNull();
+    pick("2020-01-06");
+    expect(await screen.findByTestId("fe2-teirei-embed")).toBeInTheDocument();
+    expect(screen.getByTestId("fe2-teirei-unlink-slides")).toBeDisabled();
   });
 });

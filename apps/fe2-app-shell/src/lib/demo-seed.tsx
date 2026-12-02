@@ -3716,7 +3716,7 @@ function createMeetingsDemoStore() {
     }
     return null;
   }
-  return { handle };
+  return { handle, list: read };
 }
 
 // ── 定例の出席 (drive-share-service /meetings/:id/join · /me/regulars · /attendance …) ───────
@@ -6896,6 +6896,8 @@ export function createDemoFetch(): typeof fetch {
   const driveGoogleStore = createDriveGoogleDemoStore();
   // カレンダー > ミーティング (fake Meet links; nothing reaches Google).
   const meetingsStore = createMeetingsDemoStore();
+  // 定例 Meeting: カレンダーの繰り返しミーティングに Drive の議事録・資料 (demo はダミー) を紐付ける。
+  const teireiStore = createTeireiDemoStore(() => meetingsStore.list(), () => currentMe().user);
   // Mutable 運営メンバー store (teams + members CRUD persists for the session).
   const membersStore = createMembersStore();
   // 人事 > 面談申し込みフォーム (回答は上の人事 demo の POST /applicants を通して応募者になる)。
@@ -6937,7 +6939,6 @@ export function createDemoFetch(): typeof fetch {
   const lpSponsorStore = createDemoLpSponsorStore((import.meta.env.VITE_LP_PUBLIC_URL as string | undefined) || DEMO_LP_URL);
   // スポンサー: 名刺 (写真は生バイトで受けて、そのまま返す)。
   const accountingStore = createAccountingStore(() => currentMe().user);
-  const teireiStore = createTeireiDemoStore(() => currentMe().user);
   const goalsStore = createGoalsStore(() => currentMe().user, () => membersStore.listTeams(), (m) => sponsorStore.actuals(m));
   const sponsorStore = createSponsorStore(() => currentMe().user, goalsStore.sponsorGoals);
   // LP 公開設定（下書き・本番反映）。本番の release は上の 3 つの store が正本。
