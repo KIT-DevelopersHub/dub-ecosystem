@@ -45,6 +45,7 @@ import { validateUnfurlUrl, UNFURL_CACHE_TTL_SECONDS, type UnfurlResponse } from
 import type { SlackImporter } from "./slack-import";
 import type { CustomEmojis } from "./custom-emoji";
 import type { Times } from "./times";
+import type { SlackBots } from "./slack-bots";
 import type { DubEventEnvelope } from "@dub/events";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -419,6 +420,46 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       throw errors.validationFailed([{ field: "after", reason: "invalid" }]);
     }
     return c.json(await emojis().importFromSlack(typeof body.after === "string" ? body.after : null, ctx.userId));
+  });
+
+  // ---- Slack bot アプリ (admin; 未公開) — イベントの中のアプリ。ボットはパスのイベントに属する ----
+  // 表 (POLICY_TABLE) = app:slackbot:* + event:read の型レベル。ここ = そのイベントを呼び手が読めるか
+  // (event-service に呼び手として聞く。読めない・無いイベントは 404) と、行の event_id での絞り込み。
+  // 投稿先の候補は Slack ワークスペース単位なのでイベントの外 (/chat/slack-bots/channels)。
+  const bots = (): SlackBots => {
+    if (!deps.slackBots) throw errors.preconditionFailed("slack_bot_not_configured");
+    return deps.slackBots;
+  };
+  const botEvent = async (c: Context): Promise<{ eventId: string; ctx: ReqCtx }> => {
+    const ctx = reqCtx(c);
+    const eventId = c.req.param("eventId") ?? "";
+    if (!(await deps.eventClient.eventExists(ctx, eventId))) throw errors.notFound("event", eventId);
+    return { eventId, ctx };
+  };
+  app.get("/chat/slack-bots/channels", async (c) => {
+    reqCtx(c);
+    return c.json(await bots().channels());
+  });
+  app.get("/chat/events/:eventId/slack-bots", async (c) => {
+    const { eventId } = await botEvent(c);
+    return c.json(deps.slackBots ? await deps.slackBots.list(eventId) : { items: [], configured: false });
+  });
+  app.post("/chat/events/:eventId/slack-bots", async (c) => {
+    const { eventId, ctx } = await botEvent(c);
+    return c.json(await bots().create(eventId, await readJson<unknown>(c), ctx.userId), 201);
+  });
+  app.put("/chat/events/:eventId/slack-bots/:id", async (c) => {
+    const { eventId } = await botEvent(c);
+    return c.json(await bots().update(eventId, c.req.param("id"), await readJson<unknown>(c)));
+  });
+  app.delete("/chat/events/:eventId/slack-bots/:id", async (c) => {
+    const { eventId } = await botEvent(c);
+    await bots().remove(eventId, c.req.param("id"));
+    return c.body(null, 204);
+  });
+  app.post("/chat/events/:eventId/slack-bots/:id/send", async (c) => {
+    const { eventId, ctx } = await botEvent(c);
+    return c.json(await bots().send(eventId, c.req.param("id"), ctx.requestId, ctx.userId));
   });
 
   return app;
