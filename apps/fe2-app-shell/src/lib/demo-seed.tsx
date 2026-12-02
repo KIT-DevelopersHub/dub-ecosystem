@@ -36,6 +36,7 @@ import { createSponsorMailDemo } from "./demo-sponsor-mail.ts";
 import { createSlackBotDemoStore } from "../features/slackbot/slackBotDemo.ts";
 import { buildForwardBody, createCustomEmojiSim, createSlackImportSim, createTimesSim, demoMessageLink, mockUnfurl, seedLaterDemoPrefs, type ImportedChannel } from "../composition/featureEntries";
 import { createDemoLpSponsorStore } from "./demo-lp-sponsor.ts";
+import { createTeireiDemoStore } from "../features/teirei/parts/teireiDemo.ts";
 
 const ORG = "org_demo";
 const ME_ID = "usr_demo";
@@ -196,10 +197,10 @@ const EVENT_DETAIL: Record<string, event.EventDetail> = {
 };
 
 // 使うアプリ (per-event enabled apps). In-session like the event edits above.
-// evt_1 = the default set + 運営メンバー, evt_2 = the default set a NEW event gets,
+// evt_1 = the default set + 運営メンバー + 定例 Meeting, evt_2 = the default set a NEW event gets,
 // evt_3 = never configured (legacy) => every app, exactly like prod's existing events.
 const DEMO_EVENT_APPS: Record<string, { apps: string[]; updatedAt: string }> = {
-  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members"], updatedAt: "2026-11-01T00:00:00Z" },
+  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members", "teirei"], updatedAt: "2026-11-01T00:00:00Z" },
   evt_2: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS], updatedAt: "2026-11-01T00:00:00Z" },
 };
 function demoEventApps(eventId: string): event.EventAppsResponse {
@@ -3745,7 +3746,7 @@ function createMeetingsDemoStore() {
     }
     return null;
   }
-  return { handle };
+  return { handle, list: read };
 }
 
 // ── 定例の出席 (drive-share-service /meetings/:id/join · /me/regulars · /attendance …) ───────
@@ -6925,6 +6926,8 @@ export function createDemoFetch(): typeof fetch {
   const driveGoogleStore = createDriveGoogleDemoStore();
   // カレンダー > ミーティング (fake Meet links; nothing reaches Google).
   const meetingsStore = createMeetingsDemoStore();
+  // 定例 Meeting: カレンダーの繰り返しミーティングに Drive の議事録・資料 (demo はダミー) を紐付ける。
+  const teireiStore = createTeireiDemoStore(() => meetingsStore.list(), () => currentMe().user);
   // Mutable 運営メンバー store (teams + members CRUD persists for the session).
   const membersStore = createMembersStore();
   // 人事 > 面談申し込みフォーム (回答は上の人事 demo の POST /applicants を通して応募者になる)。
@@ -7175,6 +7178,8 @@ export function createDemoFetch(): typeof fetch {
     }
     const slackBotHit = slackBotStore.handle(method, url.pathname, parsedBody);
     if (slackBotHit) return slackBotHit;
+    const teireiHit = teireiStore.handle(method, url.pathname, parsedBody);
+    if (teireiHit) return teireiHit;
     const accountingHit = accountingStore.handle(method, url.pathname, parsedBody);
     if (accountingHit) return accountingHit;
 
