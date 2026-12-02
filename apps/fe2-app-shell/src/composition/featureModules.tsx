@@ -42,6 +42,7 @@ import { hrRoutes, hrNav, HrProvider } from "../features/hr/index.tsx";
 import { sponsorRoutes, sponsorNav, SponsorProvider } from "../features/sponsor/index.tsx";
 import { goalsRoutes, goalsNav, GoalsProvider } from "../features/goals/index.tsx";
 import { accountingRoutes, accountingNav, AccountingProvider } from "../features/accounting/index.tsx";
+import { slackBotRoutes, slackBotNav, SlackBotProvider } from "../features/slackbot/index.tsx";
 import { teireiRoutes, teireiNav, TeireiProvider } from "../features/teirei/index.tsx";
 import { LpProvider } from "../features/lp/LpProvider.tsx";
 import { commanderRoutes, commanderNav } from "../features/commander/index.tsx";
@@ -423,6 +424,16 @@ function adaptAccounting(api: ApiClient): FeatureModule {
   return { id: "accounting", routes, nav };
 }
 
+// ── slackbot (FE2-local feature) ──────────────────────────────────────────────
+// Slack bot: Dub の Slack ボットで定型メッセージを送る。chat-service /chat/slack-bots を読む/書くので
+// SlackBotProvider で包む。nav は会計の隣 (order 53)。未公開 (PUBLISHED_APPS 外) なので admin 以外はグレー。
+function adaptSlackBot(api: ApiClient): FeatureModule {
+  const wrap = providerWrapper(SlackBotProvider, api);
+  const routes = (slackBotRoutes as readonly SourceRoute[]).map((r) => wrapRoute(r, wrap));
+  const nav: NavEntry[] = slackBotNav.map((n) => ({ label: n.label, path: n.path, icon: n.icon, order: 53 }));
+  return { id: "slackbot", routes, nav };
+}
+
 // ── teirei (FE2-local feature) ────────────────────────────────────────────────
 // 定例 Meeting: カレンダーの繰り返しの定例 × Drive の議事録・資料。drive-share-service /meetings/teirei を読む/書くので
 // TeireiProvider で包む。nav は会計の隣 (order 54)。未公開 (PUBLISHED_APPS 外) なので admin 以外はグレー。
@@ -516,10 +527,11 @@ export function assembleFeatureModules(api: ApiClient): FeatureModule[] {
     adaptSponsor(api),
     adaptGoals(api),
     adaptAccounting(api),
+    adaptSlackBot(api),
     adaptTeirei(api),
     adaptAdmin(api),
     adaptCommander(api),
   ].map(withNavAppId).map(withAppAccessGate);
 }
 
-export { adaptEvents, adaptTasks, adaptGantt, adaptCalendar, adaptNotifications, adaptChat, adaptMail, adaptUsage, adaptMembers, adaptParticipation, adaptDriveShare, adaptLp, adaptHr, adaptSponsor, adaptGoals, adaptAccounting, adaptTeirei, adaptAdmin, adaptCommander, toIcon };
+export { adaptEvents, adaptTasks, adaptGantt, adaptCalendar, adaptNotifications, adaptChat, adaptMail, adaptUsage, adaptMembers, adaptParticipation, adaptDriveShare, adaptLp, adaptHr, adaptSponsor, adaptGoals, adaptAccounting, adaptSlackBot, adaptTeirei, adaptAdmin, adaptCommander, toIcon };

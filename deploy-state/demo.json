@@ -1,12 +1,12 @@
 {
   "env": "demo",
   "url": "https://fe2-demo.developershub-site.workers.dev",
-  "deployedSha": "d5666c6e",
-  "branch": "feat/meeting-app",
+  "deployedSha": "1e8e74e1",
+  "branch": "feat/slack-bot-app",
   "actor": "ko-tarou",
-  "markers": ["fe2-teirei-screen", "fe2-teirei-present-open"],
+  "markers": ["fe2-slackbot-screen", "fe2-slackbot-no-event"],
   "live": true,
-  "verifiedAt": "2026-12-02T02:30:16Z",
-  "updatedAt": "2026-12-02T02:29:22Z",
-  "note": "feat/meeting-app (定例 Meeting)"
+  "verifiedAt": "2026-12-02T01:52:04Z",
+  "updatedAt": "2026-12-02T01:52:04Z",
+  "note": "feat/slack-bot-app (event-scoped)"
 }

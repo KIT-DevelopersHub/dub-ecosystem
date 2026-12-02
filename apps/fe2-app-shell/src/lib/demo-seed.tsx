@@ -33,6 +33,7 @@ if (typeof window !== "undefined") (window as unknown as { __dubDemoHrMails?: ty
 import { createHrInterviewFormDemoStore } from "./demo-hr-interview-form.ts";
 import { createHrInterviewsDemoStore } from "./demo-hr-interviews.ts";
 import { createSponsorMailDemo } from "./demo-sponsor-mail.ts";
+import { createSlackBotDemoStore } from "../features/slackbot/slackBotDemo.ts";
 import { buildForwardBody, createCustomEmojiSim, createSlackImportSim, createTimesSim, demoMessageLink, mockUnfurl, seedLaterDemoPrefs, type ImportedChannel } from "../composition/featureEntries";
 import { createDemoLpSponsorStore } from "./demo-lp-sponsor.ts";
 import { createTeireiDemoStore } from "../features/teirei/parts/teireiDemo.ts";
@@ -6939,6 +6940,7 @@ export function createDemoFetch(): typeof fetch {
   const lpSponsorStore = createDemoLpSponsorStore((import.meta.env.VITE_LP_PUBLIC_URL as string | undefined) || DEMO_LP_URL);
   // スポンサー: 名刺 (写真は生バイトで受けて、そのまま返す)。
   const accountingStore = createAccountingStore(() => currentMe().user);
+  const slackBotStore = createSlackBotDemoStore(() => currentMe().user);
   const goalsStore = createGoalsStore(() => currentMe().user, () => membersStore.listTeams(), (m) => sponsorStore.actuals(m));
   const sponsorStore = createSponsorStore(() => currentMe().user, goalsStore.sponsorGoals);
   // LP 公開設定（下書き・本番反映）。本番の release は上の 3 つの store が正本。
@@ -7145,6 +7147,8 @@ export function createDemoFetch(): typeof fetch {
       }
       if (res) return res;
     }
+    const slackBotHit = slackBotStore.handle(method, url.pathname, parsedBody);
+    if (slackBotHit) return slackBotHit;
     const teireiHit = teireiStore.handle(method, url.pathname, parsedBody);
     if (teireiHit) return teireiHit;
     const accountingHit = accountingStore.handle(method, url.pathname, parsedBody);

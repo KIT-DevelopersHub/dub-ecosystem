@@ -151,6 +151,10 @@ export const APP_MANIFEST = [
   // (member-service /members/accounting/issuer)。未公開アプリなので identity/0036 で admin のみ付与。
   { id: "accounting", label: "会計", navPath: "/accounting", domain: "accounting", permissions: ["accounting:read"], access: { view: "app:accounting:view", edit: "app:accounting:edit" },
     detailPermissions: ["accounting:read"] },
+  // Slack bot: Dub の Slack ボット (chat-service の SLACK_BOT_TOKEN) で、決まったチャンネルに定型メッセージを送る
+  // ボットを作る・今送る (chat-service /chat/slack-bots)。無効/閲覧/編集 がそのまま全部の設定。
+  // 未公開アプリなので identity/0041 で admin のみ付与。
+  { id: "slackbot", label: "Slack bot", navPath: "/slack-bot", domain: "app", permissions: ["app:slackbot:view"], access: { view: "app:slackbot:view", edit: "app:slackbot:edit" },
   // 定例 Meeting: カレンダーの繰り返しミーティングの回ごとに、Drive の議事録 (ドキュメント)・資料 (スライド) を
   // 作る・紐付けて埋め込み表示する (drive-share-service /meetings/teirei)。無効/閲覧/編集 がそのまま全部の設定。未公開アプリなので identity/0042 で admin のみ付与。
   { id: "teirei", label: "定例 Meeting", navPath: "/teirei", domain: "app", permissions: ["app:teirei:view"], access: { view: "app:teirei:view", edit: "app:teirei:edit" },
