@@ -93,6 +93,19 @@ export const POLICY_TABLE = definePolicyTable({
   "POST /events/:id/digest/run": appLevel("events", "edit", "event:admin"),
   "POST /events/:id/ask": appLevel("events", "view", "event:read"),
 
+  // ---- 定例 Meeting アプリ (未公開・identity 0042 で admin のみ) ----
+  // イベントとは別アプリ (app:teirei:*)。イベントの中のアプリなので event:read も要る。そのイベントが
+  // この org にあるかはハンドラが EventService.assertEvent で確かめる (2 層目)。一覧・回の読み取りは 閲覧、
+  // 定例の作成・変更・削除、次の回の作成、回の編集・削除は 編集。
+  "GET /events/:id/teirei": appLevel("teirei", "view", "event:read"),
+  "POST /events/:id/teirei": appLevel("teirei", "edit", "event:read"),
+  "PUT /events/:id/teirei/:meetingId": appLevel("teirei", "edit", "event:read"),
+  "DELETE /events/:id/teirei/:meetingId": appLevel("teirei", "edit", "event:read"),
+  "GET /events/:id/teirei/:meetingId/sessions": appLevel("teirei", "view", "event:read"),
+  "POST /events/:id/teirei/:meetingId/sessions": appLevel("teirei", "edit", "event:read"),
+  "PUT /events/:id/teirei/:meetingId/sessions/:sessionId": appLevel("teirei", "edit", "event:read"),
+  "DELETE /events/:id/teirei/:meetingId/sessions/:sessionId": appLevel("teirei", "edit", "event:read"),
+
   // ---- actions under an event ----
   "GET /events/:id/actions": appLevel("events", "view", "event:read"),
   "POST /events/:id/actions": appLevel("events", "edit", "event:write"),

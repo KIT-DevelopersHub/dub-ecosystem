@@ -8,6 +8,7 @@ import { createEvent, publishEvent, publishAudit, type AuditRecordEnvelopeV1, ty
 import { common, type auditLog } from "@dub/types";
 import { consoleSink } from "@dub/observability";
 import { createD1EventRepo } from "./d1-repo";
+import { Teirei } from "./teirei";
 import { buildTaskClient } from "./task-client";
 import { AUDIT_TOPIC, buildPublisherEnv, outboxQueue } from "./outbox";
 import { buildRemoteCollectors } from "./digest/collectors";
@@ -97,5 +98,6 @@ export function buildDeps(env: Env, requestId?: string): AppDeps {
     newEventId: () => newId("event"),
     newActionId: () => newId("action"),
     digest: buildDigestDeps(env, db),
+    teirei: new Teirei({ db: env.DB, orgId: env.DUB_DEFAULT_ORG_ID ?? common.DUB_DEFAULT_ORG_ID, now: nowIso, newId: (prefix) => newId(prefix) }),
   };
 }
