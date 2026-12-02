@@ -35,6 +35,7 @@ import { createHrInterviewsDemoStore } from "./demo-hr-interviews.ts";
 import { createSponsorMailDemo } from "./demo-sponsor-mail.ts";
 import { buildForwardBody, createCustomEmojiSim, createSlackImportSim, createTimesSim, demoMessageLink, mockUnfurl, seedLaterDemoPrefs, type ImportedChannel } from "../composition/featureEntries";
 import { createDemoLpSponsorStore } from "./demo-lp-sponsor.ts";
+import { createTeireiDemoStore } from "../features/teirei/parts/teireiDemo.ts";
 
 const ORG = "org_demo";
 const ME_ID = "usr_demo";
@@ -195,10 +196,10 @@ const EVENT_DETAIL: Record<string, event.EventDetail> = {
 };
 
 // 使うアプリ (per-event enabled apps). In-session like the event edits above.
-// evt_1 = the default set + 運営メンバー, evt_2 = the default set a NEW event gets,
+// evt_1 = the default set + 運営メンバー + 定例 Meeting, evt_2 = the default set a NEW event gets,
 // evt_3 = never configured (legacy) => every app, exactly like prod's existing events.
 const DEMO_EVENT_APPS: Record<string, { apps: string[]; updatedAt: string }> = {
-  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members"], updatedAt: "2026-11-01T00:00:00Z" },
+  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members", "teirei"], updatedAt: "2026-11-01T00:00:00Z" },
   evt_2: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS], updatedAt: "2026-11-01T00:00:00Z" },
 };
 function demoEventApps(eventId: string): event.EventAppsResponse {
@@ -6936,6 +6937,7 @@ export function createDemoFetch(): typeof fetch {
   const lpSponsorStore = createDemoLpSponsorStore((import.meta.env.VITE_LP_PUBLIC_URL as string | undefined) || DEMO_LP_URL);
   // スポンサー: 名刺 (写真は生バイトで受けて、そのまま返す)。
   const accountingStore = createAccountingStore(() => currentMe().user);
+  const teireiStore = createTeireiDemoStore(() => currentMe().user);
   const goalsStore = createGoalsStore(() => currentMe().user, () => membersStore.listTeams(), (m) => sponsorStore.actuals(m));
   const sponsorStore = createSponsorStore(() => currentMe().user, goalsStore.sponsorGoals);
   // LP 公開設定（下書き・本番反映）。本番の release は上の 3 つの store が正本。
@@ -7142,6 +7144,8 @@ export function createDemoFetch(): typeof fetch {
       }
       if (res) return res;
     }
+    const teireiHit = teireiStore.handle(method, url.pathname, parsedBody);
+    if (teireiHit) return teireiHit;
     const accountingHit = accountingStore.handle(method, url.pathname, parsedBody);
     if (accountingHit) return accountingHit;
 
