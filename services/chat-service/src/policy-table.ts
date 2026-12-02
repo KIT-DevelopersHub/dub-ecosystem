@@ -145,6 +145,16 @@ export const POLICY_TABLE = definePolicyTable({
   // (identity 0023: admin only by default), separate from chat:slack_import so emoji can be
   // delegated without handing out channel import.
   "POST /chat/custom-emojis/slack-import": appLevel("chat", "edit", "chat:emoji_import"),
+
+  // ---- Slack bot アプリ (未公開・identity 0041 で admin のみ) ----
+  // チャットとは別アプリ (app:slackbot:*)。一覧は 閲覧、Slack へ実際に投稿する「今送る」と設定の書き込み・
+  // Slack のチャンネル候補 (チャンネル名は管理者情報) は 編集。行は org 単位で channel-scoped の半分は無い。
+  "GET /chat/slack-bots": appLevel("slackbot", "view"),
+  "GET /chat/slack-bots/channels": appLevel("slackbot", "edit"),
+  "POST /chat/slack-bots": appLevel("slackbot", "edit"),
+  "PUT /chat/slack-bots/:id": appLevel("slackbot", "edit"),
+  "DELETE /chat/slack-bots/:id": appLevel("slackbot", "edit"),
+  "POST /chat/slack-bots/:id/send": appLevel("slackbot", "edit"),
 });
 
 // NOT in this table, deliberately — both are outside the HTTP app entirely:

@@ -9,7 +9,7 @@ export interface PermissionCatalogEntry {
   dangerous: boolean; // FE7 warning + auth-client always-sync check
 }
 
-// P0 frozen catalog (102 keys). `<domain>:<action>` (self-service keys carry a
+// P0 frozen catalog (104 keys). `<domain>:<action>` (self-service keys carry a
 // `:self` scope segment), lowercase, no wildcard, default deny. Adding a key =
 // contract change (theme2). The github:* / drive:* / webhook:read keys were
 // promoted from wire-boundary string casts (github-sync, drive-proxy,
@@ -140,12 +140,14 @@ export const PERMISSION_CATALOG = [
   { key: "accounting:read", name: "Read accounting settings", description: "View the organization's issuer details (legal name, address, invoice registration number) used on receipts", domain: "accounting", dangerous: false },
   { key: "app:accounting:view", name: "Open 会計 app", description: "Open and view the 会計 app", domain: "app", dangerous: false },
   { key: "app:accounting:edit", name: "Edit in 会計 app", description: "Change the issuer details printed on receipts (implies view)", domain: "app", dangerous: false },
+  { key: "app:slackbot:view", name: "Open Slack bot app", description: "Open and view the Slack bot app (bots that post to the Dub Slack workspace)", domain: "app", dangerous: false },
+  { key: "app:slackbot:edit", name: "Edit in Slack bot app", description: "Create, edit and delete Slack bots and post their messages to Slack now (implies view)", domain: "app", dangerous: false },
   // 代理表示 (admin impersonation). Own domain so ロール管理 shows it under 「その他」 as its own
   // group (it is an org-wide capability, not part of the roster app's 詳細設定).
   { key: "identity:impersonate", name: "View the app as another member", description: "Start a short, audited impersonation session to see exactly what a member sees (admins cannot be impersonated)", domain: "impersonation", dangerous: true },
 ] as const satisfies readonly PermissionCatalogEntry[];
 
-// Closed union of the 102 keys (open `${string}:${string}` template retired).
+// Closed union of the 104 keys (open `${string}:${string}` template retired).
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]["key"];
 
 export type UserStatus = "active" | "invited" | "disabled" | "rejected";

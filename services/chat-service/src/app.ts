@@ -45,6 +45,7 @@ import { validateUnfurlUrl, UNFURL_CACHE_TTL_SECONDS, type UnfurlResponse } from
 import type { SlackImporter } from "./slack-import";
 import type { CustomEmojis } from "./custom-emoji";
 import type { Times } from "./times";
+import type { SlackBots } from "./slack-bots";
 import type { DubEventEnvelope } from "@dub/events";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -419,6 +420,38 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       throw errors.validationFailed([{ field: "after", reason: "invalid" }]);
     }
     return c.json(await emojis().importFromSlack(typeof body.after === "string" ? body.after : null, ctx.userId));
+  });
+
+  // ---- Slack bot アプリ (admin; 未公開) — Dub の Slack ボットで定型メッセージを送る ----
+  // 一覧は 閲覧、作成・編集・削除・今送る・チャンネル候補は 編集 (POLICY_TABLE)。行は org 単位。
+  const bots = (): SlackBots => {
+    if (!deps.slackBots) throw errors.preconditionFailed("slack_bot_not_configured");
+    return deps.slackBots;
+  };
+  app.get("/chat/slack-bots", async (c) => {
+    reqCtx(c);
+    return c.json(deps.slackBots ? await deps.slackBots.list() : { items: [], configured: false });
+  });
+  app.get("/chat/slack-bots/channels", async (c) => {
+    reqCtx(c);
+    return c.json(await bots().channels());
+  });
+  app.post("/chat/slack-bots", async (c) => {
+    const ctx = reqCtx(c);
+    return c.json(await bots().create(await readJson<unknown>(c), ctx.userId), 201);
+  });
+  app.put("/chat/slack-bots/:id", async (c) => {
+    reqCtx(c);
+    return c.json(await bots().update(c.req.param("id"), await readJson<unknown>(c)));
+  });
+  app.delete("/chat/slack-bots/:id", async (c) => {
+    reqCtx(c);
+    await bots().remove(c.req.param("id"));
+    return c.body(null, 204);
+  });
+  app.post("/chat/slack-bots/:id/send", async (c) => {
+    const ctx = reqCtx(c);
+    return c.json(await bots().send(c.req.param("id"), ctx.requestId, ctx.userId));
   });
 
   return app;

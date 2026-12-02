@@ -116,6 +116,9 @@ bucket_name = "dub-file-attachments"
 # Optional [vars] (defaults shown): CHAT_TIMES_PREFIX="times-" CHAT_TIMES_PRIVATE="false" CHAT_TIMES_AUTO="true"
 # Org-wide sidebar sections (writes need chat:manage_sections, identity/0024):
 #   npx wrangler d1 execute dub-core --remote --file infra/d1/migrations/chat/0007_shared_sections.sql
+# Slack bot アプリ (src/slack-bots.ts; same SLACK_BOT_TOKEN, needs chat:write — chat:write.customize
+# optional for the per-bot display name; permissions identity/0041):
+#   npx wrangler d1 execute dub-core --remote --file infra/d1/migrations/chat/0009_slack_bots.sql
 #
 # NOTE: WS_TICKET_SECRET is a Worker Secret (never in this toml). Set via
 # `wrangler secret put WS_TICKET_SECRET` at Apply. The ChatRoom DO verifies with

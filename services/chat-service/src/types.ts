@@ -7,6 +7,7 @@
 // here for now so this unit does not mutate the shared package (unit boundary).
 // The @dub/events chat payloads ARE frozen and are used verbatim by the service.
 import type { Times } from "./times";
+import type { SlackBots } from "./slack-bots";
 import type { common, auditLog, chat } from "@dub/types";
 import type { PermissionGranter } from "@dub/policy-gate";
 import type { DubEventName, DubEventPayloadMap } from "@dub/events";
@@ -429,4 +430,6 @@ export interface AppDeps {
   // times channels in chat (src/times.ts, #850). Absent => preview / bulk answer 412 and
   // identity.user.activated events are acked without action.
   times?: Times;
+  /** Slack bot アプリ (/chat/slack-bots). Absent => list answers empty, writes 412. */
+  slackBots?: SlackBots;
 }
