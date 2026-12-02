@@ -1,4 +1,7 @@
-// Slack bot アプリ (/chat/slack-bots): Dub の Slack ボットで決まったチャンネルに定型メッセージを送る。
+// Slack bot アプリ (/chat/events/:eventId/slack-bots): イベントの中のアプリ。ボットは開いているイベントに属し
+// (event_id はパスで決まり、作成後は変えない)、Dub の Slack ボットで決まったチャンネルに定型メッセージを送る。
+// どのイベントのボットかは行の event_id で絞る。そのイベントを呼び手が読めるかは app.ts が event-service に
+// 聞いてから来る (読めない・無いイベントは 404)。
 //
 // 送信は chat-service の SLACK_BOT_TOKEN (Worker secret・Slack 取り込みと同じ LMB ボット) で行う。
 // ボットごとに Slack App を作らず、1 つの App を共有して「ボット」= 投稿先・本文・表示名の設定にする
@@ -19,7 +22,7 @@ export interface SlackBotsDeps {
   orgId: string;
   now: () => string;
   newId: () => string;
-  /** 紐付けたイベントの名前 ({イベント名} の差し込み用)。読めなければ null。 */
+  /** ボットのイベントの名前 ({イベント名} の差し込み用)。読めなければ null。 */
   eventTitle: (eventId: string, requestId: string, userId: string) => Promise<string | null>;
 }
 
@@ -29,7 +32,7 @@ interface BotRow {
   name: string;
   slack_channel_id: string;
   slack_channel_name: string;
-  event_id: string | null;
+  event_id: string;
   message: string;
   version: number;
   last_sent_at: string | null;
@@ -75,16 +78,19 @@ export class SlackBots {
     return this.deps.slack;
   }
 
-  private async load(id: string): Promise<BotRow> {
-    const row = await this.deps.db.prepare("SELECT * FROM chat_slack_bots WHERE id = ? AND org_id = ?").bind(id, this.deps.orgId).first<BotRow>();
+  private async load(eventId: string, id: string): Promise<BotRow> {
+    const row = await this.deps.db
+      .prepare("SELECT * FROM chat_slack_bots WHERE id = ? AND org_id = ? AND event_id = ?")
+      .bind(id, this.deps.orgId, eventId)
+      .first<BotRow>();
     if (!row) throw errors.notFound("slack_bot", id);
     return row;
   }
 
-  async list(): Promise<slackBot.ListSlackBotsResponse> {
+  async list(eventId: string): Promise<slackBot.ListSlackBotsResponse> {
     const res = await this.deps.db
-      .prepare("SELECT * FROM chat_slack_bots WHERE org_id = ? ORDER BY created_at DESC, id DESC")
-      .bind(this.deps.orgId)
+      .prepare("SELECT * FROM chat_slack_bots WHERE org_id = ? AND event_id = ? ORDER BY created_at DESC, id DESC")
+      .bind(this.deps.orgId, eventId)
       .all<BotRow>();
     return { items: (res.results ?? []).map(toWire), configured: this.configured };
   }
@@ -105,7 +111,7 @@ export class SlackBots {
     return { items };
   }
 
-  async create(body: unknown, userId: string): Promise<slackBot.SlackBot> {
+  async create(eventId: string, body: unknown, userId: string): Promise<slackBot.SlackBot> {
     const v = parseOrThrow(body);
     const now = this.deps.now();
     const row: BotRow = {
@@ -114,7 +120,7 @@ export class SlackBots {
       name: v.name,
       slack_channel_id: v.channelId,
       slack_channel_name: v.channelName,
-      event_id: v.eventId,
+      event_id: eventId,
       message: v.message,
       version: 1,
       last_sent_at: null,
@@ -134,35 +140,38 @@ export class SlackBots {
     return toWire(row);
   }
 
-  async update(id: string, body: unknown): Promise<slackBot.SlackBot> {
+  async update(eventId: string, id: string, body: unknown): Promise<slackBot.SlackBot> {
     const expected = (body as { expectedVersion?: unknown } | null)?.expectedVersion;
     if (typeof expected !== "number" || !Number.isInteger(expected)) throw errors.validationFailed([{ field: "expectedVersion", reason: "required" }]);
     const v = parseOrThrow(body);
     const now = this.deps.now();
     const res = await this.deps.db
       .prepare(
-        `UPDATE chat_slack_bots SET name = ?, slack_channel_id = ?, slack_channel_name = ?, event_id = ?, message = ?, version = version + 1, updated_at = ?
-         WHERE id = ? AND org_id = ? AND version = ?`,
+        `UPDATE chat_slack_bots SET name = ?, slack_channel_id = ?, slack_channel_name = ?, message = ?, version = version + 1, updated_at = ?
+         WHERE id = ? AND org_id = ? AND event_id = ? AND version = ?`,
       )
-      .bind(v.name, v.channelId, v.channelName, v.eventId, v.message, now, id, this.deps.orgId, expected)
+      .bind(v.name, v.channelId, v.channelName, v.message, now, id, this.deps.orgId, eventId, expected)
       .run();
     if ((res.meta?.changes ?? 0) === 0) {
-      await this.load(id); // 404 when it is gone
+      await this.load(eventId, id); // 404 when it is gone (or belongs to another event)
       throw errors.conflict("SLACK_BOT_VERSION_CONFLICT");
     }
-    return toWire(await this.load(id));
+    return toWire(await this.load(eventId, id));
   }
 
-  async remove(id: string): Promise<void> {
-    const res = await this.deps.db.prepare("DELETE FROM chat_slack_bots WHERE id = ? AND org_id = ?").bind(id, this.deps.orgId).run();
+  async remove(eventId: string, id: string): Promise<void> {
+    const res = await this.deps.db
+      .prepare("DELETE FROM chat_slack_bots WHERE id = ? AND org_id = ? AND event_id = ?")
+      .bind(id, this.deps.orgId, eventId)
+      .run();
     if ((res.meta?.changes ?? 0) === 0) throw errors.notFound("slack_bot", id);
   }
 
   /** 今送る。Slack の失敗は ok:false で返し、行に残す (トークンの値は決して返さない)。 */
-  async send(id: string, requestId: string, userId: string): Promise<slackBot.SendSlackBotResponse> {
+  async send(eventId: string, id: string, requestId: string, userId: string): Promise<slackBot.SendSlackBotResponse> {
     const slack = this.requireSlack();
-    const row = await this.load(id);
-    const eventTitle = row.event_id ? await this.deps.eventTitle(row.event_id, requestId, userId) : null;
+    const row = await this.load(eventId, id);
+    const eventTitle = await this.deps.eventTitle(row.event_id, requestId, userId);
     const text = slackBot.renderSlackBotMessage(row.message, { eventTitle });
     const post = () => slack.postMessage(row.slack_channel_id, text, { username: row.name });
     const now = this.deps.now();

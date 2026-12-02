@@ -430,6 +430,6 @@ export interface AppDeps {
   // times channels in chat (src/times.ts, #850). Absent => preview / bulk answer 412 and
   // identity.user.activated events are acked without action.
   times?: Times;
-  /** Slack bot アプリ (/chat/slack-bots). Absent => list answers empty, writes 412. */
+  /** Slack bot アプリ (/chat/events/:eventId/slack-bots). Absent => list answers empty, writes 412. */
   slackBots?: SlackBots;
 }

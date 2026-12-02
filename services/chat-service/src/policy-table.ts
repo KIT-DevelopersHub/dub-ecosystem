@@ -147,14 +147,16 @@ export const POLICY_TABLE = definePolicyTable({
   "POST /chat/custom-emojis/slack-import": appLevel("chat", "edit", "chat:emoji_import"),
 
   // ---- Slack bot アプリ (未公開・identity 0041 で admin のみ) ----
-  // チャットとは別アプリ (app:slackbot:*)。一覧は 閲覧、Slack へ実際に投稿する「今送る」と設定の書き込み・
-  // Slack のチャンネル候補 (チャンネル名は管理者情報) は 編集。行は org 単位で channel-scoped の半分は無い。
-  "GET /chat/slack-bots": appLevel("slackbot", "view"),
+  // チャットとは別アプリ (app:slackbot:*)。イベントの中のアプリなので、ガントと同じく event:read も要る。
+  // 「そのイベント」を読めるかはハンドラが event-service に聞く (2 層目)。一覧は 閲覧、作成・編集・削除・
+  // Slack へ実際に投稿する「今送る」は 編集。投稿先の候補はワークスペース単位 (イベント外) で、チャンネル名は
+  // 管理者情報なので 編集。
   "GET /chat/slack-bots/channels": appLevel("slackbot", "edit"),
-  "POST /chat/slack-bots": appLevel("slackbot", "edit"),
-  "PUT /chat/slack-bots/:id": appLevel("slackbot", "edit"),
-  "DELETE /chat/slack-bots/:id": appLevel("slackbot", "edit"),
-  "POST /chat/slack-bots/:id/send": appLevel("slackbot", "edit"),
+  "GET /chat/events/:eventId/slack-bots": appLevel("slackbot", "view", "event:read"),
+  "POST /chat/events/:eventId/slack-bots": appLevel("slackbot", "edit", "event:read"),
+  "PUT /chat/events/:eventId/slack-bots/:id": appLevel("slackbot", "edit", "event:read"),
+  "DELETE /chat/events/:eventId/slack-bots/:id": appLevel("slackbot", "edit", "event:read"),
+  "POST /chat/events/:eventId/slack-bots/:id/send": appLevel("slackbot", "edit", "event:read"),
 });
 
 // NOT in this table, deliberately — both are outside the HTTP app entirely:

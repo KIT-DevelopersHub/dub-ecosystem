@@ -5,10 +5,11 @@ import { type SlackClient, SlackApiError } from "@dub/slack-import";
 import type { identity, slackBot } from "@dub/types";
 import { SlackBots, type SlackBotsDeps } from "../src/slack-bots";
 import { makeImportD1 } from "./import-d1";
-import { call, createApp, fakeAuthz, makeDeps } from "./harness";
+import { call, createApp, fakeAuthz, FakeEventClient, makeDeps } from "./harness";
 
 const ADMIN = "usr_admin";
-const BOT_KEYS: identity.PermissionKey[] = ["app:slackbot:view", "app:slackbot:edit"];
+const BOT_KEYS: identity.PermissionKey[] = ["app:slackbot:view", "app:slackbot:edit", "event:read"];
+const EV = "event_1";
 
 class FakeSlack {
   posts: Array<{ channel: string; text: string; username?: string }> = [];
@@ -51,7 +52,7 @@ function build(overrides: Partial<SlackBotsDeps> = {}): SlackBots {
   });
 }
 
-const input = { name: "告知ボット", channelId: "C0ANN", channelName: "#announce", eventId: "event_1", message: "{イベント名} の参加者募集中です" };
+const input = { name: "告知ボット", channelId: "C0ANN", channelName: "#announce", message: "{イベント名} の参加者募集中です" };
 
 beforeEach(() => {
   slack = new FakeSlack();
@@ -60,49 +61,53 @@ beforeEach(() => {
 
 describe("SlackBots", () => {
   it("creates, lists, edits with an optimistic lock, and deletes", async () => {
-    const created = await bots.create(input, ADMIN);
-    expect(created).toMatchObject({ name: "告知ボット", channelName: "announce", eventId: "event_1", version: 1, lastSentAt: null });
-    expect((await bots.list()).items.map((b) => b.id)).toEqual([created.id]);
+    const created = await bots.create(EV, input, ADMIN);
+    expect(created).toMatchObject({ name: "告知ボット", channelName: "announce", eventId: EV, version: 1, lastSentAt: null });
+    // 別のイベントからは見えないし、触れない。
+    expect((await bots.list("event_2")).items).toEqual([]);
+    await expect(bots.update("event_2", created.id, { ...input, expectedVersion: 1 })).rejects.toMatchObject({ status: 404 });
+    await expect(bots.send("event_2", created.id, "req", ADMIN)).rejects.toMatchObject({ status: 404 });
+    expect((await bots.list(EV)).items.map((b) => b.id)).toEqual([created.id]);
 
-    const updated = await bots.update(created.id, { ...input, message: "更新", expectedVersion: 1 });
+    const updated = await bots.update(EV, created.id, { ...input, message: "更新", expectedVersion: 1 });
     expect(updated).toMatchObject({ message: "更新", version: 2 });
-    await expect(bots.update(created.id, { ...input, expectedVersion: 1 })).rejects.toMatchObject({ status: 409 });
+    await expect(bots.update(EV, created.id, { ...input, expectedVersion: 1 })).rejects.toMatchObject({ status: 409 });
 
-    await bots.remove(created.id);
-    expect((await bots.list()).items).toEqual([]);
-    await expect(bots.remove(created.id)).rejects.toMatchObject({ status: 404 });
+    await bots.remove(EV, created.id);
+    expect((await bots.list(EV)).items).toEqual([]);
+    await expect(bots.remove(EV, created.id)).rejects.toMatchObject({ status: 404 });
   });
 
   it("rejects invalid input with field errors", async () => {
-    await expect(bots.create({ name: "", channelId: "general", message: "" }, ADMIN)).rejects.toMatchObject({ status: 400 });
+    await expect(bots.create(EV, { name: "", channelId: "general", message: "" }, ADMIN)).rejects.toMatchObject({ status: 400 });
   });
 
   it("sends with the event title substituted and the bot name as username", async () => {
-    const b = await bots.create(input, ADMIN);
-    const res = await bots.send(b.id, "req", ADMIN);
+    const b = await bots.create(EV, input, ADMIN);
+    const res = await bots.send(EV, b.id, "req", ADMIN);
     expect(res.ok).toBe(true);
     expect(slack.posts).toEqual([{ channel: "C0ANN", text: "新入生勧誘イベント の参加者募集中です", username: "告知ボット" }]);
     expect(res.bot.lastSentAt).toBe("2026-12-02T00:00:00.000Z");
   });
 
   it("joins a public channel once on not_in_channel and retries", async () => {
-    const b = await bots.create(input, ADMIN);
+    const b = await bots.create(EV, input, ADMIN);
     slack.failPost.push("not_in_channel");
-    const res = await bots.send(b.id, "req", ADMIN);
+    const res = await bots.send(EV, b.id, "req", ADMIN);
     expect(res.ok).toBe(true);
     expect(slack.joins).toEqual(["C0ANN"]);
   });
 
   it("records a Slack failure on the bot and clears it after a success", async () => {
-    const b = await bots.create({ ...input, channelId: "G0SEC" }, ADMIN);
+    const b = await bots.create(EV, { ...input, channelId: "G0SEC" }, ADMIN);
     slack.failPost.push("not_in_channel");
-    const failed = await bots.send(b.id, "req", ADMIN);
+    const failed = await bots.send(EV, b.id, "req", ADMIN);
     expect(failed.ok).toBe(false);
     expect(slack.joins).toEqual([]); // private: needs an invite, never auto-join
-    expect((await bots.list()).items[0]!.lastSendError?.code).toBe("not_in_channel");
-    const ok = await bots.send(b.id, "req", ADMIN);
+    expect((await bots.list(EV)).items[0]!.lastSendError?.code).toBe("not_in_channel");
+    const ok = await bots.send(EV, b.id, "req", ADMIN);
     expect(ok.ok).toBe(true);
-    expect((await bots.list()).items[0]!.lastSendError).toBeNull();
+    expect((await bots.list(EV)).items[0]!.lastSendError).toBeNull();
   });
 
   it("lists non-archived channels sorted by name", async () => {
@@ -111,35 +116,44 @@ describe("SlackBots", () => {
 
   it("answers 412 for send/channels when SLACK_BOT_TOKEN is not set, and list says configured=false", async () => {
     const off = build({ slack: null });
-    const b = await off.create(input, ADMIN);
-    await expect(off.send(b.id, "req", ADMIN)).rejects.toMatchObject({ status: 412 });
+    const b = await off.create(EV, input, ADMIN);
+    await expect(off.send(EV, b.id, "req", ADMIN)).rejects.toMatchObject({ status: 412 });
     await expect(off.channels()).rejects.toMatchObject({ status: 412 });
-    expect((await off.list()).configured).toBe(false);
+    expect((await off.list(EV)).configured).toBe(false);
   });
 });
 
 describe("Slack bot routes", () => {
-  const app = (keys: identity.PermissionKey[]) => createApp(makeDeps({ slackBots: bots, authz: fakeAuthz(new Set(keys)) }));
+  const app = (keys: identity.PermissionKey[], eventExists = true) =>
+    createApp(makeDeps({ slackBots: bots, authz: fakeAuthz(new Set(keys)), eventClient: new FakeEventClient(eventExists) }));
 
   it("serves CRUD + send over HTTP for the editor", async () => {
     const a = app(BOT_KEYS);
-    const created = await call(a, "POST", "/chat/slack-bots", { userId: ADMIN, body: input });
+    const created = await call(a, "POST", "/chat/events/event_1/slack-bots", { userId: ADMIN, body: input });
     expect(created.status).toBe(201);
     const id = (created.json as slackBot.SlackBot).id;
-    expect((await call(a, "GET", "/chat/slack-bots", { userId: ADMIN })).json.items).toHaveLength(1);
-    expect((await call(a, "PUT", `/chat/slack-bots/${id}`, { userId: ADMIN, body: { ...input, expectedVersion: 1 } })).status).toBe(200);
-    const sent = await call(a, "POST", `/chat/slack-bots/${id}/send`, { userId: ADMIN });
+    expect((await call(a, "GET", "/chat/events/event_1/slack-bots", { userId: ADMIN })).json.items).toHaveLength(1);
+    expect((await call(a, "PUT", `/chat/events/event_1/slack-bots/${id}`, { userId: ADMIN, body: { ...input, expectedVersion: 1 } })).status).toBe(200);
+    const sent = await call(a, "POST", `/chat/events/event_1/slack-bots/${id}/send`, { userId: ADMIN });
     expect(sent.status).toBe(200);
     expect((sent.json as slackBot.SendSlackBotResponse).ok).toBe(true);
-    expect((await call(a, "DELETE", `/chat/slack-bots/${id}`, { userId: ADMIN })).status).toBe(204);
+    expect((await call(a, "DELETE", `/chat/events/event_1/slack-bots/${id}`, { userId: ADMIN })).status).toBe(204);
   });
 
   it("lets a viewer list but not write or send; chat keys alone grant nothing", async () => {
-    const viewer = app(["app:slackbot:view"]);
-    expect((await call(viewer, "GET", "/chat/slack-bots", { userId: ADMIN })).status).toBe(200);
-    expect((await call(viewer, "POST", "/chat/slack-bots", { userId: ADMIN, body: input })).status).toBe(403);
-    expect((await call(viewer, "POST", "/chat/slack-bots/x/send", { userId: ADMIN })).status).toBe(403);
+    const viewer = app(["app:slackbot:view", "event:read"]);
+    expect((await call(viewer, "GET", "/chat/events/event_1/slack-bots", { userId: ADMIN })).status).toBe(200);
+    expect((await call(viewer, "POST", "/chat/events/event_1/slack-bots", { userId: ADMIN, body: input })).status).toBe(403);
+    expect((await call(viewer, "POST", "/chat/events/event_1/slack-bots/x/send", { userId: ADMIN })).status).toBe(403);
     const chatOnly = app(["app:chat:view", "app:chat:edit"]);
-    expect((await call(chatOnly, "GET", "/chat/slack-bots", { userId: ADMIN })).status).toBe(403);
+    expect((await call(chatOnly, "GET", "/chat/events/event_1/slack-bots", { userId: ADMIN })).status).toBe(403);
+    // ガントと同じく event:read も要る。
+    expect((await call(app(["app:slackbot:view", "app:slackbot:edit"]), "GET", "/chat/events/event_1/slack-bots", { userId: ADMIN })).status).toBe(403);
+  });
+
+  it("404s an event the caller cannot read (or that does not exist)", async () => {
+    const a = app(BOT_KEYS, false);
+    expect((await call(a, "GET", "/chat/events/event_x/slack-bots", { userId: ADMIN })).status).toBe(404);
+    expect((await call(a, "POST", "/chat/events/event_x/slack-bots", { userId: ADMIN, body: input })).status).toBe(404);
   });
 });

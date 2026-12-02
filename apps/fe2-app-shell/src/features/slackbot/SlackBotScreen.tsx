@@ -1,10 +1,12 @@
-// Slack bot: Dub の Slack ボットで決まったチャンネルに定型メッセージを送る「ボット」の一覧。作成・編集はドロワー、
-// 「今送る」で Slack に投稿する。トークンは chat-service の secret にだけあり、画面には出さない。
+// Slack bot: イベントの中のアプリ。ヘッダーで選んでいるイベントのボット (決まったチャンネルに送る定型メッセージ) を
+// 一覧し、作成・編集はドロワー、「今送る」で Slack に投稿する。トークンは chat-service の secret にだけあり、画面には出さない。
 import { useState } from "react";
 import { Badge, Button, EmptyState, ErrorState, IconButton, PageHeader, SkeletonCard, Stack } from "@dub/ui";
 import type { slackBot } from "@dub/types";
+import { useCurrentEventId } from "@dub/fe3-event-action";
 import { useAppCapability } from "../../auth/AuthProvider.tsx";
-import { isTempBot, useEventOptions, useSendSlackBot, useSlackBots } from "./slackBotHooks.ts";
+import { useEventTitle } from "../../lib/eventTarget.tsx";
+import { isTempBot, useSendSlackBot, useSlackBots } from "./slackBotHooks.ts";
 import { SlackBotDrawer } from "./SlackBotDrawer.tsx";
 import styles from "./slackBot.module.css";
 
@@ -12,14 +14,13 @@ function formatTime(iso: string): string {
   return new Date(iso).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-function BotCard({ bot, eventTitle, canEdit, configured, onEdit }: {
+function BotCard({ bot, canEdit, configured, onEdit }: {
   bot: slackBot.SlackBot;
-  eventTitle: string | null;
   canEdit: boolean;
   configured: boolean;
   onEdit: () => void;
 }): JSX.Element {
-  const send = useSendSlackBot();
+  const send = useSendSlackBot(bot.eventId);
   const pending = isTempBot(bot);
   return (
     <section className={styles.card} data-testid={`fe2-slackbot-card-${bot.id}`} aria-label={bot.name}>
@@ -30,8 +31,6 @@ function BotCard({ bot, eventTitle, canEdit, configured, onEdit }: {
       <dl className={styles.meta}>
         <dt>投稿先</dt>
         <dd>#{bot.channelName}</dd>
-        <dt>イベント</dt>
-        <dd>{bot.eventId ? (eventTitle ?? "（読み込めないイベント）") : "なし"}</dd>
       </dl>
       <p className={styles.message}>{bot.message}</p>
       <footer className={styles.cardFoot}>
@@ -60,10 +59,10 @@ function BotCard({ bot, eventTitle, canEdit, configured, onEdit }: {
 
 export function SlackBotScreen(): JSX.Element {
   const { canEdit, readOnly } = useAppCapability("slackbot");
-  const list = useSlackBots();
-  const events = useEventOptions();
+  const eventId = useCurrentEventId();
+  const eventTitle = useEventTitle(eventId);
+  const list = useSlackBots(eventId);
   const [editing, setEditing] = useState<slackBot.SlackBot | "new" | null>(null);
-  const eventTitle = (id: string | null) => (id ? (events.data?.items.find((e) => e.id === id)?.title ?? null) : null);
   const configured = list.data?.configured ?? true;
 
   return (
@@ -72,16 +71,18 @@ export function SlackBotScreen(): JSX.Element {
         <PageHeader
           testId="fe2-slackbot-header"
           title="Slack bot"
-          description="Dub の Slack ボットで、決まったチャンネルに定型メッセージを送ります。イベントに紐付けると {イベント名} が差し込まれます。"
-          actions={<Button onClick={() => setEditing("new")} disabled={!canEdit} testId="fe2-slackbot-create">ボットを作成</Button>}
+          description={`${eventTitle ? `${eventTitle} の` : "このイベントの"}ボットです。Dub の Slack ボットで、決まったチャンネルに定型メッセージを送ります。本文の {イベント名} はイベントの名前に置き換わります。`}
+          actions={<Button onClick={() => setEditing("new")} disabled={!canEdit || eventId === null} testId="fe2-slackbot-create">ボットを作成</Button>}
         />
         {readOnly && <p className={styles.note}>閲覧のみの権限です。作成・編集・送信はできません。</p>}
-        {!configured && (
+        {eventId !== null && !configured && (
           <p className={styles.warning} role="status" data-testid="fe2-slackbot-not-configured">
             Slack 連携がまだ設定されていないため送信できません。管理者に SLACK_BOT_TOKEN の設定を依頼してください。
           </p>
         )}
-        {list.isPending ? (
+        {eventId === null ? (
+          <EmptyState testId="fe2-slackbot-no-event" title="イベントを選んでください" description="Slack bot はイベントの中のアプリです。上の「イベントを選択」でイベントを選ぶと、そのイベントのボットが表示されます。" icon="calendar" />
+        ) : list.isPending ? (
           <div className={styles.grid} data-testid="fe2-slackbot-skeleton">
             {[0, 1, 2].map((i) => <SkeletonCard key={i} lines={3} />)}
           </div>
@@ -92,18 +93,17 @@ export function SlackBotScreen(): JSX.Element {
         ) : (
           <div className={styles.grid}>
             {list.data.items.map((b) => (
-              <BotCard key={b.id} bot={b} eventTitle={eventTitle(b.eventId)} canEdit={canEdit} configured={configured} onEdit={() => setEditing(b)} />
+              <BotCard key={b.id} bot={b} canEdit={canEdit} configured={configured} onEdit={() => setEditing(b)} />
             ))}
           </div>
         )}
       </Stack>
-      {editing && (
+      {editing && eventId !== null && (
         <SlackBotDrawer
           key={editing === "new" ? "new" : editing.id}
+          eventId={eventId}
           bot={editing === "new" ? null : editing}
           configured={configured}
-          events={events.data?.items ?? []}
-          eventsLoading={events.isPending}
           onClose={() => setEditing(null)}
         />
       )}

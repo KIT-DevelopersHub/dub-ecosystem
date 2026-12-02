@@ -422,13 +422,14 @@ export const CHAT: AreaSpec = {
     { service: S, route: "GET /chat/custom-emojis/:name/image", reason: "絵文字の画像そのもの（バイナリ）の配信で、データとして読むものではない" },
   ],
   pending: [
-    // Slack bot アプリ (/chat/slack-bots) は新設したばかり。「今送る」は外部の Slack へ実際に投稿するので、Commander から操作させるかは後で決める。
-    { service: S, route: "GET /chat/slack-bots" },
+    // Slack bot アプリ (/chat/events/:eventId/slack-bots・イベントの中のアプリ) は新設したばかり。「今送る」は外部の Slack へ
+    // 実際に投稿するので、Commander から操作させるかは後で決める。
     { service: S, route: "GET /chat/slack-bots/channels" },
-    { service: S, route: "POST /chat/slack-bots" },
-    { service: S, route: "PUT /chat/slack-bots/:id" },
-    { service: S, route: "DELETE /chat/slack-bots/:id" },
-    { service: S, route: "POST /chat/slack-bots/:id/send" },
+    { service: S, route: "GET /chat/events/:eventId/slack-bots" },
+    { service: S, route: "POST /chat/events/:eventId/slack-bots" },
+    { service: S, route: "PUT /chat/events/:eventId/slack-bots/:id" },
+    { service: S, route: "DELETE /chat/events/:eventId/slack-bots/:id" },
+    { service: S, route: "POST /chat/events/:eventId/slack-bots/:id/send" },
   ],
   ownerOpenedIrreversible: {
     "chat.slackImport.jobs.start":

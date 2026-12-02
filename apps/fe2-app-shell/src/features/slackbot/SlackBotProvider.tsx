@@ -1,31 +1,31 @@
-// Slack bot の api アダプタと runtime provider。/api/v1/chat/slack-bots → gateway → chat-service。
-// 契約型は @dub/types `slackBot`。イベントの候補は既存の /api/v1/events を読む。
+// Slack bot の api アダプタと runtime provider。イベントの中のアプリなので、ボットの読み書きは
+// /api/v1/chat/events/:eventId/slack-bots (パスは @dub/types slackBot.slackBotsPath が SoT) → gateway → chat-service。
+// 投稿先の候補だけは Slack ワークスペース単位 (/api/v1/chat/slack-bots/channels)。
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { event, slackBot } from "@dub/types";
+import { slackBot } from "@dub/types";
 import type { ApiClient } from "../../lib/api-client.tsx";
 
 export interface SlackBotApi {
-  list(): Promise<slackBot.ListSlackBotsResponse>;
+  list(eventId: string): Promise<slackBot.ListSlackBotsResponse>;
   channels(): Promise<slackBot.ListSlackBotChannelsResponse>;
-  events(): Promise<event.ListEventsResponse>;
-  create(body: slackBot.CreateSlackBotRequest): Promise<slackBot.SlackBot>;
-  update(id: string, body: slackBot.UpdateSlackBotRequest): Promise<slackBot.SlackBot>;
-  remove(id: string): Promise<void>;
-  send(id: string): Promise<slackBot.SendSlackBotResponse>;
+  create(eventId: string, body: slackBot.CreateSlackBotRequest): Promise<slackBot.SlackBot>;
+  update(eventId: string, id: string, body: slackBot.UpdateSlackBotRequest): Promise<slackBot.SlackBot>;
+  remove(eventId: string, id: string): Promise<void>;
+  send(eventId: string, id: string): Promise<slackBot.SendSlackBotResponse>;
 }
 
-const BASE = "/api/v1/chat/slack-bots" as const;
-const one = (id: string) => `/api/v1/chat/slack-bots/${encodeURIComponent(id)}` as const;
+const api1 = (path: string) => `/api/v1${path}` as `/api/v1/${string}`;
 
 export function createSlackBotApi(api: ApiClient): SlackBotApi {
   return {
-    list: () => api.request<slackBot.ListSlackBotsResponse>({ method: "GET", path: BASE }),
-    channels: () => api.request<slackBot.ListSlackBotChannelsResponse>({ method: "GET", path: `${BASE}/channels` }),
-    events: () => api.request<event.ListEventsResponse>({ method: "GET", path: "/api/v1/events", query: { limit: 100 } }),
-    create: (body) => api.request<slackBot.SlackBot, slackBot.CreateSlackBotRequest>({ method: "POST", path: BASE, body }),
-    update: (id, body) => api.request<slackBot.SlackBot, slackBot.UpdateSlackBotRequest>({ method: "PUT", path: one(id), body }),
-    remove: (id) => api.request<void>({ method: "DELETE", path: one(id) }),
-    send: (id) => api.request<slackBot.SendSlackBotResponse>({ method: "POST", path: `${one(id)}/send` }),
+    list: (eventId) => api.request<slackBot.ListSlackBotsResponse>({ method: "GET", path: api1(slackBot.slackBotsPath(eventId)) }),
+    channels: () => api.request<slackBot.ListSlackBotChannelsResponse>({ method: "GET", path: "/api/v1/chat/slack-bots/channels" }),
+    create: (eventId, body) =>
+      api.request<slackBot.SlackBot, slackBot.CreateSlackBotRequest>({ method: "POST", path: api1(slackBot.slackBotsPath(eventId)), body }),
+    update: (eventId, id, body) =>
+      api.request<slackBot.SlackBot, slackBot.UpdateSlackBotRequest>({ method: "PUT", path: api1(slackBot.slackBotsPath(eventId, id)), body }),
+    remove: (eventId, id) => api.request<void>({ method: "DELETE", path: api1(slackBot.slackBotsPath(eventId, id)) }),
+    send: (eventId, id) => api.request<slackBot.SendSlackBotResponse>({ method: "POST", path: api1(`${slackBot.slackBotsPath(eventId, id)}/send`) }),
   };
 }
 

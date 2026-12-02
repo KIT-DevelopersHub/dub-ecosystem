@@ -1,17 +1,25 @@
-// Slack bot アプリ (chat-service /chat/slack-bots)。Dub の Slack ボット (chat-service の SLACK_BOT_TOKEN) で
-// 決まったチャンネルに定型メッセージを送る「ボット」を作る・編集する・今送る。
+// Slack bot アプリ (chat-service /chat/events/:eventId/slack-bots)。イベントの中のアプリで、ボットは開いている
+// イベントに属する (イベント > アプリ)。Dub の Slack ボット (chat-service の SLACK_BOT_TOKEN) で決まったチャンネルに
+// 定型メッセージを送る「ボット」を作る・編集する・今送る。投稿先の候補 (GET /chat/slack-bots/channels) だけは
+// Slack ワークスペース単位なのでイベントの外。
 // 入力の検査・本文の差し込みはここが SoT (サーバの保存と画面のフォーム・demo が同じ関数を使う)。
 import type { ISODateTime, UserId } from "./common";
 
 export const SLACK_BOT_NAME_MAX = 80;
 export const SLACK_BOT_MESSAGE_MAX = 3000;
-/** 本文に書くと、紐付けたイベントの名前に置き換わる。 */
+/** 本文に書くと、ボットが属するイベントの名前に置き換わる。 */
 export const EVENT_TITLE_PLACEHOLDER = "{イベント名}";
+
+/** イベントの中のパス (api-gateway の /api/v1 を除いた形)。サーバのルートと画面が同じ関数を使う。 */
+export function slackBotsPath(eventId: string, botId?: string): string {
+  const base = `/chat/events/${encodeURIComponent(eventId)}/slack-bots`;
+  return botId === undefined ? base : `${base}/${encodeURIComponent(botId)}`;
+}
 
 /** Slack のチャンネル ID (公開 C… / 非公開 G…)。 */
 const CHANNEL_ID_RE = /^[CG][A-Z0-9]{2,}$/;
 
-/** 保存する設定。 */
+/** 保存する設定 (イベントはパスで決まるので含めない)。 */
 export interface SlackBotSettings {
   /** 画面の表示名。Slack の投稿者名にも使う (chat:write.customize がある時)。 */
   name: string;
@@ -19,8 +27,6 @@ export interface SlackBotSettings {
   channelId: string;
   /** 投稿先の表示用の名前 (# なし)。選んだ時点の名前を持つ。 */
   channelName: string;
-  /** 紐付けるイベント。null = なし。 */
-  eventId: string | null;
   /** 定型メッセージ ({イベント名} を差し込める)。 */
   message: string;
 }
@@ -33,6 +39,8 @@ export interface SlackBotSendError {
 
 export interface SlackBot extends SlackBotSettings {
   id: string;
+  /** 属するイベント (作成したときのパスの eventId・変えられない)。 */
+  eventId: string;
   version: number;
   lastSentAt: ISODateTime | null;
   /** 直近の送信の失敗。成功したら null に戻る。 */
@@ -42,21 +50,21 @@ export interface SlackBot extends SlackBotSettings {
   updatedAt: ISODateTime;
 }
 
-/** GET /chat/slack-bots。configured=false = chat-service に SLACK_BOT_TOKEN が無い (送れない)。 */
+/** GET /chat/events/:eventId/slack-bots (そのイベントのボットだけ)。configured=false = chat-service に SLACK_BOT_TOKEN が無い (送れない)。 */
 export interface ListSlackBotsResponse {
   items: SlackBot[];
   configured: boolean;
 }
 
-/** POST /chat/slack-bots。 */
+/** POST /chat/events/:eventId/slack-bots。 */
 export type CreateSlackBotRequest = SlackBotSettings;
 
-/** PUT /chat/slack-bots/:id (楽観ロック)。 */
+/** PUT /chat/events/:eventId/slack-bots/:id (楽観ロック)。 */
 export interface UpdateSlackBotRequest extends SlackBotSettings {
   expectedVersion: number;
 }
 
-/** POST /chat/slack-bots/:id/send。Slack 側の失敗も 200 で返し、bot.lastSendError に残す。 */
+/** POST /chat/events/:eventId/slack-bots/:id/send。Slack 側の失敗も 200 で返し、bot.lastSendError に残す。 */
 export type SendSlackBotResponse =
   | { ok: true; bot: SlackBot; slackTs: string }
   | { ok: false; bot: SlackBot; error: SlackBotSendError };
@@ -83,7 +91,7 @@ export type ParseSlackBotResult = { ok: true; value: SlackBotSettings } | { ok: 
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
-/** 作成・編集の入力を検査して正規化する (前後の空白を落とす・# を外す)。 */
+/** 作成・編集の入力を検査して正規化する (前後の空白を落とす・# を外す)。eventId はパスで決まるので見ない。 */
 export function parseSlackBotInput(body: unknown): ParseSlackBotResult {
   const b = (body ?? {}) as Record<string, unknown>;
   const errors: SlackBotFieldError[] = [];
@@ -96,21 +104,15 @@ export function parseSlackBotInput(body: unknown): ParseSlackBotResult {
   else if (!CHANNEL_ID_RE.test(channelId)) errors.push({ field: "channelId", reason: "invalid" });
   const channelName = str(b.channelName).replace(/^#/, "") || channelId;
 
-  let eventId: string | null = null;
-  if (b.eventId !== undefined && b.eventId !== null && b.eventId !== "") {
-    if (typeof b.eventId !== "string" || b.eventId.length > 200) errors.push({ field: "eventId", reason: "invalid" });
-    else eventId = b.eventId;
-  }
-
   const message = typeof b.message === "string" ? b.message.trim() : "";
   if (!message) errors.push({ field: "message", reason: "required" });
   else if (message.length > SLACK_BOT_MESSAGE_MAX) errors.push({ field: "message", reason: "too_long" });
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, value: { name, channelId, channelName, eventId, message } };
+  return { ok: true, value: { name, channelId, channelName, message } };
 }
 
-/** 送る本文。{イベント名} を紐付けたイベントの名前に置き換える (イベントが無ければそのまま)。 */
+/** 送る本文。{イベント名} をボットのイベントの名前に置き換える (名前が読めなければそのまま)。 */
 export function renderSlackBotMessage(template: string, ctx: { eventTitle: string | null }): string {
   if (ctx.eventTitle === null) return template;
   return template.split(EVENT_TITLE_PLACEHOLDER).join(ctx.eventTitle);

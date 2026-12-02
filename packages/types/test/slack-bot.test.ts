@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import { slackBot } from "../src";
 
 describe("slackBot", () => {
-  it("normalizes valid input (trims, strips #, empty event -> null)", () => {
-    const r = slackBot.parseSlackBotInput({ name: " 告知 ", channelId: "C0ABC", channelName: "#announce", eventId: "", message: " hi " });
-    expect(r).toEqual({ ok: true, value: { name: "告知", channelId: "C0ABC", channelName: "announce", eventId: null, message: "hi" } });
+  it("builds the event-scoped path", () => {
+    expect(slackBot.slackBotsPath("evt 1")).toBe("/chat/events/evt%201/slack-bots");
+    expect(slackBot.slackBotsPath("evt_1", "sbot_1")).toBe("/chat/events/evt_1/slack-bots/sbot_1");
+  });
+
+  it("normalizes valid input (trims, strips #, never takes eventId from the body)", () => {
+    const r = slackBot.parseSlackBotInput({ name: " 告知 ", channelId: "C0ABC", channelName: "#announce", eventId: "ignored", message: " hi " });
+    expect(r).toEqual({ ok: true, value: { name: "告知", channelId: "C0ABC", channelName: "announce", message: "hi" } });
   });
 
   it("reports field errors", () => {

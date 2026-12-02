@@ -1,8 +1,10 @@
-// Slack bot の demo (VITE_DEMO): chat-service /chat/slack-bots をメモリで真似る。実 Slack には送らない。
+// Slack bot の demo (VITE_DEMO): chat-service /chat/events/:eventId/slack-bots をメモリで真似る。実 Slack には送らない。
+// ボットはイベントごと (見本は evt_1 = 北陸ITカンファレンス 2026 に 1 件)。
 // 検査・差し込みは本物と同じ @dub/types slackBot を使う。#secret (非公開・ボット未参加) は送信失敗の見本。
 import { slackBot } from "@dub/types";
 
-const BASE = "/api/v1/chat/slack-bots";
+const CHANNELS_PATH = "/api/v1/chat/slack-bots/channels";
+const EVENT_BOTS = /^\/api\/v1\/chat\/events\/([^/]+)\/slack-bots(?:\/([^/]+))?(\/send)?$/;
 
 const CHANNELS: slackBot.SlackBotChannel[] = [
   { id: "C0DEMOANN", name: "announce", isPrivate: false, isMember: true },
@@ -20,10 +22,10 @@ export function createSlackBotDemoStore(me: () => { id: string }) {
   const bots: slackBot.SlackBot[] = [
     {
       id: "sbot_demo_1",
+      eventId: "evt_1",
       name: "新歓告知ボット",
       channelId: "C0DEMOREC",
       channelName: "shinkan-2027",
-      eventId: null,
       message: "新入生のみなさん、DevelopersHub の新歓イベントを準備中です！日程が決まったらここでお知らせします。",
       version: 1,
       lastSentAt: null,
@@ -40,23 +42,27 @@ export function createSlackBotDemoStore(me: () => { id: string }) {
   }
 
   function handle(method: string, pathname: string, body: unknown): Response | null {
-    if (!pathname.startsWith(BASE)) return null;
-    if (pathname === BASE && method === "GET") return json({ items: bots, configured: true } satisfies slackBot.ListSlackBotsResponse);
-    if (pathname === `${BASE}/channels` && method === "GET") return json({ items: CHANNELS } satisfies slackBot.ListSlackBotChannelsResponse);
-    if (pathname === BASE && method === "POST") {
+    if (pathname === CHANNELS_PATH && method === "GET") return json({ items: CHANNELS } satisfies slackBot.ListSlackBotChannelsResponse);
+    const m = pathname.match(EVENT_BOTS);
+    if (!m) return null;
+    const eventId = decodeURIComponent(m[1]!);
+    const botId = m[2] === undefined ? null : decodeURIComponent(m[2]);
+    if (botId === null) {
+      if (m[3]) return null;
+      if (method === "GET") return json({ items: bots.filter((b) => b.eventId === eventId), configured: true } satisfies slackBot.ListSlackBotsResponse);
+      if (method !== "POST") return null;
       const parsed = slackBot.parseSlackBotInput(body);
       if (!parsed.ok) return validation(parsed.errors);
       const at = new Date().toISOString();
-      const bot: slackBot.SlackBot = { ...parsed.value, id: `sbot_demo_${++seq}`, version: 1, lastSentAt: null, lastSendError: null, createdBy: me().id, createdAt: at, updatedAt: at };
+      const bot: slackBot.SlackBot = { ...parsed.value, eventId, id: `sbot_demo_${++seq}`, version: 1, lastSentAt: null, lastSendError: null, createdBy: me().id, createdAt: at, updatedAt: at };
       bots.unshift(bot);
       return json(bot, 201);
     }
-    const m = pathname.slice(BASE.length + 1).match(/^([^/]+)(\/send)?$/);
-    if (!m) return null;
-    const idx = bots.findIndex((b) => b.id === decodeURIComponent(m[1]!));
+    const idx = bots.findIndex((b) => b.id === botId && b.eventId === eventId);
     if (idx < 0) return json({ error: { code: "NOT_FOUND", message: "slack_bot not found" } }, 404);
     const cur = bots[idx]!;
-    if (m[2] && method === "POST") {
+    if (m[3]) {
+      if (method !== "POST") return null;
       const channel = CHANNELS.find((c) => c.id === cur.channelId);
       if (channel?.isPrivate && !channel.isMember) {
         const error = { code: "not_in_channel", message: slackBot.slackBotErrorMessage("not_in_channel") };
@@ -67,7 +73,6 @@ export function createSlackBotDemoStore(me: () => { id: string }) {
       bots[idx] = { ...cur, lastSentAt: new Date().toISOString(), lastSendError: null };
       return json({ ok: true, bot: bots[idx]!, slackTs: `${Date.now() / 1000}` } satisfies slackBot.SendSlackBotResponse);
     }
-    if (m[2]) return null;
     if (method === "PUT") {
       const b = (body ?? {}) as { expectedVersion?: number };
       if (b.expectedVersion !== cur.version) return json({ error: { code: "SLACK_BOT_VERSION_CONFLICT", message: "conflict" } }, 409);

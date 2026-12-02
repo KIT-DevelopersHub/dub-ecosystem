@@ -1,33 +1,30 @@
-// ボットの作成・編集ドロワー。名前・投稿先チャンネル・紐付けるイベント・定型メッセージを 1 回で保存する。
+// ボットの作成・編集ドロワー。名前・投稿先チャンネル・定型メッセージを 1 回で保存する。
+// イベントは選ばない: ボットは開いているイベント (パスの eventId) に属する。
 import { useState } from "react";
-import { Button, ConfirmDialog, Drawer, Form, FormField, SearchableSelect, Select, Stack, TextField, Textarea } from "@dub/ui";
-import { slackBot, type event } from "@dub/types";
+import { Button, ConfirmDialog, Drawer, Form, FormField, SearchableSelect, Stack, TextField, Textarea } from "@dub/ui";
+import { slackBot } from "@dub/types";
 import { useCreateSlackBot, useRemoveSlackBot, useSlackChannels, useUpdateSlackBot } from "./slackBotHooks.ts";
 import styles from "./slackBot.module.css";
 
-const NO_EVENT = "__none";
-
-export function SlackBotDrawer({ bot, configured, events, eventsLoading, onClose }: {
+export function SlackBotDrawer({ eventId, bot, configured, onClose }: {
+  eventId: string;
   bot: slackBot.SlackBot | null;
   configured: boolean;
-  events: event.EventSummary[];
-  eventsLoading: boolean;
   onClose: () => void;
 }): JSX.Element {
   const [name, setName] = useState(bot?.name ?? "");
   const [channelId, setChannelId] = useState(bot?.channelId ?? "");
   const [channelName, setChannelName] = useState(bot?.channelName ?? "");
-  const [eventId, setEventId] = useState(bot?.eventId ?? NO_EVENT);
   const [message, setMessage] = useState(bot?.message ?? "");
   // 下書きと同じ時点の version。編集中の再取得で進めると、他の人の更新を黙って上書きする。
   const [expectedVersion] = useState(bot?.version ?? 0);
   const [confirming, setConfirming] = useState(false);
   const channels = useSlackChannels(configured);
-  const create = useCreateSlackBot();
-  const update = useUpdateSlackBot();
-  const remove = useRemoveSlackBot();
+  const create = useCreateSlackBot(eventId);
+  const update = useUpdateSlackBot(eventId);
+  const remove = useRemoveSlackBot(eventId);
 
-  const settings = { name, channelId, channelName, eventId: eventId === NO_EVENT ? null : eventId, message };
+  const settings = { name, channelId, channelName, message };
   const parsed = slackBot.parseSlackBotInput(settings);
   const tooLong = message.trim().length > slackBot.SLACK_BOT_MESSAGE_MAX;
   // チャンネル一覧が読めない (未設定・権限不足) 時は ID を直接入れる。
@@ -40,7 +37,6 @@ export function SlackBotDrawer({ bot, configured, events, eventsLoading, onClose
   }));
   // 保存済みのチャンネルが一覧に無くても選択表示を保つ。
   if (bot && !channelOptions.some((o) => o.value === bot.channelId)) channelOptions.unshift({ value: bot.channelId, label: `#${bot.channelName}`, description: "" });
-  const eventOptions = [{ value: NO_EVENT, label: "紐付けない" }, ...events.map((e) => ({ value: e.id, label: e.title }))];
 
   const submit = () => {
     if (!parsed.ok) return;
@@ -88,13 +84,11 @@ export function SlackBotDrawer({ bot, configured, events, eventsLoading, onClose
                 />
               </FormField>
             )}
-            <FormField label="紐付けるイベント" htmlFor="slackbot-event" help="本文の {イベント名} がイベントの名前に置き換わります。">
-              <Select id="slackbot-event" value={eventId} onChange={setEventId} options={eventOptions} disabled={eventsLoading} testId="fe2-slackbot-event" />
-            </FormField>
             <FormField
               label="定型メッセージ"
               htmlFor="slackbot-message"
               required
+              help="{イベント名} と書くと、このイベントの名前に置き換わります。"
               {...(tooLong ? { error: `${slackBot.SLACK_BOT_MESSAGE_MAX} 文字までです` } : {})}
             >
               <Textarea id="slackbot-message" value={message} onChange={setMessage} rows={6} autoGrow invalid={tooLong} placeholder="例: {イベント名} の参加者を募集しています！" testId="fe2-slackbot-message" />
