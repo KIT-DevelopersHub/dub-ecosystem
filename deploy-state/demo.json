@@ -1,12 +1,12 @@
 {
   "env": "demo",
   "url": "https://fe2-demo.developershub-site.workers.dev",
-  "deployedSha": "3034bbd3",
-  "branch": "staging/furigana-roster-integ",
-  "actor": "Kota",
-  "markers": ["各リーダーの下に配下メンバーをぶら下げて", "members-orgchart"],
+  "deployedSha": "bc874ba6",
+  "branch": "feat/fe7-roster-org",
+  "actor": "ko-tarou",
+  "markers": ["member-roster-status-filter", "members-form-leader"],
   "live": true,
-  "verifiedAt": "2026-09-22T05:14:19Z",
-  "updatedAt": "2026-09-22T05:14:19Z",
-  "note": "組織図: leaderId親子ツリーで配下を明示"
+  "verifiedAt": "2026-09-21T16:47:34Z",
+  "updatedAt": "2026-09-21T16:47:34Z",
+  "note": "運営メンバー名簿の整理: ステータス2本化・辞退非表示&辞退者ビュー・リーダー組織図順"
 }
