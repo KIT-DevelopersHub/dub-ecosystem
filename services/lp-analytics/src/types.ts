@@ -4,7 +4,7 @@
 import type { PermissionGranter } from "@dub/policy-gate";
 import type { common } from "@dub/types";
 import type { SiteTrafficSource } from "./site-traffic";
-import type { StripeClient } from "./stripe";
+import type { ConfigGate, PaymentsConfig, PaymentStage, PreflightCheck, SlotIssue } from "./payment-mode";
 
 export type LpDevice = "mobile" | "desktop" | "bot" | "unknown";
 /** redirect = arrived through an issued 流入URL (linkId set); ingest = no matching link. */
@@ -166,6 +166,8 @@ export interface LpTicketsState {
   /** LP の「参加登録」ボタンを「参加チケットを購入」に差し替える（enabled の間だけ効く）。 */
   ctaEnabled: boolean;
   paymentReady: boolean;
+  /** What new paid checkouts use now (details: GET /lp/tickets/payment-mode). off = 有料券は申し込めない. */
+  paymentMode: LpPaymentMode;
   publicUrl: string;
   fields: LpTicketField[];
   types: LpTicketTypeSummary[];
@@ -204,6 +206,8 @@ export interface LpTicketOrder {
   reviewReason: string | null;
   /** The coupon this order used (a coupon order is always 0 yen). */
   couponId: string | null;
+  /** Paid with a Stripe TEST session (cs_test_): no real money moved. Never true in production. */
+  testMode: boolean;
 }
 export interface LpTicketOrdersPage {
   items: LpTicketOrder[];
@@ -237,7 +241,47 @@ export interface LpTicketCouponsPage {
   items: LpTicketCoupon[];
 }
 
+/** live = 本番決済 / test = テスト決済 / off = 有料券の申し込みを受け付けない（決済準備中）。 */
+export type LpPaymentMode = "live" | "test" | "off";
+export interface LpPaymentModeLogEntry {
+  id: string;
+  liveEnabled: boolean;
+  actor: string;
+  at: string;
+}
+/** LP管理「決済モード」. gates.* are the server's own reading; nothing here is taken from the client. */
+export interface LpPaymentModeState {
+  site: string;
+  mode: LpPaymentMode;
+  stage: PaymentStage;
+  gates: {
+    /** null = that slot is usable. */
+    keys: { live: SlotIssue | null; test: SlotIssue | null };
+    config: ConfigGate;
+    flag: { liveEnabled: boolean; updatedBy: string | null; updatedAt: string | null };
+  };
+  /** Typed by hand to turn live on. */
+  confirmPhrase: string;
+  /** Newest first. */
+  log: LpPaymentModeLogEntry[];
+}
+
 // ---- tickets persistence ----
+export interface PaymentModeRow {
+  site: string;
+  liveEnabled: boolean;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+export interface PaymentModeLogRow {
+  id: string;
+  site: string;
+  liveEnabled: boolean;
+  actor: string;
+  at: string;
+  /** The preflight the switch was made on (ON only). */
+  preflight: PreflightCheck[] | null;
+}
 export interface TicketSettingsRow {
   site: string;
   enabled: boolean;
@@ -249,7 +293,8 @@ export interface TicketSettingsRow {
 export interface TicketTypeRow extends LpTicketType {
   site: string;
 }
-export interface TicketOrderRow extends LpTicketOrder {
+/** testMode is derived from stripeSessionId (cs_test_), never stored. */
+export interface TicketOrderRow extends Omit<LpTicketOrder, "testMode"> {
   site: string;
   stripeSessionId: string | null;
   paymentIntentId: string | null;
@@ -282,6 +327,12 @@ export interface PaidSettlement {
 }
 
 export interface LpTicketRepo {
+  /** null = never switched (= live OFF). */
+  getPaymentMode(site: string): Promise<PaymentModeRow | null>;
+  /** Upsert + audit log row, in one batch. */
+  setPaymentMode(row: PaymentModeRow, log: PaymentModeLogRow): Promise<void>;
+  /** Newest first. */
+  listPaymentModeLog(site: string, limit: number): Promise<PaymentModeLogRow[]>;
   getTicketSettings(site: string): Promise<TicketSettingsRow | null>;
   /** Upsert; only the given column changes. */
   setTicketEnabled(site: string, enabled: boolean, updatedBy: string, updatedAt: string): Promise<void>;
@@ -457,10 +508,9 @@ export interface AppDeps {
   newCouponId: () => string;
   /** 1 日 (JST) に作れる checkout の上限。公開フォームからの書き込み濫用の天井。 */
   dailyCheckoutCap: number;
-  /** null = STRIPE_SECRET_KEY 未設定（paymentReady=false）。 */
-  stripe: StripeClient | null;
-  /** STRIPE_WEBHOOK_SECRET。null なら webhook は常に 400。 */
-  stripeWebhookSecret: string | null;
+  /** Stripe の鍵スロット（test / live）と設定ゲート。モードの決め方は payment-mode.ts。 */
+  payments: PaymentsConfig;
+  newPaymentLogId: () => string;
   /** Free plan: arms the reconcile alarm loop (TicketReconcileDO). null = cron drives reconcile (paid) / tests. */
   armReconcile: (() => Promise<void>) | null;
   newProposalId: () => string;

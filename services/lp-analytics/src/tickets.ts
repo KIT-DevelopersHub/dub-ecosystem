@@ -4,9 +4,28 @@ import { DubError, errors, type FieldError } from "@dub/errors";
 import { consoleSink, type LogLevel } from "@dub/observability";
 import { lp } from "@dub/types";
 import { dayJst } from "./domain";
-import { stripeId, toCheckoutSession, verifyStripeSignature, type CheckoutSession } from "./stripe";
+import {
+  CHARGE_EVENTS,
+  RELEASE_EVENTS,
+  SESSION_EVENTS,
+  sessionMode,
+  stripeId,
+  toCheckoutSession,
+  verifyStripeSignature,
+  type CheckoutSession,
+  type StripeMode,
+} from "./stripe";
+import {
+  LIVE_CONFIRM_PHRASE,
+  checkoutSlot,
+  liveActive,
+  livePreflight,
+  type PreflightResult,
+  type StripeSlot,
+} from "./payment-mode";
 import type {
   AppDeps,
+  LpPaymentModeState,
   LpTicketAnswer,
   LpTicketCoupon,
   LpTicketCouponsPage,
@@ -77,16 +96,6 @@ const ANSWER_MAX: Record<LpTicketFieldType, number> = { text: 200, textarea: 200
 export const CHECKOUT_TTL_SEC = 31 * 60;
 /** A pending order holds its seat this long (> session lifetime). */
 export const PENDING_HOLD_MS = 35 * 60 * 1000;
-
-/** completed / async_payment_succeeded settle via payment_status; expired / async_payment_failed release. */
-const SESSION_EVENTS: ReadonlySet<string> = new Set([
-  "checkout.session.completed",
-  "checkout.session.async_payment_succeeded",
-  "checkout.session.async_payment_failed",
-  "checkout.session.expired",
-]);
-const RELEASE_EVENTS: ReadonlySet<string> = new Set(["checkout.session.expired", "checkout.session.async_payment_failed"]);
-const CHARGE_EVENTS: ReadonlySet<string> = new Set(["charge.refunded", "charge.dispute.created", "charge.dispute.closed"]);
 
 /** Reconcile window: younger sessions are still in flight; older ones are long settled at Stripe. */
 export const RECONCILE_MIN_AGE_MS = 5 * 60 * 1000;
@@ -372,7 +381,7 @@ const toOrder = ({
   resolvedAt: _rt,
   clientKey: _ck,
   ...o
-}: TicketOrderRow): LpTicketOrder => o;
+}: TicketOrderRow): LpTicketOrder => ({ ...o, testMode: sessionMode(_ss) === "test" });
 
 const toCoupon = ({ site: _s, ...c }: TicketCouponRow, used: number): LpTicketCoupon => ({ ...c, used });
 
@@ -454,13 +463,88 @@ export class TicketService {
     return { ...toType(row), stats: statsFor(row, aggs.find((a) => a.ticketTypeId === row.id)) };
   }
 
+  // ---- Stripe 決済モード (see payment-mode.ts) ----
+
+  private async liveFlag(): Promise<boolean> {
+    return (await this.repo.getPaymentMode(TICKET_SITE))?.liveEnabled ?? false;
+  }
+
+  /** The slot new checkouts use, decided now from the three gates. null = paid checkout closed. */
+  private async activeSlot(): Promise<StripeSlot | null> {
+    return checkoutSlot(this.deps.payments, await this.liveFlag());
+  }
+
+  /** The slot an existing order / session settles with: always the mode it was created in. */
+  private slotFor(mode: StripeMode | null): StripeSlot | null {
+    return mode ? this.deps.payments.slots[mode] : null;
+  }
+
+  private webhookUrl(): string {
+    return `${this.deps.lpBaseUrl.replace(/\/+$/, "")}/tickets/stripe-webhook`;
+  }
+
+  async getPaymentMode(): Promise<LpPaymentModeState> {
+    const p = this.deps.payments;
+    const [row, log] = await Promise.all([this.repo.getPaymentMode(TICKET_SITE), this.repo.listPaymentModeLog(TICKET_SITE, 20)]);
+    const slot = checkoutSlot(p, row?.liveEnabled ?? false);
+    return {
+      site: TICKET_SITE,
+      mode: slot?.mode ?? "off",
+      stage: p.stage,
+      gates: {
+        keys: { live: p.slotIssues.live, test: p.slotIssues.test },
+        config: p.config,
+        flag: { liveEnabled: row?.liveEnabled ?? false, updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null },
+      },
+      confirmPhrase: LIVE_CONFIRM_PHRASE,
+      log: log.map((l) => ({ id: l.id, liveEnabled: l.liveEnabled, actor: l.actor, at: l.at })),
+    };
+  }
+
+  /** Read-only checks for turning live on (Stripe account + webhook registration with the live key). */
+  async preflight(): Promise<PreflightResult> {
+    return livePreflight(this.deps.payments, this.webhookUrl());
+  }
+
+  /**
+   * 運用ゲート. OFF (kill switch) is immediate and unconditional. ON needs the typed phrase AND a
+   * preflight that passes right now, on the server: a client that skips the screen gets the same
+   * answer. Even ON, live is used only while the key and config gates hold (checked per request).
+   */
+  async setPaymentMode(ctx: ReqCtx, body: unknown): Promise<LpPaymentModeState> {
+    const b = (body ?? {}) as { liveEnabled?: unknown; confirmPhrase?: unknown };
+    if (typeof b.liveEnabled !== "boolean") throw errors.validationFailed([{ field: "liveEnabled", reason: "required" }]);
+    const now = this.deps.now();
+    let preflight: PreflightResult | null = null;
+    if (b.liveEnabled) {
+      const phrase = typeof b.confirmPhrase === "string" ? b.confirmPhrase.trim() : "";
+      if (phrase !== LIVE_CONFIRM_PHRASE) throw errors.validationFailed([{ field: "confirmPhrase", reason: "mismatch" }]);
+      preflight = await this.preflight();
+      if (!preflight.ok) {
+        log("warn", "lp payment live refused: preflight failed", { by: ctx.userId, failed: preflight.checks.filter((c) => !c.ok).map((c) => c.id) });
+        throw errors.conflict("本番決済を開始できません。確認項目を満たしてください", { reason: "preflight_failed", checks: preflight.checks });
+      }
+    }
+    await this.repo.setPaymentMode(
+      { site: TICKET_SITE, liveEnabled: b.liveEnabled, updatedBy: ctx.userId, updatedAt: now },
+      { id: this.deps.newPaymentLogId(), site: TICKET_SITE, liveEnabled: b.liveEnabled, actor: ctx.userId, at: now, preflight: preflight?.checks ?? null },
+    );
+    log("warn", "lp payment live mode switched", {
+      liveEnabled: b.liveEnabled,
+      by: ctx.userId,
+      liveActive: liveActive(this.deps.payments, b.liveEnabled),
+    });
+    return this.getPaymentMode();
+  }
+
   async getState(): Promise<LpTicketsState> {
-    const [settings, types] = await Promise.all([this.repo.getTicketSettings(TICKET_SITE), this.summaries()]);
+    const [settings, types, slot] = await Promise.all([this.repo.getTicketSettings(TICKET_SITE), this.summaries(), this.activeSlot()]);
     return {
       site: TICKET_SITE,
       enabled: settings?.enabled ?? false,
       ctaEnabled: settings?.ctaEnabled ?? false,
-      paymentReady: this.deps.stripe !== null,
+      paymentReady: slot !== null,
+      paymentMode: slot?.mode ?? "off",
       publicUrl: `${this.deps.lpBaseUrl.replace(/\/+$/, "")}/tickets`,
       fields: settings?.fields ?? [],
       types,
@@ -534,14 +618,17 @@ export class TicketService {
     enabled: boolean;
     ctaEnabled: boolean;
     paymentReady: boolean;
+    /** Paid checkouts go to Stripe TEST mode (the page says so). Never true in production. */
+    testMode: boolean;
     fields: LpTicketField[];
     types: PublicTicketType[];
   }> {
-    const [settings, types] = await Promise.all([this.repo.getTicketSettings(TICKET_SITE), this.summaries()]);
+    const [settings, types, slot] = await Promise.all([this.repo.getTicketSettings(TICKET_SITE), this.summaries(), this.activeSlot()]);
     return {
       enabled: settings?.enabled ?? false,
       ctaEnabled: settings?.ctaEnabled ?? false,
-      paymentReady: this.deps.stripe !== null,
+      paymentReady: slot !== null,
+      testMode: slot?.mode === "test",
       fields: settings?.fields ?? [],
       types: types
         .filter((t) => t.active)
@@ -590,8 +677,9 @@ export class TicketService {
     if (bad.length > 0) throw errors.validationFailed(bad);
     const amountJpy = items.reduce((n, i) => n + i.unitPriceJpy * i.quantity, 0);
     const free = amountJpy === 0;
-    const stripe = this.deps.stripe;
-    if (!free && !stripe) throw paymentNotConfigured();
+    // Decided here, on the server, from the three gates (never from anything the client sent).
+    const slot = free ? null : await this.activeSlot();
+    if (!free && !slot) throw paymentNotConfigured();
 
     if ((await this.repo.countOrdersSince(TICKET_SITE, jstDayStartIso(now))) >= this.deps.dailyCheckoutCap) {
       throw errors.rateLimited(60);
@@ -633,11 +721,11 @@ export class TicketService {
       throw soldOut(held.ticketTypeId);
     }
     if (coupon) log("info", "lp ticket coupon used", { orderId: row.id, couponId: coupon.id, quantity });
-    if (free || !stripe) return { redirectUrl: `${input.origin}/tickets/thanks?order=${encodeURIComponent(row.id)}` };
+    if (free || !slot) return { redirectUrl: `${input.origin}/tickets/thanks?order=${encodeURIComponent(row.id)}` };
 
     let session: CheckoutSession;
     try {
-      session = await stripe.createCheckoutSession({
+      session = await slot.client.createCheckoutSession({
         orderId: row.id,
         lineItems: items
           .filter((i) => i.unitPriceJpy > 0)
@@ -652,6 +740,10 @@ export class TicketService {
         expiresAt: Math.floor(Date.parse(now) / 1000) + CHECKOUT_TTL_SEC,
       });
       if (!session.id || !session.url) throw errors.upstreamUnavailable("stripe", new Error("session without id/url"));
+      // The order's mode is read back from this id later (settlement picks the slot by it).
+      if (sessionMode(session.id) !== slot.mode) {
+        throw errors.upstreamUnavailable("stripe", new Error(`session mode does not match the ${slot.mode} slot`));
+      }
     } catch (e) {
       // Release the held seat right away instead of waiting out the hold window.
       await this.repo.markOrderExpired(row.id);

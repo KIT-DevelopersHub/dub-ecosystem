@@ -180,6 +180,45 @@ function ticketRepo(db: DbClient): LpTicketRepo {
   };
 
   return {
+    async getPaymentMode(site) {
+      const r = await db.first<{ site: string; live_enabled: number; updated_by: string | null; updated_at: string }>(
+        "SELECT site, live_enabled, updated_by, updated_at FROM lp_payment_mode WHERE site = ?",
+        site,
+      );
+      return r ? { site: r.site, liveEnabled: r.live_enabled === 1, updatedBy: r.updated_by, updatedAt: r.updated_at } : null;
+    },
+    async setPaymentMode(row, log) {
+      await db.batch([
+        {
+          sql: `INSERT INTO lp_payment_mode (site, live_enabled, updated_by, updated_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(site) DO UPDATE SET live_enabled = excluded.live_enabled, updated_by = excluded.updated_by,
+                                                updated_at = excluded.updated_at`,
+          binds: [row.site, row.liveEnabled ? 1 : 0, row.updatedBy, row.updatedAt],
+        },
+        {
+          sql: "INSERT INTO lp_payment_mode_log (id, site, live_enabled, actor, at, preflight_json) VALUES (?, ?, ?, ?, ?, ?)",
+          binds: [log.id, log.site, log.liveEnabled ? 1 : 0, log.actor, log.at, log.preflight ? JSON.stringify(log.preflight) : null],
+        },
+      ]);
+    },
+    async listPaymentModeLog(site, limit) {
+      const rows = await db.all<{
+        id: string;
+        site: string;
+        live_enabled: number;
+        actor: string;
+        at: string;
+        preflight_json: string | null;
+      }>("SELECT * FROM lp_payment_mode_log WHERE site = ? ORDER BY at DESC, id DESC LIMIT ?", site, limit);
+      return rows.map((r) => ({
+        id: r.id,
+        site: r.site,
+        liveEnabled: r.live_enabled === 1,
+        actor: r.actor,
+        at: r.at,
+        preflight: r.preflight_json ? parseJsonArray(r.preflight_json) : null,
+      }));
+    },
     async getTicketSettings(site) {
       const r = await db.first<{
         site: string;

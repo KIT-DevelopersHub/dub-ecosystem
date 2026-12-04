@@ -90,8 +90,11 @@ export const NAMESPACE_REGISTRY: readonly NamespaceEntry[] = [
       "lp_ticket_types",
       "lp_ticket_orders",
       "lp_ticket_order_items",
+      "lp_ticket_coupons",
       "lp_proposal_settings",
       "lp_proposals",
+      "lp_payment_mode",
+      "lp_payment_mode_log",
     ],
   },
 ];

@@ -10,6 +10,8 @@ import type {
   LpTicketField,
   LpTicketOrderStatus,
   PaidSettlement,
+  PaymentModeLogRow,
+  PaymentModeRow,
   ProposalRow,
   ProposalSettingsRow,
   PublishRow,
@@ -33,6 +35,24 @@ export class InMemoryLpRepo implements LpRepo {
   coupons: TicketCouponRow[] = [];
   proposalSettings = new Map<string, ProposalSettingsRow>();
   proposals: ProposalRow[] = [];
+  paymentMode = new Map<string, PaymentModeRow>();
+  paymentModeLog: PaymentModeLogRow[] = [];
+
+  async getPaymentMode(site: string) {
+    const r = this.paymentMode.get(site);
+    return r ? clone(r) : null;
+  }
+  async setPaymentMode(row: PaymentModeRow, log: PaymentModeLogRow) {
+    this.paymentMode.set(row.site, clone(row));
+    this.paymentModeLog.push(clone(log));
+  }
+  async listPaymentModeLog(site: string, limit: number) {
+    return this.paymentModeLog
+      .filter((l) => l.site === site)
+      .sort((a, b) => (a.at === b.at ? (a.id < b.id ? 1 : -1) : a.at < b.at ? 1 : -1))
+      .slice(0, limit)
+      .map(clone);
+  }
 
   async getTicketSettings(site: string) {
     const r = this.ticketSettings.get(site);

@@ -1,4 +1,5 @@
-// Minimal Stripe client (no SDK): Checkout Session create/retrieve over fetch (form-encoded)
+// Minimal Stripe client (no SDK): Checkout Session create/retrieve, plus the two read-only calls
+// the live-mode preflight needs (account, webhook endpoints), over fetch (form-encoded)
 // + webhook signature check. fetch is injectable so tests never hit the network.
 import { errors } from "@dub/errors";
 
@@ -38,16 +39,63 @@ export interface CheckoutSession {
   livemode: boolean | null;
 }
 
+export interface StripeAccount {
+  id: string;
+  chargesEnabled: boolean;
+  detailsSubmitted: boolean;
+}
+
+export interface StripeWebhookEndpoint {
+  url: string;
+  /** "enabled" | "disabled" */
+  status: string;
+  /** "*" = every event. */
+  enabledEvents: string[];
+}
+
 export interface StripeClient {
   /** true = live key (sk_live_ / rk_live_). Events/sessions of the other mode are ignored. */
   readonly livemode: boolean;
   createCheckoutSession(input: CheckoutSessionInput): Promise<CheckoutSession>;
   getCheckoutSession(id: string): Promise<CheckoutSession>;
+  /** GET /v1/account (preflight: can this account take charges?). */
+  getAccount(): Promise<StripeAccount>;
+  /** GET /v1/webhook_endpoints (preflight: is our endpoint registered in this mode?). */
+  listWebhookEndpoints(): Promise<StripeWebhookEndpoint[]>;
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
-export const isLiveKey = (secretKey: string): boolean => /^(sk|rk)_live_/.test(secretKey);
+export type StripeMode = "test" | "live";
+
+/** completed / async_payment_succeeded settle via payment_status; expired / async_payment_failed release. */
+export const SESSION_EVENTS: ReadonlySet<string> = new Set([
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
+  "checkout.session.expired",
+]);
+export const RELEASE_EVENTS: ReadonlySet<string> = new Set(["checkout.session.expired", "checkout.session.async_payment_failed"]);
+export const CHARGE_EVENTS: ReadonlySet<string> = new Set(["charge.refunded", "charge.dispute.created", "charge.dispute.closed"]);
+/** What the webhook endpoint must be subscribed to (live preflight checks this). */
+export const REQUIRED_WEBHOOK_EVENTS: readonly string[] = [...SESSION_EVENTS, ...CHARGE_EVENTS];
+
+/** The mode a secret / restricted key belongs to; null = not a Stripe API key at all. */
+export function keyMode(secretKey: string): StripeMode | null {
+  if (/^(sk|rk)_live_/.test(secretKey)) return "live";
+  if (/^(sk|rk)_test_/.test(secretKey)) return "test";
+  return null;
+}
+
+export const isLiveKey = (secretKey: string): boolean => keyMode(secretKey) === "live";
+
+/** The mode a Checkout Session id was created in (cs_live_ / cs_test_); null = unknown shape. */
+export function sessionMode(sessionId: string | null | undefined): StripeMode | null {
+  if (!sessionId) return null;
+  if (sessionId.startsWith("cs_live_")) return "live";
+  if (sessionId.startsWith("cs_test_")) return "test";
+  return null;
+}
 
 /** Expandable field: id string or the expanded object. */
 export function stripeId(v: unknown): string | null {
@@ -72,13 +120,31 @@ export function toCheckoutSession(raw: unknown): CheckoutSession {
   };
 }
 
+export function toAccount(raw: unknown): StripeAccount {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  return { id: typeof r.id === "string" ? r.id : "", chargesEnabled: r.charges_enabled === true, detailsSubmitted: r.details_submitted === true };
+}
+
+export function toWebhookEndpoints(raw: unknown): StripeWebhookEndpoint[] {
+  const data = (raw as { data?: unknown } | null)?.data;
+  if (!Array.isArray(data)) return [];
+  return data.map((e0) => {
+    const e = (e0 ?? {}) as Record<string, unknown>;
+    return {
+      url: typeof e.url === "string" ? e.url : "",
+      status: typeof e.status === "string" ? e.status : "",
+      enabledEvents: Array.isArray(e.enabled_events) ? e.enabled_events.filter((x): x is string => typeof x === "string") : [],
+    };
+  });
+}
+
 export function createStripeClient(secretKey: string, fetchFn: FetchFn = (i, init) => fetch(i, init)): StripeClient {
   const call = async (
     method: "GET" | "POST",
     path: string,
     form?: URLSearchParams,
     idempotencyKey?: string,
-  ): Promise<CheckoutSession> => {
+  ): Promise<unknown> => {
     let res: Response;
     try {
       res = await fetchFn(`${API}${path}`, {
@@ -94,12 +160,12 @@ export function createStripeClient(secretKey: string, fetchFn: FetchFn = (i, ini
       throw errors.upstreamUnavailable("stripe", cause);
     }
     if (!res.ok) throw errors.upstreamUnavailable("stripe", new Error(`stripe ${method} ${path}: ${res.status}`));
-    return toCheckoutSession(await res.json());
+    return res.json();
   };
 
   return {
     livemode: isLiveKey(secretKey),
-    createCheckoutSession(i) {
+    async createCheckoutSession(i) {
       const f = new URLSearchParams();
       f.set("mode", "payment");
       // Card only: delayed methods (e.g. konbini) complete with payment_status=unpaid and pay
@@ -119,10 +185,16 @@ export function createStripeClient(secretKey: string, fetchFn: FetchFn = (i, ini
       f.set("expires_at", String(i.expiresAt));
       f.set("locale", "ja");
       // A retried create for the same order returns the same session instead of a second one.
-      return call("POST", "/checkout/sessions", f, `checkout-${i.orderId}`);
+      return toCheckoutSession(await call("POST", "/checkout/sessions", f, `checkout-${i.orderId}`));
     },
-    getCheckoutSession(id) {
-      return call("GET", `/checkout/sessions/${encodeURIComponent(id)}`);
+    async getCheckoutSession(id) {
+      return toCheckoutSession(await call("GET", `/checkout/sessions/${encodeURIComponent(id)}`));
+    },
+    async getAccount() {
+      return toAccount(await call("GET", "/account"));
+    },
+    async listWebhookEndpoints() {
+      return toWebhookEndpoints(await call("GET", "/webhook_endpoints?limit=100"));
     },
   };
 }
