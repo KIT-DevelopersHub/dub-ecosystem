@@ -65,6 +65,24 @@ describe("ComposeWindow — scheduled send (予約送信)", () => {
     await waitFor(() => expect(screen.queryByTestId("fe2-mail-compose-window")).toBeNull());
   });
 
+  it("carries Bcc on a scheduled send", async () => {
+    const api = fakeApi();
+    render(wrap(<GmailApp />, api));
+    await userEvent.click(await screen.findByTestId("fe2-mail-compose-open"));
+    const win = await screen.findByTestId("fe2-mail-compose-window");
+    await userEvent.type(screen.getByTestId("fe2-mail-compose-to"), "recipient@example.com,");
+    await userEvent.click(within(win).getByRole("button", { name: "Bcc" }));
+    await userEvent.type(screen.getByTestId("fe2-mail-compose-bcc"), "hidden@example.com,");
+    await userEvent.click(screen.getByTestId("fe2-mail-compose-schedule-open"));
+    const input = await screen.findByTestId("fe2-mail-compose-schedule-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, futureLocal);
+    await userEvent.click(screen.getByTestId("fe2-mail-compose-schedule-confirm"));
+    await waitFor(() => expect(api.schedule).toHaveBeenCalledTimes(1));
+    const req = (api.schedule as unknown as { mock: { calls: [mail.ScheduleMailRequest][] } }).mock.calls[0]![0];
+    expect(req.bcc).toEqual([{ email: "hidden@example.com" }]);
+  });
+
   it("rejects a past time (does not call schedule)", async () => {
     const api = fakeApi();
     render(wrap(<GmailApp />, api));
@@ -103,5 +121,19 @@ describe("予約済み folder", () => {
     await waitFor(() => expect(api.cancelScheduled).toHaveBeenCalledWith("sch_1"));
     // Optimistically removed from the list.
     await waitFor(() => expect(screen.queryByTestId("fe2-mail-scheduled-row")).toBeNull());
+  });
+
+  it("編集 restores Cc and Bcc into the compose window", async () => {
+    const detail: mail.ScheduledSendDetail = { ...parked, cc: [{ email: "cc@example.com" }], bcc: [{ email: "hidden@example.com" }], textBody: "本文" };
+    const api = fakeApi({
+      listScheduled: vi.fn().mockResolvedValueOnce({ items: [parked], nextCursor: null }).mockResolvedValue({ items: [], nextCursor: null }),
+      getScheduled: vi.fn().mockResolvedValue(detail),
+    });
+    render(wrap(<GmailApp />, api));
+    await userEvent.click(await screen.findByTestId("fe2-mail-folder-scheduled"));
+    await userEvent.click(within(await screen.findByTestId("fe2-mail-scheduled-row")).getByTestId("fe2-mail-scheduled-edit"));
+    await screen.findByTestId("fe2-mail-compose-window");
+    expect(await screen.findByTestId("fe2-mail-compose-cc-field")).toHaveTextContent("cc@example.com");
+    expect(screen.getByTestId("fe2-mail-compose-bcc-field")).toHaveTextContent("hidden@example.com");
   });
 });

@@ -128,6 +128,7 @@ export function MessageDetailsDialog({
     ["返信先", meta?.replyTo && meta.replyTo.length > 0 ? <AddressList people={meta.replyTo} own={own} field="返信先" /> : null],
     ["宛先", msg.to.length > 0 ? <AddressList people={msg.to} own={own} field="To" /> : null],
     ["Cc", msg.cc && msg.cc.length > 0 ? <AddressList people={msg.cc} own={own} field="Cc" /> : null],
+    ["Bcc", msg.bcc && msg.bcc.length > 0 ? <AddressList people={msg.bcc} own={own} field="Bcc" /> : null],
     ["日付", fullDate(msg.date)],
     ["件名", subject],
     ["送信元", meta?.mailedBy ?? null],

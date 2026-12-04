@@ -294,6 +294,40 @@ describe("GmailApp (hydrates from the gateway)", () => {
     await waitFor(() => expect((api.listSent as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(1));
   });
 
+  it("inline reply can add Cc and Bcc, and both ride the SendMailRequest", async () => {
+    const api = fakeApi();
+    render(wrap(<GmailApp />, api));
+    await userEvent.click((await screen.findAllByTestId("fe2-mail-inbox-item"))[0]!);
+    await waitFor(() => expect(screen.getByText(/相談させてください/)).toBeInTheDocument());
+    // Fields stay hidden until toggled (same as the floating compose).
+    expect(screen.queryByTestId("fe2-mail-reply-cc")).toBeNull();
+    expect(screen.queryByTestId("fe2-mail-reply-bcc")).toBeNull();
+    await userEvent.click(screen.getByTestId("fe2-mail-reply-cc-toggle"));
+    await userEvent.click(screen.getByTestId("fe2-mail-reply-bcc-toggle"));
+    await userEvent.type(screen.getByTestId("fe2-mail-reply-cc"), "cc@example.com,");
+    await userEvent.type(screen.getByTestId("fe2-mail-reply-bcc"), "hidden@example.com,");
+    await userEvent.type(screen.getByTestId("fe2-mail-inline-reply"), "共有します。");
+    await userEvent.click(screen.getByTestId("fe2-mail-inline-send"));
+    const sent = (api.send as ReturnType<typeof vi.fn>).mock.calls[0]![0] as mail.SendMailRequest;
+    expect(sent.to).toEqual([{ email: "hanako@example.com", name: "山田 花子" }]);
+    expect(sent.cc).toEqual([{ email: "cc@example.com" }]);
+    expect(sent.bcc).toEqual([{ email: "hidden@example.com" }]);
+    // Reset after send: the fields collapse again.
+    expect(screen.queryByTestId("fe2-mail-reply-bcc")).toBeNull();
+  });
+
+  it("inline reply without Cc/Bcc sends neither field", async () => {
+    const api = fakeApi();
+    render(wrap(<GmailApp />, api));
+    await userEvent.click((await screen.findAllByTestId("fe2-mail-inbox-item"))[0]!);
+    await waitFor(() => expect(screen.getByText(/相談させてください/)).toBeInTheDocument());
+    await userEvent.type(screen.getByTestId("fe2-mail-inline-reply"), "了解です");
+    await userEvent.click(screen.getByTestId("fe2-mail-inline-send"));
+    const sent = (api.send as ReturnType<typeof vi.fn>).mock.calls[0]![0] as mail.SendMailRequest;
+    expect(sent.cc).toBeUndefined();
+    expect(sent.bcc).toBeUndefined();
+  });
+
   it("keeps a sent reply visible in its conversation and replies to the external correspondent (not ourselves)", async () => {
     // Sent folder carries our reply, threaded (threadId) into the received conversation.
     const api = fakeApi({
@@ -341,6 +375,24 @@ describe("GmailApp (hydrates from the gateway)", () => {
     const sent = (api.send as ReturnType<typeof vi.fn>).mock.calls[0]![0];
     expect(sent.inReplyTo).toBe("<in1@developershub.jp>");
     expect(sent.subject).toBe("Re: 登壇のご相談");
+  });
+
+  it("reply compose sends Bcc (previously dropped) alongside Cc", async () => {
+    const api = fakeApi();
+    render(wrap(<GmailApp />, api));
+    await userEvent.click((await screen.findAllByTestId("fe2-mail-inbox-item"))[0]!);
+    await waitFor(() => expect(screen.getByText(/相談させてください/)).toBeInTheDocument());
+    await userEvent.click(screen.getByTestId("fe2-mail-reply"));
+    const win = screen.getByTestId("fe2-mail-compose-window");
+    await userEvent.click(within(win).getByRole("button", { name: "Cc" }));
+    await userEvent.click(within(win).getByRole("button", { name: "Bcc" }));
+    await userEvent.type(screen.getByTestId("fe2-mail-compose-cc"), "cc@example.com,");
+    await userEvent.type(screen.getByTestId("fe2-mail-compose-bcc"), "hidden@example.com,");
+    await userEvent.click(screen.getByTestId("fe2-mail-compose-send"));
+    const sent = (api.send as ReturnType<typeof vi.fn>).mock.calls[0]![0] as mail.SendMailRequest;
+    expect(sent.cc).toEqual([{ email: "cc@example.com" }]);
+    expect(sent.bcc).toEqual([{ email: "hidden@example.com" }]);
+    expect(sent.inReplyTo).toBe("<in1@developershub.jp>");
   });
 
   it("nudges an unreplied received thread; the banner reply reuses compose and the reply clears it", async () => {

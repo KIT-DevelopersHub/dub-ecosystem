@@ -27,6 +27,8 @@ export interface OutboundMail {
   from: string;
   to: mail.MailAddress[];
   cc: mail.MailAddress[];
+  /** Blind copies: envelope recipients only. MUST NOT appear in `mime` (no Bcc: header). */
+  bcc?: mail.MailAddress[];
   subject: string;
   textBody: string;
   htmlBody: string | null;

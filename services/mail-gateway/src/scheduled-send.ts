@@ -43,6 +43,8 @@ function toSendRequest(row: ScheduledRow): mail.SendMailRequest {
   const req: mail.SendMailRequest = { to, subject: row.subject, textBody: row.text_body };
   const cc = row.cc_json ? (JSON.parse(row.cc_json) as mail.MailAddress[]) : [];
   if (cc.length > 0) req.cc = cc;
+  const bcc = row.bcc_json ? (JSON.parse(row.bcc_json) as mail.MailAddress[]) : [];
+  if (bcc.length > 0) req.bcc = bcc;
   if (row.html_body) req.htmlBody = row.html_body;
   if (row.in_reply_to) req.inReplyTo = row.in_reply_to;
   return req;

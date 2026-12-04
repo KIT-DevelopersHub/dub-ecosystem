@@ -295,6 +295,7 @@ export function createApp() {
       ownerUserId: userId,
       toJson: JSON.stringify(req.to),
       ccJson: JSON.stringify(req.cc ?? []),
+      bccJson: req.bcc && req.bcc.length > 0 ? JSON.stringify(req.bcc) : null,
       subject: req.subject,
       textBody: req.textBody,
       htmlBody: req.htmlBody ?? null,
@@ -326,6 +327,7 @@ export function createApp() {
     const changed = await updateScheduled(dbOf(c), id, owner, {
       ...(patch.to !== undefined ? { toJson: JSON.stringify(patch.to) } : {}),
       ...(patch.cc !== undefined ? { ccJson: JSON.stringify(patch.cc) } : {}),
+      ...(patch.bcc !== undefined ? { bccJson: patch.bcc.length > 0 ? JSON.stringify(patch.bcc) : null } : {}),
       ...(patch.subject !== undefined ? { subject: patch.subject } : {}),
       ...(patch.textBody !== undefined ? { textBody: patch.textBody } : {}),
       ...(patch.htmlBody !== undefined ? { htmlBody: patch.htmlBody } : {}),

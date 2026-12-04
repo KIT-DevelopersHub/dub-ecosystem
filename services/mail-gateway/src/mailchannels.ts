@@ -57,6 +57,7 @@ export class MailChannelsMailProvider implements MailProvider {
         {
           to: msg.to.map(recipient),
           ...(msg.cc.length > 0 ? { cc: msg.cc.map(recipient) } : {}),
+          ...(msg.bcc && msg.bcc.length > 0 ? { bcc: msg.bcc.map(recipient) } : {}),
         },
       ],
       from: fromName ? { email: fromEmail, name: fromName } : { email: fromEmail },

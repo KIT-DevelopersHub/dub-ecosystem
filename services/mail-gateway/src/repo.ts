@@ -22,6 +22,7 @@ export interface SendLogRow {
   text_body: string | null; // 0004: plain-text body as submitted (Sent detail)
   html_body: string | null; // 0004: HTML part when present (sanitized before render)
   cc_json: string | null; // 0004: JSON MailAddress[] of Cc recipients
+  bcc_json: string | null; // 0014: JSON MailAddress[] of Bcc recipients (sender-only; never in MIME)
   snippet: string | null; // 0004: first ~140 chars of text_body (Sent list preview)
   from_address: string | null; // 0004: envelope From used for the send
   owner_user_id: string | null; // 0006: the user who sent it (Sent-folder scope); NULL = system
@@ -109,6 +110,7 @@ export async function insertSendClaim(
     textBody: string;
     htmlBody: string | null;
     ccJson: string;
+    bccJson: string | null;
     fromAddress: string;
     // Owner = the human sender (Sent-folder scope). NULL for pure system/automation
     // sends with no user on the call — they belong to no person's Sent folder.
@@ -120,8 +122,8 @@ export async function insertSendClaim(
     `INSERT OR IGNORE INTO mail_send_log
        (id, idempotency_key, req_hash, requester, to_json, subject, thread_id,
         provider, provider_message_id, status, error_code, created_at, updated_at,
-        text_body, html_body, cc_json, snippet, from_address, owner_user_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'pending', NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        text_body, html_body, cc_json, bcc_json, snippet, from_address, owner_user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'pending', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     row.id,
     row.idempotencyKey,
     row.reqHash,
@@ -134,6 +136,7 @@ export async function insertSendClaim(
     row.textBody,
     row.htmlBody,
     row.ccJson,
+    row.bccJson,
     snippetOf(row.textBody),
     row.fromAddress,
     row.ownerUserId,
@@ -192,6 +195,8 @@ function sendRowToListItem(r: SendLogRow): mail.MailSentListItem {
   };
   const cc = parseAddresses(r.cc_json);
   if (cc.length > 0) item.cc = cc;
+  const bcc = parseAddresses(r.bcc_json);
+  if (bcc.length > 0) item.bcc = bcc;
   if (r.from_address) item.from = { email: r.from_address };
   if (r.provider_message_id) item.providerMessageId = r.provider_message_id;
   // thread_id is set for replies (= the parent message's id). Surfacing it lets the
@@ -705,6 +710,7 @@ export interface ScheduledRow {
   owner_user_id: string | null;
   to_json: string;
   cc_json: string | null;
+  bcc_json: string | null; // 0014
   subject: string;
   text_body: string;
   html_body: string | null;
@@ -732,6 +738,8 @@ function scheduledRowToListItem(r: ScheduledRow): mail.ScheduledSendListItem {
   };
   const cc = parseAddresses(r.cc_json);
   if (cc.length > 0) item.cc = cc;
+  const bcc = parseAddresses(r.bcc_json);
+  if (bcc.length > 0) item.bcc = bcc;
   if (r.from_address) item.from = { email: r.from_address };
   if (r.in_reply_to) item.inReplyTo = r.in_reply_to;
   if (r.sent_message_id) item.sentMessageId = r.sent_message_id;
@@ -753,6 +761,7 @@ export async function insertScheduled(
     ownerUserId: string | null;
     toJson: string;
     ccJson: string | null;
+    bccJson?: string | null;
     subject: string;
     textBody: string;
     htmlBody: string | null;
@@ -764,14 +773,15 @@ export async function insertScheduled(
   const now = nowIso();
   await db.run(
     `INSERT INTO mail_scheduled
-       (id, owner_user_id, to_json, cc_json, subject, text_body, html_body, in_reply_to,
+       (id, owner_user_id, to_json, cc_json, bcc_json, subject, text_body, html_body, in_reply_to,
         from_address, scheduled_at, status, sent_message_id, error_code, attempts, snippet,
         created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', NULL, NULL, 0, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', NULL, NULL, 0, ?, ?, ?)`,
     row.id,
     row.ownerUserId,
     row.toJson,
     row.ccJson,
+    row.bccJson ?? null,
     row.subject,
     row.textBody,
     row.htmlBody,
@@ -846,6 +856,7 @@ export async function updateScheduled(
   patch: {
     toJson?: string;
     ccJson?: string | null;
+    bccJson?: string | null;
     subject?: string;
     textBody?: string;
     htmlBody?: string | null;
@@ -856,6 +867,7 @@ export async function updateScheduled(
   const binds: unknown[] = [];
   if (patch.toJson !== undefined) { sets.push("to_json = ?"); binds.push(patch.toJson); }
   if (patch.ccJson !== undefined) { sets.push("cc_json = ?"); binds.push(patch.ccJson); }
+  if (patch.bccJson !== undefined) { sets.push("bcc_json = ?"); binds.push(patch.bccJson); }
   if (patch.subject !== undefined) { sets.push("subject = ?"); binds.push(patch.subject); }
   if (patch.textBody !== undefined) {
     sets.push("text_body = ?"); binds.push(patch.textBody);

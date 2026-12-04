@@ -29,6 +29,7 @@ export function hashRequest(req: mail.SendMailRequest): string {
   const canonical = JSON.stringify({
     to: req.to,
     cc: req.cc ?? [],
+    bcc: req.bcc ?? [],
     subject: req.subject,
     textBody: req.textBody,
     htmlBody: req.htmlBody ?? null,
@@ -59,7 +60,7 @@ export function withArchiveCc(req: mail.SendMailRequest, archiveCc: string | nul
   const addr = archiveCc?.trim();
   if (!addr) return req;
   const target = addr.toLowerCase();
-  const already = [...req.to, ...(req.cc ?? [])].some((a) => a.email.trim().toLowerCase() === target);
+  const already = [...req.to, ...(req.cc ?? []), ...(req.bcc ?? [])].some((a) => a.email.trim().toLowerCase() === target);
   if (already) return req;
   return { ...req, cc: [...(req.cc ?? []), { email: addr }] };
 }
@@ -132,6 +133,8 @@ export async function sendMail(
       textBody: req.textBody,
       htmlBody: req.htmlBody ?? null,
       ccJson: JSON.stringify(req.cc ?? []),
+      // Sender-only (Sent is scoped to the sender / oversight); never reaches a MIME header.
+      bccJson: req.bcc && req.bcc.length > 0 ? JSON.stringify(req.bcc) : null,
       fromAddress,
       // Owner = the human sender (Sent-folder account scope); null for system sends.
       ownerUserId: deps.ownerUserId ?? null,
@@ -156,6 +159,9 @@ export async function sendMail(
     from: fromAddress,
     to: req.to,
     cc: req.cc ?? [],
+    // Envelope-only: providers deliver to these, but assembleMime below is deliberately NOT
+    // given bcc, so no Bcc: header ever reaches the other recipients.
+    bcc: req.bcc ?? [],
     subject: req.subject,
     textBody: req.textBody,
     htmlBody: req.htmlBody ?? null,

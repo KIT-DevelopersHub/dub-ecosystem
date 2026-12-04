@@ -123,6 +123,29 @@ describe("scheduled-send drain", () => {
     expect(((await patched.json()) as mail.ScheduledSendDetail).subject).toBe("件名変更");
   });
 
+  it("round-trips bcc through create / edit / drain, and the delivered send keeps it sender-side", async () => {
+    const { env, raw } = makeEnv();
+    const created = await req(env, "/mail/scheduled", "POST", schedBody({ bcc: [{ email: "secret@example.com" }] }));
+    const ack = (await created.json()) as mail.ScheduleMailResponse;
+    const detail = (await (await req(env, `/mail/scheduled/${ack.id}`, "GET")).json()) as mail.ScheduledSendDetail;
+    expect(detail.bcc).toEqual([{ email: "secret@example.com" }]);
+
+    const patched = await req(env, `/mail/scheduled/${ack.id}`, "PATCH", { bcc: [{ email: "secret2@example.com" }] });
+    expect(((await patched.json()) as mail.ScheduledSendDetail).bcc).toEqual([{ email: "secret2@example.com" }]);
+
+    const result = await runScheduledSendDrain(env, Date.now() + 2 * 60 * 60 * 1000);
+    expect(result.sent).toBe(1);
+    const row = raw.prepare("SELECT bcc_json FROM mail_send_log").get() as { bcc_json: string };
+    expect(JSON.parse(row.bcc_json)).toEqual([{ email: "secret2@example.com" }]);
+    const sent = (await (await req(env, "/mail/sent", "GET")).json()) as common.Paginated<mail.MailSentListItem>;
+    expect(sent.items[0]!.bcc).toEqual([{ email: "secret2@example.com" }]);
+
+    const cleared = await req(env, "/mail/scheduled", "POST", schedBody({ bcc: [{ email: "x@example.com" }] }));
+    const id2 = ((await cleared.json()) as mail.ScheduleMailResponse).id;
+    const p2 = await req(env, `/mail/scheduled/${id2}`, "PATCH", { bcc: [] });
+    expect(((await p2.json()) as mail.ScheduledSendDetail).bcc).toBeUndefined();
+  });
+
   it("409s when editing a send that already went out", async () => {
     const { env } = makeEnv();
     const created = await req(env, "/mail/scheduled", "POST", schedBody());

@@ -176,6 +176,7 @@ Request — `mail.SendMailRequest`:
 {
   "to": [{ "email": "member@example.com", "name": "Member" }],
   "cc": [{ "email": "cc@example.com" }],
+  "bcc": [{ "email": "hidden@example.com" }],
   "subject": "Welcome to DevHub",
   "textBody": "Hello and welcome.",
   "htmlBody": "<p>Hello and welcome.</p>",
@@ -186,7 +187,9 @@ Request — `mail.SendMailRequest`:
 
 Validation (`parseSendMailRequest`): `to` is a non-empty `MailAddress[]`, max 100
 recipients; each address `email` matches a basic email regex; `subject` length 1..998;
-`textBody` non-empty; `cc` / `htmlBody` / `inReplyTo` optional; `loopHeaders` keys are
+`textBody` non-empty; `cc` / `bcc` / `htmlBody` / `inReplyTo` optional (`bcc` is
+delivered via the provider envelope only and is never written to a MIME header; it is
+stored on the sender's send-log row for the Sent view); `loopHeaders` keys are
 allowlisted to exactly `x-dub-mail-loop` and `auto-submitted` (anything else →
 `not_allowlisted`). Any failure → `400 MAIL_INVALID_REQUEST` with a `FieldError[]`.
 
@@ -412,6 +415,7 @@ interface MailAddress { email: string; name?: string; }
 interface SendMailRequest {
   to: MailAddress[];
   cc?: MailAddress[];
+  bcc?: MailAddress[];             // envelope only; never a MIME header
   subject: string;
   textBody: string;
   htmlBody?: string;

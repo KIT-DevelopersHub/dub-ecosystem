@@ -39,6 +39,9 @@ export interface MailAddress {
 export interface SendMailRequest {
   to: MailAddress[];
   cc?: MailAddress[];
+  // ADDITIVE: blind-copy recipients. Delivered via the provider envelope only — never
+  // written to a MIME header, so other recipients cannot see them.
+  bcc?: MailAddress[];
   subject: string;
   textBody: string;
   htmlBody?: string;
@@ -161,6 +164,7 @@ export interface MailSentListItem {
   from?: MailAddress; // envelope From used for the send (when recorded)
   to: MailAddress[];
   cc?: MailAddress[];
+  bcc?: MailAddress[]; // ADDITIVE: sender-only view (Sent is scoped to the sender / oversight)
   subject: string;
   snippet: string;
   sentAt: ISODateTime;
@@ -207,6 +211,7 @@ export interface ScheduledSendListItem {
   from?: MailAddress; // resolved envelope From when already known (else at send time)
   to: MailAddress[];
   cc?: MailAddress[];
+  bcc?: MailAddress[]; // ADDITIVE (0014)
   subject: string;
   snippet: string;
   scheduledAt: ISODateTime;
@@ -226,6 +231,7 @@ export interface ScheduledSendDetail extends ScheduledSendListItem {
 export interface ScheduleMailPatch {
   to?: MailAddress[];
   cc?: MailAddress[];
+  bcc?: MailAddress[];
   subject?: string;
   textBody?: string;
   htmlBody?: string;

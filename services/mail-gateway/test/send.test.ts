@@ -144,3 +144,36 @@ describe("sendMail — threading", () => {
     expect(h.provider.sent[0]!.mime).toContain("In-Reply-To: <orig-msg@example.com>");
   });
 });
+
+describe("sendMail — Bcc (envelope only)", () => {
+  const bccReq: mail.SendMailRequest = { ...baseReq, cc: [{ email: "carol@example.com" }], bcc: [{ email: "secret@example.com", name: "Secret" }] };
+
+  it("hands bcc to the provider but never writes a Bcc header into the MIME", async () => {
+    const h = makeHarness();
+    await sendMail(sendDeps(h), bccReq, "idem-bcc-1", "usr_alice");
+    const out = h.provider.sent[0]!;
+    expect(out.bcc).toEqual([{ email: "secret@example.com", name: "Secret" }]);
+    expect(out.mime).not.toMatch(/^bcc:/im);
+    expect(out.mime).not.toContain("secret@example.com");
+    expect(out.mime).toMatch(/^Cc: .*carol@example\.com/m);
+  });
+
+  it("persists bcc on the sender's send-log row only", async () => {
+    const h = makeHarness();
+    await sendMail(sendDeps(h), bccReq, "idem-bcc-2", "usr_alice");
+    const row = await findSendByKey(h.db, "idem-bcc-2");
+    expect(JSON.parse(row!.bcc_json!)).toEqual([{ email: "secret@example.com", name: "Secret" }]);
+    expect(row!.cc_json).not.toContain("secret@example.com");
+
+    await sendMail(sendDeps(h), baseReq, "idem-bcc-3", "usr_alice");
+    expect((await findSendByKey(h.db, "idem-bcc-3"))!.bcc_json).toBeNull();
+  });
+
+  it("bcc is part of the idempotency hash (same key + different bcc -> 409)", async () => {
+    expect(hashRequest(bccReq)).not.toBe(hashRequest({ ...bccReq, bcc: [{ email: "other@example.com" }] }));
+    expect(hashRequest(baseReq)).toBe(hashRequest({ ...baseReq, bcc: [] }));
+    const h = makeHarness();
+    await sendMail(sendDeps(h), bccReq, "idem-bcc-4", "usr_alice");
+    await expect(sendMail(sendDeps(h), { ...bccReq, bcc: [{ email: "other@example.com" }] }, "idem-bcc-4", "usr_alice")).rejects.toMatchObject({ status: 409 });
+  });
+});

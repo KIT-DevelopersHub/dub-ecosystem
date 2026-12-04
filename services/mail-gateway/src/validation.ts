@@ -122,6 +122,12 @@ export function parseSendMailRequest(body: unknown): mail.SendMailRequest {
     if (parsed) cc = parsed;
   }
 
+  let bcc: mail.MailAddress[] | undefined;
+  if (b.bcc !== undefined) {
+    const parsed = parseAddressField(b.bcc, "bcc", fe);
+    if (parsed) bcc = parsed;
+  }
+
   const subject = b.subject;
   if (typeof subject !== "string" || subject.length < 1 || subject.length > SUBJECT_MAX) {
     fe.push({ field: "subject", reason: "invalid_length", message: `1..${SUBJECT_MAX}` });
@@ -173,6 +179,7 @@ export function parseSendMailRequest(body: unknown): mail.SendMailRequest {
     textBody: textBody as string,
   };
   if (cc !== undefined) out.cc = cc;
+  if (bcc !== undefined && bcc.length > 0) out.bcc = bcc;
   if (htmlBody !== undefined) out.htmlBody = htmlBody;
   if (inReplyTo !== undefined) out.inReplyTo = inReplyTo;
   if (loopHeaders !== undefined) out.loopHeaders = loopHeaders;
@@ -234,6 +241,10 @@ export function parseScheduleMailPatch(body: unknown, now: number = Date.now()):
   if (b.cc !== undefined) {
     const cc = parseAddressField(b.cc, "cc", fe);
     if (cc !== null) out.cc = cc;
+  }
+  if (b.bcc !== undefined) {
+    const bcc = parseAddressField(b.bcc, "bcc", fe);
+    if (bcc !== null) out.bcc = bcc;
   }
   if (b.subject !== undefined) {
     if (typeof b.subject !== "string" || b.subject.length < 1 || b.subject.length > SUBJECT_MAX) {

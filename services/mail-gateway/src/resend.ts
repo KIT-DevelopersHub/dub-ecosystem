@@ -67,6 +67,7 @@ export class ResendMailProvider implements MailProvider {
       from: msg.from,
       to: msg.to.map(formatAddress),
       ...(msg.cc.length > 0 ? { cc: msg.cc.map(formatAddress) } : {}),
+      ...(msg.bcc && msg.bcc.length > 0 ? { bcc: msg.bcc.map(formatAddress) } : {}),
       subject: msg.subject,
       text: msg.textBody,
       ...(msg.htmlBody ? { html: msg.htmlBody } : {}),

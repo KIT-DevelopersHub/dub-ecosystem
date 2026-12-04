@@ -28,8 +28,10 @@ import { MessageDetailsDialog, ownAddresses, recipientSummary } from "./MessageD
 import { confirmPurge } from "./ThreadList.tsx";
 import { useMailStore } from "./useMailStore.tsx";
 import styles from "./replyNudge.module.css";
+import { EmailAddressSelect } from "@dub/app-ui";
 import { useMailApi } from "../MailProvider.tsx";
-import { formatBytes, saveBlob } from "../mailApi.tsx";
+import { formatBytes, parseRecipients, saveBlob } from "../mailApi.tsx";
+import { ccBtn, useAddressCandidates } from "./ComposeWindow.tsx";
 
 function Avatar({ p, size = 36 }: { p: MailPerson; size?: number }): JSX.Element {
   return (
@@ -330,6 +332,12 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
   const { dispatch, state } = useMailStore();
   const mailApi = useMailApi();
   const [reply, setReply] = useState("");
+  // Inline reply Cc/Bcc (same toggles + chip fields as the floating compose).
+  const [inlineCc, setInlineCc] = useState("");
+  const [inlineBcc, setInlineBcc] = useState("");
+  const [showInlineCc, setShowInlineCc] = useState(false);
+  const [showInlineBcc, setShowInlineBcc] = useState(false);
+  const candidates = useAddressCandidates();
   const lastIdx = thread.messages.length - 1;
   const own = ownAddresses(thread, state.me);
   const last = thread.messages[lastIdx]!;
@@ -374,13 +382,21 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
     // happened — the reply never reached the gateway, so nothing was delivered. Now we
     // also POST it (with In-Reply-To via the parent Message-Id) and re-sync so the sent
     // reply is server-backed and survives a reload.
-    dispatch({ type: "ADD_MESSAGE", threadId: thread.id, body, to: replyRecipients, subject: thread.subject });
+    const cc = parseRecipients(inlineCc).recipients;
+    const bcc = parseRecipients(inlineBcc).recipients;
+    dispatch({ type: "ADD_MESSAGE", threadId: thread.id, body, to: replyRecipients, cc, bcc, subject: thread.subject });
     setReply("");
+    setInlineCc("");
+    setInlineBcc("");
+    setShowInlineCc(false);
+    setShowInlineBcc(false);
     const req: mail.SendMailRequest = {
       to: replyRecipients,
       subject: /^re:/i.test(thread.subject) ? thread.subject : `Re: ${thread.subject}`,
       textBody: body,
     };
+    if (cc.length > 0) req.cc = cc;
+    if (bcc.length > 0) req.bcc = bcc;
     if (replyTo.messageId) req.inReplyTo = replyTo.messageId;
     void mailApi
       .send(req)
@@ -501,7 +517,27 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
         <div style={{ padding: "0 24px 24px" }}>
           <div style={{ display: "flex", gap: 12, border: "1px solid var(--dub-color-border-strong)", borderRadius: "var(--dub-radius-lg)", padding: 12 }}>
             <Avatar p={state.me} size={32} />
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "var(--dub-space-2)", marginBottom: "var(--dub-space-2)" }}>
+                <span
+                  data-testid="fe2-mail-inline-to"
+                  style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "var(--dub-font-size-xs)", color: "var(--dub-color-text-muted)" }}
+                >
+                  宛先: {replyRecipients.map((p) => displayName(p)).join(", ")}
+                </span>
+                {!showInlineCc ? (
+                  <button type="button" data-testid="fe2-mail-reply-cc-toggle" onClick={() => setShowInlineCc(true)} style={ccBtn}>Cc</button>
+                ) : null}
+                {!showInlineBcc ? (
+                  <button type="button" data-testid="fe2-mail-reply-bcc-toggle" onClick={() => setShowInlineBcc(true)} style={ccBtn}>Bcc</button>
+                ) : null}
+              </div>
+              {showInlineCc ? (
+                <EmailAddressSelect variant="flush" label="Cc" value={inlineCc} onChange={setInlineCc} parse={parseRecipients} candidates={candidates} removeIcon={<MailIcon name="x" size={12} />} testId="fe2-mail-reply-cc" />
+              ) : null}
+              {showInlineBcc ? (
+                <EmailAddressSelect variant="flush" label="Bcc" value={inlineBcc} onChange={setInlineBcc} parse={parseRecipients} candidates={candidates} removeIcon={<MailIcon name="x" size={12} />} testId="fe2-mail-reply-bcc" />
+              ) : null}
               <textarea
                 data-testid="fe2-mail-inline-reply"
                 value={reply}

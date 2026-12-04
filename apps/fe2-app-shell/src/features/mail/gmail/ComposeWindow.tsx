@@ -54,12 +54,11 @@ interface ComposeWindowDraft {
   body: string;
 }
 
-export function ComposeWindow({ compose, offset }: { compose: ComposeState; offset: number }): JSX.Element {
-  const { state, dispatch } = useMailStore();
-  const mailApi = useMailApi();
-
-  // Address-book candidates: everyone the user has corresponded with (excluding self).
-  const candidates: EmailToken[] = useMemo(() => {
+/** Address-book candidates: everyone the user has corresponded with (excluding self).
+ *  Shared by the floating compose and the inline reply box. */
+export function useAddressCandidates(): EmailToken[] {
+  const { state } = useMailStore();
+  return useMemo(() => {
     const byEmail = new Map<string, EmailToken>();
     for (const t of state.threads) {
       for (const m of t.messages) {
@@ -72,6 +71,12 @@ export function ComposeWindow({ compose, offset }: { compose: ComposeState; offs
     }
     return [...byEmail.values()];
   }, [state.threads, state.me.email]);
+}
+
+export function ComposeWindow({ compose, offset }: { compose: ComposeState; offset: number }): JSX.Element {
+  const { dispatch } = useMailStore();
+  const mailApi = useMailApi();
+  const candidates = useAddressCandidates();
 
   const removeIcon = <MailIcon name="x" size={12} />;
   const patch = (p: Partial<ComposeState>): void => dispatch({ type: "UPDATE_COMPOSE", id: compose.id, patch: p });
@@ -140,6 +145,7 @@ export function ComposeWindow({ compose, offset }: { compose: ComposeState; offs
   const send = (): void => {
     const to = parseRecipients(compose.to).recipients;
     const cc = parseRecipients(compose.cc).recipients;
+    const bcc = parseRecipients(compose.bcc).recipients;
     if (to.length === 0) return;
     // Don't drop a file that is still being read: wait for the read to finish (Gmail keeps
     // Send disabled until the upload settles). The button is disabled while hasPending.
@@ -148,9 +154,10 @@ export function ComposeWindow({ compose, offset }: { compose: ComposeState; offs
     // Optimistic: show it in Sent immediately. The real send follows; once the gateway
     // confirms, REQUEST_SYNC re-fetches GET /mail/sent so the entry is server-backed and
     // survives a reload (the From is the gateway-resolved <user>@developershub.jp).
-    dispatch({ type: "SEND", to, cc, subject: compose.subject, body: compose.body });
+    dispatch({ type: "SEND", to, cc, bcc, subject: compose.subject, body: compose.body });
     const req: mail.SendMailRequest = { to, subject: compose.subject || "(件名なし)", textBody: compose.body };
     if (cc.length > 0) req.cc = cc;
+    if (bcc.length > 0) req.bcc = bcc;
     // Reply/replyAll carry the parent Message-Id so the gateway stamps In-Reply-To/
     // References (recipient threads the conversation; a further reply chains back to us).
     if (compose.inReplyTo) req.inReplyTo = compose.inReplyTo;
@@ -168,6 +175,7 @@ export function ComposeWindow({ compose, offset }: { compose: ComposeState; offs
   const scheduleSend = (): void => {
     const to = parseRecipients(compose.to).recipients;
     const cc = parseRecipients(compose.cc).recipients;
+    const bcc = parseRecipients(compose.bcc).recipients;
     if (to.length === 0) { setScheduleErr("宛先を入力してください"); return; }
     if (!scheduleAt) { setScheduleErr("送信日時を選んでください"); return; }
     const when = new Date(scheduleAt);
@@ -180,6 +188,7 @@ export function ComposeWindow({ compose, offset }: { compose: ComposeState; offs
       scheduledAt: when.toISOString(),
     };
     if (cc.length > 0) req.cc = cc;
+    if (bcc.length > 0) req.bcc = bcc;
     if (compose.inReplyTo) req.inReplyTo = compose.inReplyTo;
     draft.clear();
     void mailApi
@@ -419,4 +428,4 @@ export function ComposeWindow({ compose, offset }: { compose: ComposeState; offs
 }
 
 const hdrBtn: CSSProperties = { all: "unset", cursor: "pointer", display: "inline-flex", padding: 6, color: "var(--dub-color-surface-base)", opacity: 0.85 };
-const ccBtn: CSSProperties = { all: "unset", cursor: "pointer", fontSize: "var(--dub-font-size-xs)", color: "var(--dub-color-text-muted)", fontWeight: 600 };
+export const ccBtn: CSSProperties = { all: "unset", cursor: "pointer", fontSize: "var(--dub-font-size-xs)", color: "var(--dub-color-text-muted)", fontWeight: 600 };

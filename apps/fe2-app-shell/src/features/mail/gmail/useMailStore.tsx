@@ -68,8 +68,8 @@ export type MailAction =
   | { type: "TOGGLE_CHECK"; id: string }
   | { type: "CHECK_ALL"; ids: string[] }
   | { type: "CLEAR_CHECKS" }
-  | { type: "ADD_MESSAGE"; threadId: string; body: string; to: MailPerson[]; subject: string }
-  | { type: "SEND"; to: MailPerson[]; cc: MailPerson[]; subject: string; body: string }
+  | { type: "ADD_MESSAGE"; threadId: string; body: string; to: MailPerson[]; cc?: MailPerson[]; bcc?: MailPerson[]; subject: string }
+  | { type: "SEND"; to: MailPerson[]; cc: MailPerson[]; bcc?: MailPerson[]; subject: string; body: string }
   | { type: "OPEN_COMPOSE"; compose: Partial<ComposeState> }
   | { type: "UPDATE_COMPOSE"; id: string; patch: Partial<ComposeState> }
   | { type: "CLOSE_COMPOSE"; id: string }
@@ -215,6 +215,8 @@ export function reducer(state: MailState, action: MailAction): MailState {
                     id: uid("msg"),
                     from: state.me,
                     to: action.to,
+                    ...(action.cc && action.cc.length > 0 ? { cc: action.cc } : {}),
+                    ...(action.bcc && action.bcc.length > 0 ? { bcc: action.bcc } : {}),
                     date: new Date().toISOString(),
                     body: action.body,
                     read: true,
@@ -239,6 +241,7 @@ export function reducer(state: MailState, action: MailAction): MailState {
             from: state.me,
             to: action.to,
             ...(action.cc.length > 0 ? { cc: action.cc } : {}),
+            ...(action.bcc && action.bcc.length > 0 ? { bcc: action.bcc } : {}),
             date: new Date().toISOString(),
             body: action.body,
             read: true,

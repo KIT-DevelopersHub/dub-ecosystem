@@ -83,6 +83,21 @@ describe("ResendMailProvider — request shape", () => {
     // Message-ID rides alongside the threading headers on a reply too.
     expect(payload.headers["Message-ID"]).toBe("<maillog_1@developershub.jp>");
   });
+
+  it("passes bcc as a structured field (never via headers)", async () => {
+    const fetchImpl = okFetch();
+    const provider = new ResendMailProvider({ apiKey: "re-key", fetchImpl });
+    await provider.send(outbound({ bcc: [{ email: "secret@example.com" }] }));
+    const payload = JSON.parse(fetchImpl.mock.calls[0]![1]!.body as string);
+    expect(payload.bcc).toEqual(["secret@example.com"]);
+    expect(JSON.stringify(payload.headers ?? {})).not.toContain("secret@example.com");
+  });
+
+  it("omits bcc when empty", async () => {
+    const fetchImpl = okFetch();
+    await new ResendMailProvider({ apiKey: "re-key", fetchImpl }).send(outbound({ bcc: [] }));
+    expect(JSON.parse(fetchImpl.mock.calls[0]![1]!.body as string).bcc).toBeUndefined();
+  });
 });
 
 describe("ResendMailProvider — failure handling (safe side)", () => {

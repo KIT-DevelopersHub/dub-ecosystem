@@ -36,6 +36,8 @@ export function ScheduledList(): JSX.Element {
             to: addressLine(detail.to),
             cc: detail.cc && detail.cc.length > 0 ? addressLine(detail.cc) : "",
             showCc: Boolean(detail.cc && detail.cc.length > 0),
+            bcc: detail.bcc && detail.bcc.length > 0 ? addressLine(detail.bcc) : "",
+            showBcc: Boolean(detail.bcc && detail.bcc.length > 0),
             subject: detail.subject,
             body: detail.textBody,
             ...(detail.inReplyTo ? { inReplyTo: detail.inReplyTo, mode: "reply" as const } : {}),

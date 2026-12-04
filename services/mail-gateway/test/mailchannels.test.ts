@@ -83,6 +83,15 @@ describe("MailChannelsMailProvider — request shape", () => {
     expect(payload.headers["Message-ID"]).toBe("<maillog_1@developershub.jp>");
   });
 
+  it("passes bcc in the personalization (never via headers)", async () => {
+    const fetchImpl = okFetch();
+    const provider = new MailChannelsMailProvider({ apiKey: "mc-key", fetchImpl });
+    await provider.send(outbound({ bcc: [{ email: "secret@example.com" }] }));
+    const payload = JSON.parse(fetchImpl.mock.calls[0]![1]!.body as string);
+    expect(payload.personalizations[0].bcc).toEqual([{ email: "secret@example.com" }]);
+    expect(JSON.stringify(payload.headers)).not.toContain("secret@example.com");
+  });
+
   it("falls back to request_id then our Message-Id when message_ids is absent", async () => {
     const p1 = new MailChannelsMailProvider({ apiKey: "k", fetchImpl: okFetch({ request_id: "req-9" }) });
     expect((await p1.send(outbound())).providerMessageId).toBe("req-9");

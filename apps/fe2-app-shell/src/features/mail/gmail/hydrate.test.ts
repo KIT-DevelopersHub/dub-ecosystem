@@ -84,6 +84,13 @@ describe("full-body mappers", () => {
     expect(sentDetailToMessage(detail, SELF).body).toBe("full sent body");
   });
 
+  it("our sent message keeps its Bcc (sender-only view); absent when none", () => {
+    const base: mail.MailSentDetail = { id: "s1", to: [{ email: "x@y.z" }], subject: "Hi", snippet: "hey", sentAt: "2026-08-05T00:00:00.000Z", provider: "resend", status: "sent", textBody: "b" };
+    expect(sentDetailToMessage({ ...base, bcc: [{ email: "h@y.z" }] }, SELF).bcc).toEqual([{ email: "h@y.z" }]);
+    expect("bcc" in sentDetailToMessage(base, SELF)).toBe(false);
+    expect(sentItemsToThreads([{ ...base, bcc: [{ email: "h@y.z" }] }], SELF)[0]!.messages[0]!.bcc).toEqual([{ email: "h@y.z" }]);
+  });
+
   it("threadDetailToMessages carries attachment metadata (改善#1: 3-pane list/download)", () => {
     const att: mail.MailAttachment[] = [{ id: "att1", filename: "spec.pdf", contentType: "application/pdf", sizeBytes: 2048 }];
     const thread: mail.MailThread = { id: "T", messages: [{ ...inbox[0]!, textBody: "b", attachments: att }] };

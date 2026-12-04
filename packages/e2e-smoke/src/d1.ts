@@ -41,6 +41,9 @@ export function allSchemas(): string[] {
     sqlFile("../../../services/mail-gateway/db/0003_freeq_outbox.sql"),
     sqlFile("../../../services/mail-gateway/db/0004_send_body.sql"),
     sqlFile("../../../services/mail-gateway/db/0006_owner_scope.sql"),
+    // send.ts INSERTs bcc_json (0014), which also extends mail_scheduled (0010).
+    sqlFile("../../../services/mail-gateway/db/0010_scheduled_send.sql"),
+    sqlFile("../../../services/mail-gateway/db/0014_bcc.sql"),
   ];
 }
 

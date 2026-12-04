@@ -50,6 +50,9 @@ export interface MailMsg {
   from: MailPerson;
   to: MailPerson[];
   cc?: MailPerson[];
+  /** Blind copies — only ever present on OUR outbound messages (the Sent log is scoped to
+   *  the sender). Received mail never carries it (no Bcc: header is ever sent). */
+  bcc?: MailPerson[];
   date: string; // ISO
   body: string; // plain text (pre-wrap)
   read: boolean;
