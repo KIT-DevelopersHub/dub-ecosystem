@@ -79,7 +79,7 @@ function rolePerms(roleId: string, keys: string[]): string {
   return keys.map((k) => `INSERT OR IGNORE INTO identity_role_permissions (role_id, permission_key) VALUES ('${roleId}', '${k}');`).join("\n");
 }
 
-const ADMIN_KEYS = ["identity:read", "identity:admin", "event:read", "event:write", "event:admin", "task:read", "task:write", "task:delete", "file:read", "file:write", "file:admin", "notif:send", "notif:admin", "mail:send", "mail:read", "mail:admin", "chat:create", "chat:moderate", "infra:read", "infra:deploy", "infra:dns", "infra:admin", "audit:read"];
+const ADMIN_KEYS = ["identity:read", "identity:admin", "event:read", "event:write", "event:admin", "task:read", "task:write", "task:delete", "file:read", "file:write", "file:admin", "notif:send", "notif:admin", "mail:send", "mail:read", "mail:admin", "chat:create", "chat:moderate", "infra:read", "infra:deploy", "infra:dns", "infra:admin", "audit:read", "drive:read", "drive:write"];
 // maintainer: full operational + editing power, but no org administration
 // (no identity:admin / infra:admin / infra:dns / *:admin integration surfaces).
 const MAINTAINER_KEYS = ["identity:read", "event:read", "event:write", "event:admin", "task:read", "task:write", "task:delete", "file:read", "file:write", "notif:send", "notif:admin", "mail:send", "mail:read", "chat:create", "chat:moderate", "infra:read", "infra:deploy", "audit:read", "github:read", "github:write", "github:sync", "drive:read", "drive:write", "webhook:read"];
@@ -114,10 +114,17 @@ ALTER TABLE identity_users ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'
   CHECK (source IN ('manual','email-routing'));
 `;
 
+// Backfill drive:read/drive:write onto the admin role bundle. The 0002 seed shipped
+// with ADMIN_KEYS drifted below the frozen catalog (missing drive:*), so admins were
+// denied the Drive共有管理 app. Forward-only, additive, idempotent (INSERT OR IGNORE) —
+// safe to re-run on DBs already patched out-of-band.
+const ADMIN_DRIVE_PERMS_UP = rolePerms("role_sys_admin", ["drive:read", "drive:write"]);
+
 export const IDENTITY_MIGRATIONS: Migration[] = [
   { id: "0001_init", namespace: "identity", up: SCHEMA_UP },
   { id: "0002_system_roles", namespace: "identity", up: SEED_UP },
   { id: "0003_user_source", namespace: "identity", up: SOURCE_UP },
+  { id: "0004_admin_drive_perms", namespace: "identity", up: ADMIN_DRIVE_PERMS_UP },
 ];
 
 export const IDENTITY_SCHEMA_SQL = SCHEMA_UP;
