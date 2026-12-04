@@ -6,11 +6,13 @@
 //  - attachments (images inline, files as chips)
 //  - reaction pills (+ emoji picker) and a thread reply summary (faces + "N replies")
 //  - a hover action bar (react / reply / edit / delete / pin)
-//  - inline edit editor (author-only), Enter saves · Esc cancels
+//  - inline edit editor (author-only), Enter saves · Shift+Enter newline · Esc cancels;
+//    an empty body cannot be saved. The parent can open it too (`editRequested`, used
+//    by the Slack "ArrowUp in an empty composer" shortcut) and is told when it closes.
 // Edit/delete are gated by authorship + can("chat:moderate") (design §6).
 // Deleted messages render as a redacted tombstone. Test-ids preserved for units.
-import { useState } from "react";
-import { Avatar, Icon } from "@dub/ui";
+import { useEffect, useRef, useState } from "react";
+import { Avatar, Icon, isImeComposing } from "@dub/ui";
 import type { common, identity } from "@dub/types";
 import type { Message } from "../api/contract";
 import { MessageBody } from "./MessageBody";
@@ -32,6 +34,10 @@ export interface MessageItemProps {
   onReply?: (message: Message) => void; // open/append in the thread pane
   onOpenThread?: (message: Message) => void;
   onTogglePin?: (message: Message) => void;
+  // Parent-driven edit (ArrowUp shortcut): rising edge opens the editor when the
+  // viewer may edit; `onEditEnd` fires whenever the editor closes (save or cancel).
+  editRequested?: boolean;
+  onEditEnd?: () => void;
 }
 
 // System posts (chat-service `kind: "system"`) carry `authorId: null`. Never return
@@ -69,6 +75,8 @@ export function MessageItem({
   onReply,
   onOpenThread,
   onTogglePin,
+  editRequested = false,
+  onEditEnd,
 }: MessageItemProps) {
   const isAuthor = message.authorId === currentUserId;
   const isDeleted = message.deletedAt !== null;
@@ -79,16 +87,52 @@ export function MessageItem({
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.body);
+  const [saving, setSaving] = useState(false);
+  const editRef = useRef<HTMLTextAreaElement>(null);
+  const canSave = draft.trim().length > 0 && !saving;
 
   const startEdit = () => {
     setDraft(message.body);
     setEditing(true);
   };
+  const endEdit = () => {
+    setEditing(false);
+    onEditEnd?.();
+  };
   const commitEdit = async () => {
     const next = draft.trim();
-    if (next.length > 0 && next !== message.body) await onSubmitEdit?.(message, next);
-    setEditing(false);
+    if (!canSave) return; // empty body: keep the editor open, nothing to save
+    if (next === message.body) {
+      endEdit();
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSubmitEdit?.(message, next);
+    } catch {
+      return; // the caller surfaced the error; keep the draft so the user can retry
+    } finally {
+      setSaving(false);
+    }
+    endEdit();
   };
+
+  // Parent-requested edit (ArrowUp shortcut): open on the rising edge only, and only
+  // when the viewer is allowed to; a request on a non-editable row is a no-op.
+  useEffect(() => {
+    if (editRequested && canEdit && !editing) startEdit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editRequested]);
+
+  // Slack puts the caret at the end of the existing text when the editor opens.
+  useEffect(() => {
+    if (!editing) return;
+    const el = editRef.current;
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
+  }, [editing]);
 
   const rowClasses = [
     styles.messageRow,
@@ -179,7 +223,11 @@ export function MessageItem({
           <div className={styles.msgHeader}>
             <span className={styles.author}>{authorName}</span>
             <span className={styles.time}>{timeShort(message.createdAt)}</span>
-            {message.editedAt && <span className={styles.editedTag}>(編集済み)</span>}
+            {message.editedAt && (
+              <span className={styles.editedTag} data-testid="fe6-timeline-edited-tag" title={`${timeShort(message.editedAt)} に編集`}>
+                (編集済み)
+              </span>
+            )}
             {pinned && (
               <span className={styles.pinnedTag} title="ピン留め済み">
                 📌 ピン留め
@@ -195,15 +243,19 @@ export function MessageItem({
         ) : editing ? (
           <div className={styles.editBox} data-testid="fe6-timeline-edit-box">
             <textarea
+              ref={editRef}
               className={styles.editTextarea}
               value={draft}
-              autoFocus
+              disabled={saving}
               aria-label="メッセージを編集"
+              data-testid="fe6-timeline-edit-input"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
+                // 変換確定 Enter must never save (same IME guard as the composer).
+                if (isImeComposing(e)) return;
                 if (e.key === "Escape") {
                   e.preventDefault();
-                  setEditing(false);
+                  endEdit();
                 } else if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   void commitEdit();
@@ -211,13 +263,17 @@ export function MessageItem({
               }}
             />
             <div className={styles.editActions}>
-              <button type="button" className={styles.editCancel} onClick={() => setEditing(false)}>
+              <span className={styles.editHint} aria-hidden>
+                Enter で保存 · Shift+Enter で改行 · Esc でキャンセル
+              </span>
+              <button type="button" className={styles.editCancel} data-testid="fe6-timeline-edit-cancel" disabled={saving} onClick={endEdit}>
                 キャンセル
               </button>
               <button
                 type="button"
                 className={styles.editSave}
                 data-testid="fe6-timeline-edit-save"
+                disabled={!canSave}
                 onClick={() => void commitEdit()}
               >
                 保存
@@ -227,7 +283,12 @@ export function MessageItem({
         ) : (
           <div className={styles.textBody} data-testid="fe6-timeline-body">
             <MessageBody body={message.body} resolveUser={resolveUser} />
-            {grouped && message.editedAt && <span className={styles.editedTag}> (編集済み)</span>}
+            {grouped && message.editedAt && (
+              <span className={styles.editedTag} data-testid="fe6-timeline-edited-tag" title={`${timeShort(message.editedAt)} に編集`}>
+                {" "}
+                (編集済み)
+              </span>
+            )}
           </div>
         )}
 

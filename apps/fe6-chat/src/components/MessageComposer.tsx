@@ -22,6 +22,10 @@ export interface MessageComposerProps {
   error?: string | null;
   resolveMentionCandidates?: (query: string) => identity.UserSummary[];
   onSend: (body: string, attachments?: Attachment[]) => void | Promise<void>;
+  // Slack shortcut: ArrowUp in an EMPTY composer edits the viewer's last message in
+  // this channel/thread. Return true when a message was picked (consumes the key);
+  // false lets the key fall through (nothing of mine to edit).
+  onEditLast?: () => boolean;
 }
 
 const MAX_ATTACH_BYTES = 5 * 1024 * 1024; // 5MB per file (demo guard)
@@ -45,6 +49,7 @@ export function MessageComposer({
   error,
   resolveMentionCandidates,
   onSend,
+  onEditLast,
 }: MessageComposerProps) {
   const [text, setText] = useState<string>(() => loadDraft(channelId));
   const [caret, setCaret] = useState(0);
@@ -219,6 +224,12 @@ export function MessageComposer({
         if (pick) pickMention(pick);
         return;
       }
+    }
+    // ArrowUp in an empty composer = edit my last message (Slack). Only when truly
+    // empty so ArrowUp keeps its caret-movement meaning once anything is typed.
+    if (e.key === "ArrowUp" && text.length === 0 && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && onEditLast) {
+      if (onEditLast()) e.preventDefault();
+      return;
     }
     // Formatting shortcuts (Slack-style): Cmd/Ctrl + B / I / U / Shift+X (strike).
     if (e.metaKey || e.ctrlKey) {
@@ -415,7 +426,10 @@ export function MessageComposer({
           {error ?? attachError}
         </div>
       )}
-      <div className={styles.composerHelp}>Enter で送信 · Shift+Enter で改行 · @ でメンション</div>
+      <div className={styles.composerHelp}>
+        Enter で送信 · Shift+Enter で改行 · @ でメンション
+        {onEditLast && " · 空欄で ↑ キー: 直前の自分の投稿を編集"}
+      </div>
     </div>
   );
 }

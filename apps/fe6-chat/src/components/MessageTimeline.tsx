@@ -29,6 +29,9 @@ export interface MessageTimelineProps {
   onTogglePin?: (message: Message) => void;
   onResend?: (clientTempId: string) => void;
   onDiscard?: (clientTempId: string) => void;
+  // ArrowUp shortcut: the row whose inline editor should open (null = none).
+  editRequestedId?: common.MessageId | null;
+  onEditEnd?: () => void;
 }
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -90,6 +93,8 @@ export function MessageTimeline(props: MessageTimelineProps) {
               onReply={props.onReply}
               onOpenThread={props.onOpenThread}
               onTogglePin={props.onTogglePin}
+              editRequested={props.editRequestedId === m.id}
+              onEditEnd={props.onEditEnd}
             />
           </div>
         );

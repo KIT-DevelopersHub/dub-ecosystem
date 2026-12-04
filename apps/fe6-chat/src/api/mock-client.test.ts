@@ -69,6 +69,19 @@ describe("MockChatClient", () => {
     expect(unread.find((u) => u.channelId === GENERAL)!.unreadCount).toBe(0);
   });
 
+  it("edit is author-only (403), rejects an empty body (400) and trims the saved body", async () => {
+    // seed: a thread reply by OTHER in #general
+    const page = await api.listMessages({ channelId: GENERAL, threadRootId: "msg_00060_root00000000000000" });
+    const theirs = page.items.find((m) => m.authorId === OTHER)!;
+    await expect(api.editMessage(theirs.id, { body: "hijack", version: theirs.version })).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const mine = await api.postMessage({ channelId: GENERAL, body: "mine", clientTempId: "e0" });
+    await expect(api.editMessage(mine.message.id, { body: "   ", version: 1 })).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    const ok = await api.editMessage(mine.message.id, { body: "  trimmed  ", version: 1 });
+    expect(ok.body).toBe("trimmed");
+    expect(ok.version).toBe(2);
+  });
+
   it("enforces optimistic lock on edit", async () => {
     const posted = await api.postMessage({ channelId: GENERAL, body: "edit me", clientTempId: "e1" });
     await expect(api.editMessage(posted.message.id, { body: "x", version: 99 })).rejects.toMatchObject({

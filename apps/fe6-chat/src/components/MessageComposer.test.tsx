@@ -57,6 +57,30 @@ describe("MessageComposer", () => {
     expect(input.value).toBe("hi <@usr_rin> ");
   });
 
+  it("ArrowUp in an EMPTY composer asks to edit my last message (Slack shortcut)", async () => {
+    const user = userEvent.setup();
+    const onEditLast = vi.fn(() => true);
+    render(<MessageComposer channelId="chn_a" onSend={vi.fn()} onEditLast={onEditLast} />);
+    const input = screen.getByTestId("fe6-composer-input");
+    input.focus();
+    // empty -> consumed
+    expect(fireEvent.keyDown(input, { key: "ArrowUp" })).toBe(false); // preventDefault called
+    expect(onEditLast).toHaveBeenCalledTimes(1);
+    // once anything is typed ArrowUp keeps its caret meaning
+    await user.type(input, "draft");
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(onEditLast).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/直前の自分の投稿を編集/)).toBeInTheDocument();
+  });
+
+  it("ArrowUp falls through (no preventDefault) when there is nothing of mine to edit", () => {
+    const onEditLast = vi.fn(() => false);
+    render(<MessageComposer channelId="chn_a" onSend={vi.fn()} onEditLast={onEditLast} />);
+    const input = screen.getByTestId("fe6-composer-input");
+    expect(fireEvent.keyDown(input, { key: "ArrowUp" })).toBe(true);
+    expect(onEditLast).toHaveBeenCalledTimes(1);
+  });
+
   it("disables the input when archived", () => {
     render(<MessageComposer channelId="chn_a" disabled disabledReason="archived" onSend={vi.fn()} />);
     expect(screen.getByTestId("fe6-composer-input")).toBeDisabled();

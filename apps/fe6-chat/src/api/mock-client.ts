@@ -252,16 +252,30 @@ export class MockChatClient implements ChatApiClient {
     return { message, clientTempId: req.clientTempId };
   }
 
+  // Mirrors chat-service editMessage: author-only (403), not deleted (404), channel not
+  // archived (409), version lock (409), non-empty body (400).
   async editMessage(id: common.MessageId, req: EditMessageRequest): Promise<Message> {
     const idx = this.messages.findIndex((m) => m.id === id);
-    if (idx < 0) throw new ChatApiError(404, { error: { code: "NOT_FOUND", message: "message not found", retryable: false } });
-    const msg = this.messages[idx]!;
+    const msg = this.messages[idx];
+    if (!msg || msg.deletedAt) throw new ChatApiError(404, { error: { code: "NOT_FOUND", message: "message not found", retryable: false } });
+    if (msg.authorId !== this.me) {
+      throw new ChatApiError(403, { error: { code: "FORBIDDEN", message: "only the author can edit", retryable: false } });
+    }
+    if (this.channels.get(msg.channelId)?.archived) {
+      throw new ChatApiError(409, { error: { code: "CHAT_ARCHIVED_CHANNEL", message: "channel archived", retryable: false } });
+    }
     if (msg.version !== req.version) {
       throw new ChatApiError(409, { error: { code: "CHAT_VERSION_CONFLICT", message: "version conflict", retryable: false } });
     }
-    const next: Message = { ...msg, body: req.body, editedAt: now(), version: msg.version + 1 };
+    const body = req.body.trim();
+    if (body.length === 0) {
+      throw new ChatApiError(400, { error: { code: "VALIDATION_FAILED", message: "empty body", retryable: false } });
+    }
+    // consume latency + any primed error BEFORE mutating in-memory state
+    await this.settle(undefined);
+    const next: Message = { ...msg, body, editedAt: now(), version: msg.version + 1 };
     this.messages[idx] = next;
-    return this.settle(next);
+    return next;
   }
 
   async deleteMessage(id: common.MessageId): Promise<DeleteMessageResult> {

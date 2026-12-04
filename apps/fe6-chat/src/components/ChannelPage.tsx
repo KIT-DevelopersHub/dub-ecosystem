@@ -54,6 +54,8 @@ export function ChannelPage({
   const [pinned, setPinned] = useState<Message[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Message | null>(null);
+  // ArrowUp-in-empty-composer target: the row whose inline editor is open via the shortcut.
+  const [editRequestedId, setEditRequestedId] = useState<common.MessageId | null>(null);
 
   // search state (workspace-wide)
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,7 +69,16 @@ export function ChannelPage({
     setThread(null);
     setSearchQuery("");
     setSearchResults([]);
+    setEditRequestedId(null);
   }, [channelId]);
+
+  // The thread pane's root must follow the live timeline copy (an edit of the root —
+  // inline, via ArrowUp, or from another client — would otherwise show stale text and
+  // a stale `version`, making the next edit 409).
+  const threadRoot = useMemo(
+    () => (thread ? (view.state.messages.find((m) => m.id === thread.id) ?? thread) : null),
+    [thread, view.state.messages],
+  );
 
   useEffect(() => {
     onThreadOpenChange?.(thread !== null);
@@ -177,10 +188,34 @@ export function ChannelPage({
 
   const onSubmitEdit = useCallback(
     async (message: Message, body: string) => {
-      await view.editMessage(message.id, body, message.version);
+      try {
+        await view.editMessage(message.id, body, message.version);
+      } catch (err) {
+        // Optimistic apply already rolled back; tell the user and rethrow so the inline
+        // editor stays open with the draft for a retry.
+        const code = err instanceof ChatApiError ? err.code : "INTERNAL";
+        show({ kind: "error", title: "メッセージを編集できませんでした", description: mapChatError(code).message });
+        throw err;
+      }
     },
-    [view],
+    [view, show],
   );
+
+  // Slack: ArrowUp in an empty composer edits my most recent (non-deleted) message in
+  // this channel. Scrolls it into view and opens its inline editor.
+  const onEditLast = useCallback((): boolean => {
+    const msgs = view.state.messages;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i]!;
+      if (m.authorId === currentUserId && m.deletedAt === null) {
+        setEditRequestedId(m.id);
+        globalThis.document?.querySelector(`[data-message-id="${m.id}"]`)?.scrollIntoView({ block: "center" });
+        return true;
+      }
+    }
+    return false;
+  }, [view.state.messages, currentUserId]);
+  const onEditEnd = useCallback(() => setEditRequestedId(null), []);
 
   // Open the shared confirm gate (core @dub/ui ConfirmDialog) instead of the
   // native browser confirm, so every destructive confirm looks/behaves the same.
@@ -308,6 +343,8 @@ export function ChannelPage({
           onTogglePin={onTogglePin}
           onResend={(id) => void view.resend(id)}
           onDiscard={(id) => view.discard(id)}
+          editRequestedId={editRequestedId}
+          onEditEnd={onEditEnd}
         />
         <MessageComposer
           channelId={channelId}
@@ -317,20 +354,22 @@ export function ChannelPage({
           error={composerError}
           resolveMentionCandidates={resolveMentionCandidates}
           onSend={onSend}
+          onEditLast={archived ? undefined : onEditLast}
         />
       </section>
 
-      {thread &&
+      {threadRoot &&
         (() => {
           const pane = (
             <ThreadPane
               channelId={channelId}
-              root={thread}
+              root={threadRoot}
               currentUserId={currentUserId}
               canModerate={canModerate}
               resolveUser={resolveUser}
               resolveMentionCandidates={resolveMentionCandidates}
               onToggleReaction={(id, emoji) => void view.toggleReaction(id, emoji)}
+              onSubmitRootEdit={onSubmitEdit}
               onClose={() => setThread(null)}
             />
           );
