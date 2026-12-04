@@ -7,8 +7,13 @@ import type { common, identity } from "@dub/types";
 import { isErrorResponse, type ErrorResponse } from "@dub/errors";
 import { normalizeMessage, reactionsFromWire } from "../store/timeline";
 import type {
+  Bookmark,
   Channel,
   ChannelMember,
+  ForwardMessageRequest,
+  MarkUnreadResponse,
+  Reminder,
+  ThreadFollow,
   ChatSection,
   ChatSectionList,
   CreateChannelRequest,
@@ -95,6 +100,21 @@ export interface ChatApiClient {
   customEmojiImage(name: string): Promise<Blob>;
   /** One bounded import batch after `after` (null = from the top). */
   importSlackEmojis(after: string | null): Promise<EmojiImportResult>;
+  // ---- message actions (Slack-parity hover menu) ----
+  /** Move the caller's read cursor to just before `messageId` (that message and later = unread). */
+  markUnread(channelId: common.ChannelId, messageId: common.MessageId): Promise<MarkUnreadResponse>;
+  listBookmarks(): Promise<Bookmark[]>;
+  addBookmark(messageId: common.MessageId): Promise<void>;
+  removeBookmark(messageId: common.MessageId): Promise<void>;
+  listReminders(): Promise<Reminder[]>;
+  /** One per message: setting again replaces the time. */
+  createReminder(messageId: common.MessageId, remindAt: common.ISODateTime): Promise<Reminder>;
+  deleteReminder(id: string): Promise<void>;
+  listThreadFollows(): Promise<ThreadFollow[]>;
+  followThread(rootId: common.MessageId): Promise<void>;
+  unfollowThread(rootId: common.MessageId): Promise<void>;
+  /** Post a copy of `messageId` (quoted) into another channel; returns the new message. */
+  forwardMessage(messageId: common.MessageId, req: ForwardMessageRequest): Promise<Message>;
 }
 
 /** GET /api/v1/members/me/mention-teams のレスポンス。 */
@@ -351,5 +371,44 @@ export class HttpChatClient implements ChatApiClient {
     } catch {
       return null; // 400 (blocked url) / network — the card is optional
     }
+  }
+
+  markUnread(channelId: common.ChannelId, messageId: common.MessageId): Promise<MarkUnreadResponse> {
+    return this.request<MarkUnreadResponse>("POST", `${CHAT}/channels/${channelId}/unread`, { messageId });
+  }
+  async listBookmarks(): Promise<Bookmark[]> {
+    const items = unwrapItems<Bookmark>(await this.request<unknown>("GET", `${CHAT}/bookmarks`));
+    return items.map((b) => ({ ...b, message: normalizeMessage(b.message) }));
+  }
+  addBookmark(messageId: common.MessageId): Promise<void> {
+    return this.request<void>("PUT", `${CHAT}/messages/${messageId}/bookmark`);
+  }
+  removeBookmark(messageId: common.MessageId): Promise<void> {
+    return this.request<void>("DELETE", `${CHAT}/messages/${messageId}/bookmark`);
+  }
+  async listReminders(): Promise<Reminder[]> {
+    const items = unwrapItems<Reminder>(await this.request<unknown>("GET", `${CHAT}/reminders`));
+    return items.map((r) => ({ ...r, message: normalizeMessage(r.message) }));
+  }
+  createReminder(messageId: common.MessageId, remindAt: common.ISODateTime): Promise<Reminder> {
+    return this.request<Reminder>("POST", `${CHAT}/reminders`, { messageId, remindAt }).then((r) => ({
+      ...r,
+      message: normalizeMessage(r.message),
+    }));
+  }
+  deleteReminder(id: string): Promise<void> {
+    return this.request<void>("DELETE", `${CHAT}/reminders/${encodeURIComponent(id)}`);
+  }
+  async listThreadFollows(): Promise<ThreadFollow[]> {
+    return unwrapItems<ThreadFollow>(await this.request<unknown>("GET", `${CHAT}/thread-follows`));
+  }
+  followThread(rootId: common.MessageId): Promise<void> {
+    return this.request<void>("PUT", `${CHAT}/messages/${rootId}/follow`);
+  }
+  unfollowThread(rootId: common.MessageId): Promise<void> {
+    return this.request<void>("DELETE", `${CHAT}/messages/${rootId}/follow`);
+  }
+  forwardMessage(messageId: common.MessageId, req: ForwardMessageRequest): Promise<Message> {
+    return this.request<Message>("POST", `${CHAT}/messages/${messageId}/forward`, req).then(normalizeMessage);
   }
 }

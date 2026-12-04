@@ -94,6 +94,60 @@ export interface Message extends common.Versioned {
   editedAt: common.ISODateTime | null;
   deletedAt: common.ISODateTime | null; // set = tombstone (render as redacted)
   createdAt: common.ISODateTime;
+  /** Set when this message forwards another one (snapshot taken at forward time). */
+  forwarded?: ForwardedMessage | null;
+}
+
+/** Snapshot of the forwarded original (POST /messages/:id/forward). */
+export interface ForwardedMessage {
+  messageId: common.MessageId;
+  channelId: common.ChannelId;
+  channelName: string;
+  channelType: ChannelType;
+  authorId: common.UserId | null;
+  body: string;
+  createdAt: common.ISODateTime;
+}
+
+export interface ForwardMessageRequest {
+  channelId: common.ChannelId;
+  comment?: string;
+}
+
+/** GET /bookmarks row (caller's own; readable channels, live messages only). */
+export interface Bookmark {
+  messageId: common.MessageId;
+  channelId: common.ChannelId;
+  channelName: string;
+  channelType: ChannelType;
+  createdAt: common.ISODateTime; // when it was bookmarked
+  message: Message;
+}
+
+/** GET /reminders row. Delivered as an in-app notification at `remindAt`. */
+export interface Reminder {
+  id: string;
+  messageId: common.MessageId;
+  channelId: common.ChannelId;
+  channelName: string;
+  channelType: ChannelType;
+  remindAt: common.ISODateTime;
+  createdAt: common.ISODateTime;
+  message: Message;
+}
+
+/** GET /thread-follows row: a thread root whose new replies notify the caller. */
+export interface ThreadFollow {
+  messageId: common.MessageId;
+  channelId: common.ChannelId;
+  createdAt: common.ISODateTime;
+}
+
+/** POST /channels/:id/unread result (read cursor moved to just before the message). */
+export interface MarkUnreadResponse {
+  channelId: common.ChannelId;
+  unreadCount: number;
+  lastReadMessageId: common.MessageId | null;
 }
 
 export interface CreateChannelRequest {

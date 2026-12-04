@@ -4,8 +4,13 @@ import { chat, type common, type identity } from "@dub/types";
 import { newChannelId, newMessageId } from "../lib/ulid";
 import { mentionsMe } from "../lib/mentions";
 import type {
+  Bookmark,
   Channel,
   ChannelMember,
+  ForwardMessageRequest,
+  MarkUnreadResponse,
+  Reminder,
+  ThreadFollow,
   ChatSection,
   ChatSectionList,
   CreateChannelRequest,
@@ -76,7 +81,11 @@ export class MockChatClient implements ChatApiClient {
   private users = new Map<common.UserId, identity.UserSummary>();
   private teams: TeamSummary[] = [];
   private myTeamIds: string[] = [];
-  private readState = new Map<common.ChannelId, common.MessageId>();
+  private readState = new Map<common.ChannelId, common.MessageId | null>();
+  private bookmarks = new Map<common.MessageId, common.ISODateTime>();
+  private reminders = new Map<string, { id: string; messageId: common.MessageId; remindAt: common.ISODateTime; createdAt: common.ISODateTime }>();
+  private reminderSeq = 0;
+  private follows = new Map<common.MessageId, common.ISODateTime>();
   private pins = new Map<common.ChannelId, Set<common.MessageId>>();
   private sections: ChatSection[] = [];
   private sectionAssignments = new Map<common.ChannelId, string>();
@@ -380,6 +389,10 @@ export class MockChatClient implements ChatApiClient {
     const idx = this.messages.findIndex((m) => m.id === id);
     if (idx < 0) throw new ChatApiError(404, { error: { code: "NOT_FOUND", message: "message not found", retryable: false } });
     const msg = this.messages[idx]!;
+    // Mirrors chat-service: a deleted message leaves no bookmark / follow / reminder behind.
+    this.bookmarks.delete(id);
+    this.follows.delete(id);
+    for (const [rid, r] of this.reminders) if (r.messageId === id) this.reminders.delete(rid);
     // Single-user dev: treat the caller as a plain member (member tier). Default
     // policy is `hard`, so a delete erases the row (mirrors production default).
     const mode = this.deletionPolicy.member;
@@ -542,5 +555,125 @@ export class MockChatClient implements ChatApiClient {
   }
   async importSlackEmojis(after: string | null): Promise<EmojiImportResult> {
     return this.settle(this.emojis().importStep(after));
+  }
+
+  // ---- message actions (mirrors chat-service; caller-scoped rows) ----
+  private liveMessage(id: common.MessageId): Message {
+    const m = this.messages.find((x) => x.id === id);
+    if (!m || m.deletedAt) throw notFound("message");
+    return m;
+  }
+  private channelContext(channelId: common.ChannelId): { channelName: string; channelType: Channel["type"] } {
+    const ch = this.channels.get(channelId);
+    return { channelName: ch?.name ?? "", channelType: ch?.type ?? "topic" };
+  }
+
+  async markUnread(channelId: common.ChannelId, messageId: common.MessageId): Promise<MarkUnreadResponse> {
+    const target = this.liveMessage(messageId);
+    if (target.channelId !== channelId || target.threadRootId !== null) throw invalid("messageId not_in_channel");
+    await this.settle(undefined);
+    const before = this.messages.filter((m) => m.channelId === channelId && m.threadRootId === null && m.id < messageId);
+    const lastReadMessageId = before[before.length - 1]?.id ?? null;
+    this.readState.set(channelId, lastReadMessageId);
+    const unread = (await this.listUnread()).find((u) => u.channelId === channelId);
+    return { channelId, unreadCount: unread?.unreadCount ?? 0, lastReadMessageId };
+  }
+
+  async listBookmarks(): Promise<Bookmark[]> {
+    const out: Bookmark[] = [];
+    for (const [messageId, createdAt] of this.bookmarks) {
+      const m = this.messages.find((x) => x.id === messageId && !x.deletedAt);
+      if (m) out.push({ messageId, channelId: m.channelId, ...this.channelContext(m.channelId), createdAt, message: m });
+    }
+    return this.settle(out.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
+  }
+  async addBookmark(messageId: common.MessageId): Promise<void> {
+    this.liveMessage(messageId);
+    await this.settle(undefined);
+    if (!this.bookmarks.has(messageId)) this.bookmarks.set(messageId, now());
+  }
+  async removeBookmark(messageId: common.MessageId): Promise<void> {
+    await this.settle(undefined);
+    this.bookmarks.delete(messageId);
+  }
+
+  private toReminder(r: { id: string; messageId: common.MessageId; remindAt: string; createdAt: string }): Reminder | null {
+    const m = this.messages.find((x) => x.id === r.messageId && !x.deletedAt);
+    return m ? { ...r, channelId: m.channelId, ...this.channelContext(m.channelId), message: m } : null;
+  }
+  async listReminders(): Promise<Reminder[]> {
+    const out = [...this.reminders.values()].map((r) => this.toReminder(r)).filter((r): r is Reminder => r !== null);
+    return this.settle(out.sort((a, b) => (a.remindAt < b.remindAt ? -1 : 1)));
+  }
+  async createReminder(messageId: common.MessageId, remindAt: common.ISODateTime): Promise<Reminder> {
+    this.liveMessage(messageId);
+    if (!(Date.parse(remindAt) > Date.now())) throw invalid("remindAt invalid");
+    await this.settle(undefined);
+    for (const [id, r] of this.reminders) if (r.messageId === messageId) this.reminders.delete(id);
+    const row = { id: `crem_mock${++this.reminderSeq}`, messageId, remindAt, createdAt: now() };
+    this.reminders.set(row.id, row);
+    return this.toReminder(row)!;
+  }
+  async deleteReminder(id: string): Promise<void> {
+    if (!this.reminders.has(id)) throw notFound("reminder");
+    await this.settle(undefined);
+    this.reminders.delete(id);
+  }
+
+  async listThreadFollows(): Promise<ThreadFollow[]> {
+    const out: ThreadFollow[] = [];
+    for (const [messageId, createdAt] of this.follows) {
+      const m = this.messages.find((x) => x.id === messageId);
+      if (m) out.push({ messageId, channelId: m.channelId, createdAt });
+    }
+    return this.settle(out);
+  }
+  async followThread(rootId: common.MessageId): Promise<void> {
+    const m = this.liveMessage(rootId);
+    if (m.threadRootId !== null) throw invalid("not_thread_root");
+    await this.settle(undefined);
+    if (!this.follows.has(rootId)) this.follows.set(rootId, now());
+  }
+  async unfollowThread(rootId: common.MessageId): Promise<void> {
+    await this.settle(undefined);
+    this.follows.delete(rootId);
+  }
+
+  async forwardMessage(messageId: common.MessageId, req: ForwardMessageRequest): Promise<Message> {
+    const source = this.liveMessage(messageId);
+    const target = this.channels.get(req.channelId);
+    if (!target) throw notFound("channel");
+    if (target.archived) {
+      throw new ChatApiError(409, { error: { code: "CHAT_ARCHIVED_CHANNEL", message: "channel archived", retryable: false } });
+    }
+    await this.settle(undefined);
+    const forwarded =
+      source.forwarded && source.body.trim() === ""
+        ? source.forwarded
+        : {
+            messageId: source.id,
+            channelId: source.channelId,
+            ...this.channelContext(source.channelId),
+            authorId: source.authorId,
+            body: source.body,
+            createdAt: source.createdAt,
+          };
+    const message: Message = {
+      id: newMessageId(),
+      channelId: req.channelId,
+      authorId: this.me,
+      body: (req.comment ?? "").trim(),
+      threadRootId: null,
+      replyCount: 0,
+      reactions: [],
+      attachments: [],
+      editedAt: null,
+      deletedAt: null,
+      version: 1,
+      createdAt: now(),
+      forwarded,
+    };
+    this.messages.push(message);
+    return message;
   }
 }
