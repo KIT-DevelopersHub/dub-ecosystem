@@ -5,6 +5,8 @@
 export interface CtaLink {
   label: string;
   href: string;
+  /** false = 受付停止中（クリック不可・「準備中」表示）。省略時は true 扱い。 */
+  enabled?: boolean;
 }
 
 export interface NavLink {
@@ -67,11 +69,21 @@ export interface ApplyConfig {
   speaker: ApplySide;
 }
 
+export type SocialPlatform = "instagram" | "x";
+
+export interface SocialLink {
+  platform: SocialPlatform;
+  label: string;
+  href: string;
+}
+
 export interface ContactConfig {
   heading: string;
   org: string;
   email: string;
   note: string;
+  /** 公式SNS（任意）。問い合わせゾーンにアイコン＋リンクで表示。 */
+  social?: SocialLink[];
 }
 
 export interface FooterConfig {

@@ -26,6 +26,17 @@ import type { HeroConfig, NavLink } from "@/config/types";
 // SSG / JS-off / reduced-motion render every element visible from the start
 // (no opacity:0 lock).
 
+// The entrance shockwave RING now lives on the blue entrance curtain (see
+// Entrance.tsx / .lp-entrance-ripple), blooming early on the loading screen — it
+// is no longer part of the Hero.
+
+// When the hero burst fires, measured from the FIRST-PAINT clock
+// (performance.now() = ms since the navigation time origin). The CSS entrance
+// curtain (Entrance.tsx / globals.css) holds until ~ this moment and then
+// recedes, so the hero rises exactly as the curtain lifts — the two stay in
+// lockstep no matter how long hydration takes (dev hydration can lag ~600ms).
+const BURST_AT_MS = 650;
+
 export function Hero({ data, nav }: { data: HeroConfig; nav: NavLink[] }) {
   const reduce = useReducedMotion();
   const [ready, setReady] = useState(false);
@@ -33,8 +44,9 @@ export function Hero({ data, nav }: { data: HeroConfig; nav: NavLink[] }) {
 
   useEffect(() => {
     if (reduce) return;
-    const id = requestAnimationFrame(() => setReady(true));
-    return () => cancelAnimationFrame(id);
+    const wait = Math.max(0, BURST_AT_MS - performance.now());
+    const id = window.setTimeout(() => setReady(true), wait);
+    return () => window.clearTimeout(id);
   }, [reduce]);
 
   // Scroll parallax: as the hero scrolls out, the visual drifts down, scales up
@@ -54,9 +66,11 @@ export function Hero({ data, nav }: { data: HeroConfig; nav: NavLink[] }) {
   const oneLine = (s: string) => s.replace(/\n/g, "");
   const animate = !reduce && ready;
 
-  // Master timeline — everything is offset by BASE so the burst fires just as
-  // the entrance curtain begins receding (curtain holds ~0.62s).
-  const BASE = 0.55;
+  // Master timeline. The absolute start is now anchored to first paint via the
+  // `ready` timeout above (fires ~BURST_AT_MS), matched to the CSS curtain's
+  // recede — so BASE is only a tiny in-sequence lead, not the whole offset it
+  // used to carry (that offset now lives in the first-paint-anchored `ready`).
+  const BASE = 0;
   const EASE = [0.16, 1, 0.3, 1] as const;
 
   // Whole-stage burst: the entire hero-body expands up + in as one unit. This
@@ -154,7 +168,7 @@ export function Hero({ data, nav }: { data: HeroConfig; nav: NavLink[] }) {
             HOKURIKU IT CONFERENCE 2027
           </motion.span>
 
-          <motion.h1 className="hero-title" {...titleMotion}>
+          <motion.h1 id="hero-title" className="hero-title" {...titleMotion}>
             <span className="hero-title-line">
               <span className="hero-title-jp">北陸</span>
               <span className="hero-title-it">IT</span>

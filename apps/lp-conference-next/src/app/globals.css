@@ -184,22 +184,18 @@ img { max-width: 100%; height: auto; display: block; }
     radial-gradient(120% 100% at 50% 40%, rgba(23, 184, 146, 0.35) 0%, transparent 55%),
     linear-gradient(158deg, #0f2f8f 0%, #1e3fa8 46%, #0e6f8f 100%);
   pointer-events: none;
+  transform-origin: center;
   will-change: opacity, transform, filter;
+  /* CSS-only, first-paint-anchored: hold opaque, then recede + hide. `forwards`
+     leaves it at visibility:hidden so content is never trapped (works with no JS
+     too). Held long enough to cover React hydration + the start of the hero
+     burst (see Hero BURST_AT_MS), so the reveal reads as one motion. */
+  animation: lp-entrance-curtain 1500ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-/* expanding shockwave ring — the visual pulse of the burst */
-.lp-entrance-wave {
-  position: absolute;
-  top: 40%;
-  left: 50%;
-  width: 40vmax;
-  height: 40vmax;
-  margin: -20vmax 0 0 -20vmax;
-  border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.55);
-  box-shadow:
-    0 0 60px rgba(255, 255, 255, 0.35),
-    inset 0 0 60px rgba(23, 184, 146, 0.4);
-  will-change: transform, opacity;
+@keyframes lp-entrance-curtain {
+  0% { opacity: 1; transform: scale(1); filter: blur(0); visibility: visible; }
+  57% { opacity: 1; transform: scale(1); filter: blur(0); visibility: visible; }
+  100% { opacity: 0; transform: scale(1.12); filter: blur(8px); visibility: hidden; }
 }
 .lp-entrance-mark {
   position: relative;
@@ -211,6 +207,11 @@ img { max-width: 100%; height: auto; display: block; }
   color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.25);
   will-change: transform, opacity;
+  animation: lp-entrance-mark-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes lp-entrance-mark-in {
+  0% { opacity: 0; transform: scale(0.72); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 /* ============================================================
@@ -380,6 +381,42 @@ img { max-width: 100%; height: auto; display: block; }
   border-radius: 50%;
   background: linear-gradient(135deg, var(--lp-blue), var(--lp-teal));
   box-shadow: 0 0 0 3px rgba(47, 97, 214, 0.14);
+}
+/* Expanding shockwave ring — lives ON the blue entrance curtain. It is a child of
+   .lp-entrance (position:fixed; inset:0; place-items:center), so left/top:50% +
+   translate(-50%,-50%) anchor it to the curtain center, which already IS the
+   viewport center — no JS measurement. The translate is kept INSIDE the same
+   transform as the scale (via the @keyframes below) so the animation never
+   clobbers the centering; the framer exit transform sits on the PARENT curtain,
+   never on this element. z-index:-1 keeps it above the blue gradient background
+   but behind the centered brand mark, so the mark reads on top of the ring.
+   White-ish stroke + glow so it stands out on the deep-blue curtain. */
+.lp-entrance-ripple {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 0 70px rgba(255, 255, 255, 0.3),
+    inset 0 0 90px rgba(120, 230, 200, 0.4);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0);
+  will-change: transform, opacity;
+  /* delay 0.15s so it blooms EARLY, during the HOLD window (curtain visible until
+     HOLD_MS=620ms), expanding across the blue screen around the brand mark before
+     the curtain recedes — then it recedes with the curtain (it's a child). */
+  animation: lp-entrance-ripple-pulse 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+@keyframes lp-entrance-ripple-pulse {
+  0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+  12% { opacity: 0.85; }
+  60% { opacity: 0.4; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
 }
 .hero-title {
   margin: 0 0 clamp(1.1rem, 2.4vw, 1.7rem);
@@ -1181,9 +1218,14 @@ img { max-width: 100%; height: auto; display: block; }
   box-shadow: var(--shadow-md);
 }
 .contact-logo {
+  /* Square frame + object-fit:contain keeps the logo at its true aspect ratio
+     (no ellipse/stretch) and centers it within the circular badge. */
   width: clamp(96px, 13vw, 132px);
-  height: auto;
+  height: clamp(96px, 13vw, 132px);
   flex: 0 0 auto;
+  display: block;
+  margin-inline: auto;
+  object-fit: contain;
   padding: 0.9rem;
   border-radius: 50%;
   background: radial-gradient(circle at 50% 40%, #ffffff 0%, #eef4fd 100%);
@@ -1203,8 +1245,51 @@ img { max-width: 100%; height: auto; display: block; }
   transition: border-color 0.2s ease, color 0.2s ease;
 }
 .contact-email a:hover { color: var(--lp-blue-deep); border-color: var(--lp-blue); }
+/* Official SNS — icon + label pills, generous spacing (never cramped). */
+.contact-social {
+  list-style: none;
+  margin: 1.8rem auto 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(0.75rem, 2vw, 1.15rem);
+}
+.contact-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1.15rem;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--lp-border-soft);
+  box-shadow: var(--shadow-xs);
+  color: var(--lp-link);
+  font-weight: 700;
+  font-size: clamp(0.9rem, 1.8vw, 1rem);
+  text-decoration: none;
+  transition: color 0.2s ease, border-color 0.2s ease,
+    box-shadow 0.2s ease, transform 0.2s ease;
+}
+.contact-social-link:hover,
+.contact-social-link:focus-visible {
+  color: var(--lp-blue-deep);
+  border-color: var(--lp-blue);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-2px);
+}
+.contact-social-icon {
+  display: inline-flex;
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.contact-social-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 .contact-note {
-  margin: 1.6rem auto 0;
+  margin: 1.8rem auto 0;
   max-width: 48ch;
   font-size: clamp(1rem, 2.2vw, 1.18rem);
   font-weight: 600;
@@ -1256,6 +1341,7 @@ img { max-width: 100%; height: auto; display: block; }
   .catch::before, .catch::after { animation: none !important; }
   .scroll-progress { display: none !important; }
   .lp-entrance { display: none !important; }
+  .lp-entrance-ripple { display: none !important; }
   .apply-grid .apply-card,
   .apply-grid .apply-card:hover,
   .apply-grid .apply-card:focus-visible { transform: none; box-shadow: var(--shadow-md); }
@@ -1264,5 +1350,7 @@ img { max-width: 100%; height: auto; display: block; }
   .hero-cta:hover,
   .hero-cta:focus-visible,
   .about-line:hover,
-  .program-card:hover { transform: none; }
+  .program-card:hover,
+  .contact-social-link:hover,
+  .contact-social-link:focus-visible { transform: none; }
 }

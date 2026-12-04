@@ -13,9 +13,21 @@ export function Crowdfunding({ data }: { data: CrowdfundingConfig }) {
         </Reveal>
         {data.cta && (
           <Reveal as="p" className="crowd-actions" delay={0.12}>
-            <a className="btn-crowd" href={data.cta.href}>
-              {data.cta.label}
-            </a>
+            {(() => {
+              const isExternal = /^https?:\/\//.test(data.cta.href);
+              return (
+                <a
+                  className={isExternal ? "btn-crowd btn-crowd--external" : "btn-crowd"}
+                  href={data.cta.href}
+                  {...(isExternal
+                    ? { target: "_blank", rel: "noopener noreferrer" }
+                    : {})}
+                >
+                  {data.cta.label}
+                  {isExternal && <span className="sr-only">(新しいタブで開きます)</span>}
+                </a>
+              );
+            })()}
           </Reveal>
         )}
       </div>

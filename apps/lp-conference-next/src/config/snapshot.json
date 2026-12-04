@@ -19,8 +19,8 @@
     "heading": "北陸ITカンファレンス",
     "dateLabel": "2027年9月14日(火)・15日(水)",
     "venueLabel": "金沢工業大学",
-    "primaryCta": { "label": "参加登録はこちら", "href": "#apply" },
-    "secondaryCta": { "label": "登壇に応募する", "href": "#apply" }
+    "primaryCta": { "label": "参加登録はこちら", "href": "#apply", "enabled": false },
+    "secondaryCta": { "label": "登壇に応募する", "href": "#apply", "enabled": false }
   },
   "catch": {
     "lead": "学生 × 大規模 × 北陸",
@@ -36,7 +36,7 @@
   },
   "program": {
     "heading": "プログラム内容",
-    "note": "2日間で、**聴く・体験する・出会う**を一体にした構成を予定しています。\nプログラムは決まり次第、順次公開します。",
+    "note": "2日間で、**聴く・体験する・出会う**を一体にした構成を予定しています。\nプログラムは準備が整い次第、順次ご案内します。",
     "items": [
       { "name": "聴く", "note": "第一線のエンジニアによる技術セッション" },
       { "name": "体験する", "note": "手を動かして学ぶワークショップ" },
@@ -46,26 +46,30 @@
   "crowdfunding": {
     "heading": "クラウドファンディング情報",
     "body": "CAMPFIREにて支援プロジェクト公開中。\n応援お待ちしています！",
-    "cta": { "label": "クラウドファンディングを見る", "href": "#" }
+    "cta": { "label": "クラウドファンディングを見る", "href": "https://camp-fire.jp/projects/975088/" }
   },
   "apply": {
     "heading": "応募フォーム",
     "participant": {
       "title": "参加者",
-      "body": "どなたでも無料でご参加いただけます。\n北陸の技術シーンに触れる2日間へ、\nお気軽にお越しください。",
-      "cta": { "label": "参加登録は\nこちら！", "href": "#" }
+      "body": "どなたでも歓迎します。\n北陸の技術シーンに触れる2日間へ、\nお気軽にお越しください。",
+      "cta": { "label": "参加登録は\nこちら！", "href": "#", "enabled": false }
     },
     "speaker": {
       "title": "登壇",
       "body": "あなたの知見や開発ストーリーを、\n北陸のエンジニアへ届けるチャンス。\nご応募をお待ちしています。",
-      "cta": { "label": "登壇への応募は\nこちら！", "href": "#" }
+      "cta": { "label": "登壇への応募は\nこちら！", "href": "#", "enabled": false }
     }
   },
   "contact": {
     "heading": "お問い合わせ",
     "org": "主催：DevelopersHub（一般社団法人 Developers Hub）",
     "email": "info@developershub.jp",
-    "note": "皆様のご参加を心よりお待ちしております。"
+    "note": "皆様のご参加を心よりお待ちしております。",
+    "social": [
+      { "platform": "instagram", "label": "Instagram", "href": "https://www.instagram.com/developershub.conference/" },
+      { "platform": "x", "label": "X", "href": "https://x.com/DevelopersHubPR" }
+    ]
   },
   "footer": {
     "org": "北陸ITカンファレンス",

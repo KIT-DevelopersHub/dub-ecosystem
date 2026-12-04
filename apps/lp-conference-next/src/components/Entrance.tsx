@@ -1,66 +1,35 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-
 // First-paint "ドワー" entrance curtain.
-// A full-viewport brand-gradient curtain covers the page on hydration, holds a
-// beat with a small pulsing brand mark, then RECEDES — it fades + scales up and
-// out while a radial shockwave ring expands from the center. Combined with the
-// Hero's own burst (which starts on the same beat), the page reads as content
-// bursting/expanding out of a loading state rather than a static fade-in.
 //
-// Fully reduced-motion aware: under prefers-reduced-motion (or no JS) the
-// curtain never shows — content is visible immediately. The curtain is purely
-// decorative (aria-hidden) and removes itself from the DOM when done.
+// ★ Timing fix (2026-09): this is now a PLAIN, server-rendered, CSS-only overlay.
+// It is present in the SSR HTML, so it covers the page from the VERY FIRST PAINT
+// — no more "content flashes, THEN a curtain drops over it, then reveals again"
+// (that jarring, mistimed feel came from mounting the curtain only after React
+// hydration in a client effect). Now the blue curtain is up before anything else
+// is seen, holds a beat with the brand mark + a blooming shockwave ring, then
+// recedes (fade + scale + blur) to reveal the hero rising underneath.
+//
+// Everything (hold, recede, hide, ring bloom, mark fade-in) is driven by pure
+// CSS @keyframes anchored to first paint (see .lp-entrance* in globals.css), so:
+//   • no JS / no hydration is required for it to play AND to get out of the way
+//     (it ends at visibility:hidden + pointer-events:none, `forwards`) — content
+//     is never trapped behind it, even with JS disabled;
+//   • under prefers-reduced-motion the whole overlay is display:none from the
+//     start (CSS @media), so reduced-motion users see the settled page instantly.
+//
+// The hero's own entrance burst (Hero.tsx) is anchored to the same first-paint
+// clock so the hero rises just as this curtain recedes — the two read as one
+// coordinated motion instead of drifting apart.
+//
+// It is purely decorative (aria-hidden) and self-clearing; no client JS needed.
+
 export function Entrance() {
-  const reduce = useReducedMotion();
-  // Starts hidden so SSR / no-JS output contains no curtain (content is never
-  // trapped behind it). It's raised only after mount, then recedes.
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    if (reduce) return;
-    setShow(true);
-    // Hold the curtain briefly, then let it recede (the exit animation runs the
-    // actual "open" reveal). Total on-screen time ~1.15s.
-    const t = setTimeout(() => setShow(false), 620);
-    return () => clearTimeout(t);
-  }, [reduce]);
-
-  if (reduce) return null;
-
   return (
-    <AnimatePresence>
-      {show && (
-        <motion.div
-          className="lp-entrance"
-          aria-hidden="true"
-          initial={{ opacity: 1 }}
-          exit={{
-            opacity: 0,
-            scale: 1.12,
-            filter: "blur(8px)",
-            transition: { duration: 0.72, ease: [0.16, 1, 0.3, 1] },
-          }}
-        >
-          {/* expanding shockwave ring — the visual "ドワー" pulse */}
-          <motion.span
-            className="lp-entrance-wave"
-            initial={{ scale: 0, opacity: 0.55 }}
-            animate={{ scale: 1, opacity: 0 }}
-            transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}
-          />
-          <motion.span
-            className="lp-entrance-mark"
-            initial={{ opacity: 0, scale: 0.7 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          >
-            HOKURIKU IT CONFERENCE
-          </motion.span>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className="lp-entrance" aria-hidden="true">
+      {/* Shockwave ring — viewport-centered (the curtain fills the viewport and
+          centers its content), blooms EARLY on the blue screen around the mark.
+          Pure-CSS @keyframes; decorative. */}
+      <span className="lp-entrance-ripple" aria-hidden="true" />
+      <span className="lp-entrance-mark">HOKURIKU IT CONFERENCE</span>
+    </div>
   );
 }
