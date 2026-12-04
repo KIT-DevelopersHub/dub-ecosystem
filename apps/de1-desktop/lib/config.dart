@@ -21,4 +21,31 @@ class AppConfig {
     'WEB_BASE_URL',
     defaultValue: 'https://dub-fe2-app-shell.developershub-site.workers.dev',
   );
+
+  /// Origin of the API gateway the SPA talks to (cross-origin from [webBaseUrl];
+  /// cookie session is shared via the WebView cookie store). Used as the DEFAULT
+  /// base for the foreground notification watcher's own inbox polls — the
+  /// injected watcher upgrades this automatically if it observes the SPA calling
+  /// a different `/api/v1/` origin (e.g. demo/staging), so this only needs to be
+  /// right for the common production case.
+  ///
+  /// Mirrors fe2's `GATEWAY_FALLBACK`
+  /// (apps/fe2-app-shell/src/lib/resolve-base-url.tsx). Overridable with
+  /// `--dart-define=API_BASE_URL=...`.
+  static const String apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://dub-api-gateway.developershub-site.workers.dev',
+  );
+
+  /// Origin of the mo3-mobile-bff (the device-registration + push-dispatch BFF).
+  ///
+  /// Default = the planned custom route `m-api.developershub.jp` (see
+  /// apps/mo3-mobile-bff/wrangler.toml, currently `workers_dev = false` and the
+  /// route commented — so this is NOT live yet; Phase 1 device registration is
+  /// blocked on that deploy + the mobile auth seam, 設計 未決事項 B).
+  /// Overridable with `--dart-define=MO3_BASE_URL=...`.
+  static const String mo3BaseUrl = String.fromEnvironment(
+    'MO3_BASE_URL',
+    defaultValue: 'https://m-api.developershub.jp',
+  );
 }

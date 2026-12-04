@@ -3,11 +3,20 @@
          access is mandatory. Debug builds get INTERNET implicitly, but release
          builds do not — declare it here so the release APK can load the SPA. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Phase 1 remote push (FCM): Android 13+ requires a runtime opt-in to post
+         notifications. flutter_local_notifications / firebase_messaging both
+         surface the prompt through this permission. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="Dub"
         android:usesCleartextTraffic="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Default channel for FCM messages that arrive with a `notification`
+             block while the app is backgrounded/terminated (system-displayed). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="dub_notifications"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"

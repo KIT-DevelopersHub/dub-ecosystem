@@ -5,6 +5,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Apply the Google Services plugin (which parses google-services.json into the
+// Firebase config) ONLY when the file exists. Drop your google-services.json in
+// android/app/ to switch Phase 1 remote push on; without it the app builds and
+// runs on Phase 0 (foreground) alone.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "jp.developershub.dub_desktop"
     compileSdk = flutter.compileSdkVersion

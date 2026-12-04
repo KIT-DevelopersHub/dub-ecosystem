@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../config.dart';
 import '../feature_registry.dart';
+import '../push/fcm_push.dart';
+import '../push/foreground_bridge.dart';
+import '../push/native_push.dart';
+import '../push/push_notifications.dart';
 import '../state/autofill.dart';
 import '../state/credential_store.dart';
 import '../webview_runtime_check.dart';
@@ -92,11 +98,74 @@ class _WebShellState extends ConsumerState<WebShell> {
   /// hardware); a static fallback everywhere else.
   String _biometricName = 'Touch ID';
 
+  /// Phase 1 remote-push controller (Android/FCM). No-op on other platforms.
+  final FcmPush _fcm = FcmPush();
+
+  /// Phase 2/3 remote-push controller (iOS/macOS = APNs, Windows = WNS). No-op
+  /// on Android (handled by [_fcm]) and web.
+  final NativePush _nativePush = NativePush();
+
+  /// The latest FCM registration token, mirrored from [FcmPush.onTokenChanged]
+  /// purely for the debug panel below (push-notification testing; see
+  /// `fcm_push.dart`). Never shown outside a debug build ([kDebugMode]).
+  String? _fcmDebugToken;
+
   @override
   void initState() {
     super.initState();
     _resolveBiometricName();
     _runRuntimeCheck();
+    _initPush();
+  }
+
+  /// Wire OS notifications: display comes from [PushNotifications], taps drive
+  /// the WebView to the deep-link path, and FCM/APNs/WNS handle remote wake.
+  ///
+  /// Order matters on macOS/iOS: [_nativePush] does the actual
+  /// `registerForRemoteNotifications()` round-trip and (via
+  /// `AppDelegate.didRegisterForRemoteNotificationsWithDeviceToken`) bridges
+  /// the raw APNs token into `Messaging.messaging().apnsToken` *before*
+  /// resolving. Running it first means [_fcm]'s `getToken()` finds the APNs
+  /// token already set instead of racing/blocking on it.
+  Future<void> _initPush() async {
+    PushNotifications.instance.onSelectPath = _navigateTo;
+    await PushNotifications.instance.init();
+    await PushNotifications.instance.requestPermission();
+    await _nativePush.init(); // iOS/macOS (APNs bridge) + Windows (WNS)
+    _fcm.onTokenChanged = (token) {
+      if (mounted) setState(() => _fcmDebugToken = token);
+    };
+    await _fcm.init(); // Android (FCM) + macOS/iOS (FCM-over-APNs, for testing)
+  }
+
+  /// Drive in-SPA (client-side) navigation to [path] via the injected
+  /// `window.__dubNavigate`, falling back to a full load. A null path opens the
+  /// notification inbox.
+  Future<void> _navigateTo(String? path) async {
+    final target = (path == null || path.isEmpty) ? '/notifications' : path;
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      await controller.evaluateJavascript(
+        source: 'window.__dubNavigate && window.__dubNavigate('
+            '${jsonEncode(target)})',
+      );
+    } catch (_) {
+      await controller.loadUrl(
+        urlRequest: URLRequest(url: WebUri('${AppConfig.webBaseUrl}$target')),
+      );
+    }
+  }
+
+  /// Flutter <- JS: one new foreground notification (JSON) from the in-page
+  /// watcher. Shown as an OS notification (dedup by id happens in the service).
+  Future<dynamic> _onForegroundNotification(List<dynamic> args) async {
+    if (args.isEmpty) return null;
+    try {
+      final map = jsonDecode(args.first.toString()) as Map<String, dynamic>;
+      await PushNotifications.instance.show(PushEvent.fromMap(map));
+    } catch (_) {}
+    return null;
   }
 
   @override
@@ -383,6 +452,13 @@ class _WebShellState extends ConsumerState<WebShell> {
     }
   }
 
+  Future<void> _copyFcmToken() async {
+    final token = _fcmDebugToken;
+    if (token == null) return;
+    await Clipboard.setData(ClipboardData(text: token));
+    _snack('FCM トークンをコピーしました');
+  }
+
   void _snack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -424,6 +500,13 @@ class _WebShellState extends ConsumerState<WebShell> {
                     source: _autofillJs,
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
                   ),
+                  // Phase 0: in-page foreground notification watcher. Reuses the
+                  // SPA's own session to poll the existing notification inbox
+                  // and surface new items as OS notifications.
+                  UserScript(
+                    source: ForegroundBridge.jsSource(),
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  ),
                 ]),
                 initialSettings: InAppWebViewSettings(
                   transparentBackground: false,
@@ -445,6 +528,10 @@ class _WebShellState extends ConsumerState<WebShell> {
                   controller.addJavaScriptHandler(
                     handlerName: 'loginSucceeded',
                     callback: _onLoginSucceeded,
+                  );
+                  controller.addJavaScriptHandler(
+                    handlerName: ForegroundBridge.handlerName,
+                    callback: _onForegroundNotification,
                   );
                 },
                 onLoadStop: (controller, url) {
@@ -490,6 +577,20 @@ class _WebShellState extends ConsumerState<WebShell> {
                   enabled: autofill.enabled,
                   onToggle: _toggleFromSettings,
                   onClose: _closeOverlay,
+                ),
+
+              // Debug-only (kDebugMode): surfaces the FCM registration token
+              // on screen for manual push-notification testing (Firebase
+              // console "send test message" / a direct FCM HTTP v1 call).
+              // Never compiled into a release build.
+              if (kDebugMode && _fcmDebugToken != null)
+                Positioned(
+                  right: 12,
+                  top: 12,
+                  child: _FcmDebugPanel(
+                    token: _fcmDebugToken!,
+                    onCopy: _copyFcmToken,
+                  ),
                 ),
             ],
           ),
@@ -754,6 +855,59 @@ class _SettingsCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Debug-only (kDebugMode) panel showing the current FCM registration token,
+/// selectable and copy-able, for manual push-notification testing. See
+/// `fcm_push.dart` (FcmPush.onTokenChanged) for where the value comes from —
+/// this never leaves the device except via the person's own clipboard/log.
+class _FcmDebugPanel extends StatelessWidget {
+  const _FcmDebugPanel({required this.token, required this.onCopy});
+
+  final String token;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.8),
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Text('FCM', style: TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: SelectableText(
+                  token,
+                  maxLines: 3,
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontFamily: 'monospace'),
+                ),
+              ),
+              IconButton(
+                iconSize: 16,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                color: Colors.white,
+                tooltip: 'コピー',
+                icon: const Icon(Icons.copy),
+                onPressed: onCopy,
+              ),
+            ],
+          ),
         ),
       ),
     );
