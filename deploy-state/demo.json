@@ -1,12 +1,12 @@
 {
   "env": "demo",
   "url": "https://fe2-demo.developershub-site.workers.dev",
-  "deployedSha": "3cb2410",
-  "branch": "feat/lp-management",
-  "actor": "Claude Code",
-  "markers": ["fe2-lp-screen", "LP管理"],
-  "live": true,
-  "verifiedAt": "2026-09-07T14:16:05Z",
-  "updatedAt": "2026-09-07T14:16:05Z",
-  "note": "LP管理アプリ追加（バージョン一覧・閲覧 v1.0）"
+  "deployedSha": "8dd5c083",
+  "branch": "feat/mobile-webview-polish",
+  "actor": "ko-tarou",
+  "markers": ["mob-polish-v2-spacing"],
+  "live": false,
+  "verifiedAt": "2026-09-17T15:49:44Z",
+  "updatedAt": "2026-09-17T15:49:44Z",
+  "note": "mobile WebView spacing/safe-area/scroll polish"
 }
