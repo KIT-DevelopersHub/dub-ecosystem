@@ -2,13 +2,18 @@
 import type { AboutConfig } from "../config/schema";
 interface Props { data: AboutConfig }
 const { data } = Astro.props;
+// `**...**` を <strong> に変換（モックアップの部分強調を忠実に再現）
+const parse = (line: string) =>
+  line.split("**").map((seg, i) => ({ text: seg, bold: i % 2 === 1 }));
 ---
-<section id="about" class="section">
+<section id="about" class="section about section-center">
   <div class="container">
     <h2 class="section-title" data-reveal>{data.heading}</h2>
-    <ul class="about-list">
-      {data.body.map((para) => (
-        <li class="about-item" data-reveal><span>{para}</span></li>
+    <ul class="about-lines">
+      {data.body.map((line) => (
+        <li class="about-line" data-reveal>
+          {parse(line).map((s) => (s.bold ? <strong>{s.text}</strong> : <Fragment>{s.text}</Fragment>))}
+        </li>
       ))}
     </ul>
   </div>

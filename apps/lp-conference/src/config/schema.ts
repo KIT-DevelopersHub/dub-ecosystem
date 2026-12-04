@@ -51,10 +51,13 @@ export const aboutSchema = z.object({
   body: z.array(z.string().min(1)).min(1),
 });
 
-/** プログラム内容 — 横スクロールで見せるカード列 (登壇枠/企業枠 等のプレースホルダ). */
+/** プログラム内容 — 横スクロールで見せるカード列 (登壇枠/企業枠 等のプレースホルダ).
+ *  モックアップ準拠: 先頭カードは写真＋社名＋一言、以降は空の白カード（枠のみ）。
+ *  そのため name / note / photo はすべて任意（空カードを表現できる）。*/
 export const programItemSchema = z.object({
-  name: z.string().min(1),
-  note: z.string().min(1),
+  name: z.string().optional(),
+  note: z.string().optional(),
+  photo: z.string().optional(),
 });
 export const programSchema = z.object({
   heading: z.string().min(1),

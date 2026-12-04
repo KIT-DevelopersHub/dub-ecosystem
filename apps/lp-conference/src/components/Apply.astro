@@ -2,25 +2,37 @@
 import type { ApplyConfig } from "../config/schema";
 interface Props { data: ApplyConfig }
 const { data } = Astro.props;
-const cards = [
-  { key: "participant", ...data.participant },
-  { key: "speaker", ...data.speaker },
-];
+// 対角 2×2: [参加者テキスト][参加者画像] / [登壇画像][登壇テキスト]
+// 画像には色オーバーレイと「〜こちら！」ラベルがモックアップ時点で焼き込まれているため、
+// リンクの可視ラベルは画像側に任せ、a11y 用に aria-label を付ける。
+const plabel = data.participant.cta.label.replace(/\n/g, "");
+const slabel = data.speaker.cta.label.replace(/\n/g, "");
 ---
-<section id="apply" class="section section-alt">
+<section id="apply" class="section apply">
   <div class="container">
     <h2 class="section-title" data-reveal>{data.heading}</h2>
     <div class="apply-grid">
-      {cards.map((c) => (
-        <div class="apply-block" data-reveal>
-          <h3 class="apply-title">{c.title}</h3>
-          <p class="apply-body">{c.body}</p>
-          <a class="apply-card" data-variant={c.key} href={c.cta.href}>
-            <span class="apply-card-media" aria-hidden="true"></span>
-            <span class="apply-card-label">{c.cta.label}</span>
-          </a>
-        </div>
-      ))}
+      <div class="apply-text apply-cell--ptext" data-reveal>
+        <p class="apply-title apply-title--participant">
+          {data.participant.title}<span class="chev">≫</span>
+        </p>
+        <p class="apply-body">{data.participant.body}</p>
+      </div>
+
+      <a class="apply-card apply-cell--pimg" href={data.participant.cta.href} aria-label={plabel} data-reveal>
+        <img src="/img/apply-participant.png" alt={plabel} loading="lazy" width="727" height="370" />
+      </a>
+
+      <a class="apply-card apply-cell--simg" href={data.speaker.cta.href} aria-label={slabel} data-reveal>
+        <img src="/img/apply-speaker.png" alt={slabel} loading="lazy" width="740" height="374" />
+      </a>
+
+      <div class="apply-text apply-cell--stext" data-reveal>
+        <p class="apply-title apply-title--speaker">
+          <span class="chev">≪</span>{data.speaker.title}
+        </p>
+        <p class="apply-body">{data.speaker.body}</p>
+      </div>
     </div>
   </div>
 </section>

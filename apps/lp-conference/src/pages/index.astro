@@ -7,7 +7,6 @@
 //   TOP(hero) → キャッチ帯 → とは？ → プログラム内容(横スクロール)
 //   → クラウドファンディング → 応募フォーム → お問い合わせ。
 import BaseLayout from "../layouts/BaseLayout.astro";
-import Nav from "../components/Nav.astro";
 import Hero from "../components/Hero.astro";
 import Catch from "../components/Catch.astro";
 import About from "../components/About.astro";
@@ -21,13 +20,18 @@ import { loadLpConfig } from "../config/load";
 const config = loadLpConfig();
 ---
 <BaseLayout seo={config.seo}>
-  <Nav slot="header" items={config.nav} brand={config.hero.heading} />
-  <Hero data={config.hero} />
+  <Hero data={config.hero} nav={config.nav} />
+  <div class="band-sep" aria-hidden="true"></div>
   <Catch data={config.catch} />
+  <div class="band-sep" aria-hidden="true"></div>
   <About data={config.about} />
+  <div class="band-sep" aria-hidden="true"></div>
   <Program data={config.program} />
+  <div class="band-sep" aria-hidden="true"></div>
   <Crowdfunding data={config.crowdfunding} />
+  <div class="band-sep" aria-hidden="true"></div>
   <Apply data={config.apply} />
+  <div class="band-sep" aria-hidden="true"></div>
   <Contact data={config.contact} />
   <Footer slot="footer" data={config.footer} />
 </BaseLayout>
@@ -56,9 +60,12 @@ const config = loadLpConfig();
     reveals.forEach((el) => io.observe(el));
   }
 
-  // 2) Hero intro sequence: タイトルが左→右、日時/会場→CTA の順でフェードイン
-  //    (構成案 shinyaokano 参考).
-  requestAnimationFrame(() => document.body.classList.add("hero-ready"));
+  // 2) Hero intro sequence: タイトルが左→右にワイプ → 開催日時/会場 → CTA の順で登場
+  //    ＋右のイラストは緩やかにズーム (構成案 shinyaokano 参考).
+  //    reduced-motion のときは静止画のまま（hero-ready を付けない）。
+  if (!reduce) {
+    requestAnimationFrame(() => document.body.classList.add("hero-ready"));
+  }
 
   // 3) Program rail: マウスホイール / ドラッグで横スクロール (構成案 プログラム内容).
   const rail = document.querySelector<HTMLElement>("[data-rail]");

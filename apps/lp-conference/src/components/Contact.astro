@@ -3,15 +3,16 @@ import type { ContactConfig } from "../config/schema";
 interface Props { data: ContactConfig }
 const { data } = Astro.props;
 ---
-<section id="contact" class="section section-center">
+<section id="contact" class="section contact section-center">
   <div class="container">
     <h2 class="section-title" data-reveal>{data.heading}</h2>
-    <div class="contact-card" data-reveal>
-      <p class="contact-org">{data.org}</p>
-      <p class="contact-email">
-        お問い合わせ：<a href={`mailto:${data.email}`}>{data.email}</a>
-      </p>
-      <p class="contact-note">{data.note}</p>
+    <div class="contact-row" data-reveal>
+      <img class="contact-logo" src="/img/contact-logo.png" alt="DevelopersHub ロゴ" width="262" height="228" loading="lazy" />
+      <div class="contact-text">
+        <p class="contact-org">{data.org}</p>
+        <p class="contact-email">お問い合わせ：<a href={`mailto:${data.email}`}>{data.email}</a></p>
+      </div>
     </div>
+    <p class="contact-note" data-reveal>{data.note}</p>
   </div>
 </section>

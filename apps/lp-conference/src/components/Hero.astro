@@ -1,27 +1,68 @@
 ---
-import type { HeroConfig } from "../config/schema";
-interface Props { data: HeroConfig }
-const { data } = Astro.props;
+// Hero (TOP). モックアップのイラストをそのまま実画像 (/img/hero.png) として配置し、
+// ナビ6項目と2つの円ボタンを「透明ホットスポット」で重ねてクリック可能にする
+// (画像に完全一致させつつ機能も担保する)。座標はモックアップ 1440×678 から実測した % 値。
+import type { HeroConfig, NavLink } from "../config/schema";
+interface Props { data: HeroConfig; nav: NavLink[] }
+const { data, nav } = Astro.props;
+
+// ナビ ホットスポット（実測 L/W%・アンカー先は nav 設定に対応）
+const navSpots = [
+  { href: "#top", label: "TOP", left: 40.5, width: 3.2 },
+  { href: "#about", label: "北陸ITカンファレンスとは？", left: 44.7, width: 18.0 },
+  { href: "#program", label: "プログラム内容", left: 63.9, width: 10.0 },
+  { href: "#crowdfunding", label: "クラファン情報", left: 75.0, width: 10.0 },
+  { href: "#apply", label: "応募", left: 86.0, width: 3.2 },
+  { href: "#contact", label: "お問い合わせ", left: 90.3, width: 8.7 },
+];
+const navTop = 1.0;
+const navHeight = 6.6;
 ---
 <section id="top" class="hero">
-  <div class="hero-bg" aria-hidden="true"></div>
-  <div class="hero-inner container">
-    <h1 class="hero-title" data-hero="title">{data.heading}</h1>
-    <p class="hero-meta" data-hero="meta">
-      <span class="hero-meta-label">開催日時</span>
-      <span class="hero-date">{data.dateLabel}</span>
-    </p>
-    <p class="hero-meta" data-hero="meta">
-      <span class="hero-meta-label">会場</span>
-      <span class="hero-venue">{data.venueLabel}</span>
-    </p>
-    <div class="hero-actions" data-hero="actions">
-      {data.primaryCta && (
-        <a class="btn btn-primary" href={data.primaryCta.href}>{data.primaryCta.label}</a>
-      )}
-      {data.secondaryCta && (
-        <a class="btn btn-secondary" href={data.secondaryCta.href}>{data.secondaryCta.label}</a>
-      )}
+  <h1 class="sr-only">{data.heading} — {data.dateLabel} {data.venueLabel}</h1>
+  <nav class="sr-only" aria-label="グローバルナビ">
+    {nav.map((l) => <a href={l.href}>{l.label}</a>)}
+  </nav>
+  <div class="hero-frame">
+    <img
+      class="hero-img"
+      src="/img/hero.png"
+      width="1440"
+      height="678"
+      alt={`${data.heading}｜${data.dateLabel}・${data.venueLabel}`}
+      fetchpriority="high"
+    />
+    {/* 登場アニメ用の複製レイヤー（同一画像を clip-path で領域分割し順に表示）。装飾のみ。*/}
+    <img class="hero-layer hero-layer--right" src="/img/hero.png" width="1440" height="678" alt="" aria-hidden="true" />
+    <img class="hero-layer hero-layer--title" src="/img/hero.png" width="1440" height="678" alt="" aria-hidden="true" />
+    <img class="hero-layer hero-layer--date" src="/img/hero.png" width="1440" height="678" alt="" aria-hidden="true" />
+    <img class="hero-layer hero-layer--cta" src="/img/hero.png" width="1440" height="678" alt="" aria-hidden="true" />
+    <div class="hero-kb" aria-hidden="true">
+      <img class="hero-kb-img" src="/img/hero.png" width="1440" height="678" alt="" />
     </div>
+    {navSpots.map((s) => (
+      <a
+        class="hero-hotspot"
+        href={s.href}
+        aria-label={s.label}
+        style={`left:${s.left}%;top:${navTop}%;width:${s.width}%;height:${navHeight}%;`}
+      >{s.label}</a>
+    ))}
+    {data.primaryCta && (
+      <a
+        class="hero-hotspot hero-cta"
+        href={data.primaryCta.href}
+        aria-label={data.primaryCta.label.replace(/\n/g, "")}
+        style="left:2.7%;top:69.0%;width:12.8%;height:26.6%;"
+      >{data.primaryCta.label.replace(/\n/g, "")}</a>
+    )}
+    {data.secondaryCta && (
+      <a
+        class="hero-hotspot hero-cta"
+        href={data.secondaryCta.href}
+        aria-label={data.secondaryCta.label.replace(/\n/g, "")}
+        style="left:17.9%;top:69.0%;width:12.8%;height:26.6%;"
+      >{data.secondaryCta.label.replace(/\n/g, "")}</a>
+    )}
   </div>
 </section>
