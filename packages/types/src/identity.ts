@@ -9,7 +9,7 @@ export interface PermissionCatalogEntry {
   dangerous: boolean; // FE7 warning + auth-client always-sync check
 }
 
-// P0 frozen catalog (103 keys). `<domain>:<action>` (self-service keys carry a
+// P0 frozen catalog (105 keys). `<domain>:<action>` (self-service keys carry a
 // `:self` scope segment), lowercase, no wildcard, default deny. Adding a key =
 // contract change (theme2). The github:* / drive:* / webhook:read keys were
 // promoted from wire-boundary string casts (github-sync, drive-proxy,
@@ -142,12 +142,14 @@ export const PERMISSION_CATALOG = [
   { key: "accounting:read", name: "Read accounting settings", description: "View the organization's issuer details (legal name, address, invoice registration number) used on receipts", domain: "accounting", dangerous: false },
   { key: "app:accounting:view", name: "Open 会計 app", description: "Open and view the 会計 app", domain: "app", dangerous: false },
   { key: "app:accounting:edit", name: "Edit in 会計 app", description: "Change the issuer details printed on receipts (implies view)", domain: "app", dangerous: false },
+  { key: "app:slackbot:view", name: "Open Slack bot app", description: "Open and view the Slack bot app (bots that post to the Dub Slack workspace)", domain: "app", dangerous: false },
+  { key: "app:slackbot:edit", name: "Edit in Slack bot app", description: "Create, edit and delete Slack bots and post their messages to Slack now (implies view)", domain: "app", dangerous: false },
   // 代理表示 (admin impersonation). Own domain so ロール管理 shows it under 「その他」 as its own
   // group (it is an org-wide capability, not part of the roster app's 詳細設定).
   { key: "identity:impersonate", name: "View the app as another member", description: "Start a short, audited impersonation session to see exactly what a member sees (admins cannot be impersonated)", domain: "impersonation", dangerous: true },
 ] as const satisfies readonly PermissionCatalogEntry[];
 
-// Closed union of the 103 keys (open `${string}:${string}` template retired).
+// Closed union of the 105 keys (open `${string}:${string}` template retired).
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]["key"];
 
 export type UserStatus = "active" | "invited" | "disabled" | "rejected";
@@ -164,6 +166,9 @@ export interface IdentityUser {
   avatarUrl: string | null;
   status: UserStatus;
   roleIds: RoleId[];
+  /** Roles held only for one resource (e.g. Organizer of one event), so not in `roleIds`. Additive:
+   *  omitted when there are none. Authorization never reads it; ミーティングの招待 does (#908). */
+  scopedRoleIds?: RoleId[];
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }
@@ -340,6 +345,12 @@ export interface PutUserManagedRolesResponse {
  *  reach (or leave) that user right then. drive-share re-reads the roster on receipt and is idempotent.
  *  A failure never fails the role change: it is reported back as `propagationWarnings`. */
 export const ROLE_MEMBERSHIP_PATH = "/internal/role-membership";
+
+/** A notice whose synchronous follow failed is retried through the freeq outbox: identity enqueues
+ *  the same RoleMembershipChangedV1 under this topic, and freeq-drain POSTs it to
+ *  ROLE_MEMBERSHIP_ASYNC_PATH, which answers 503 while something is left to retry (#908). */
+export const ROLE_MEMBERSHIP_TOPIC = "identity.role_membership";
+export const ROLE_MEMBERSHIP_ASYNC_PATH = "/internal/role-membership-async";
 
 /** added = the user now counts for these roles (assigned, or became active while holding them);
  *  removed = the user no longer does (revoked, role deleted, disabled / offboarded). */
