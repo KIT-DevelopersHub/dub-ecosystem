@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { lpInsights } from "@dub/types";
+import { lpInsights } from "@dub/types";
 import { get, makeApp, send, type RepoKind } from "./harness";
 
 const RANGE = "from=2026-10-01&to=2026-10-07";
@@ -103,6 +103,20 @@ describe.each<RepoKind>(["memory", "d1"])("lp-analytics insights (%s repo)", (ki
     const lcp = ins.vitals.find((v) => v.metric === "lcp")!;
     expect(lcp).toMatchObject({ good: 1, ni: 0, poor: 1, avg: 3400 });
     expect(ins.vitals.find((v) => v.metric === "cls")).toMatchObject({ good: 1, avg: 0.02 });
+  });
+
+  it("keeps a path the gateway already folded into (other) instead of counting it as the top page", async () => {
+    const { app, clock } = await makeApp(kind);
+    clock.set("2026-10-05T01:00:00.000Z");
+    await app.fetch(event({ path: "/" }));
+    for (const raw of ["/tickets/pass/tok_secret123", "/tickets/receipt/tok_secret123", `/${"a".repeat(80)}`]) {
+      const path = lpInsights.normalizeInsightPath(raw); // gateway での 1 回目
+      expect(path).toBe("(other)");
+      expect((await app.fetch(event({ path, first: false }))).status).toBe(204);
+    }
+    const ins = await read(await app.fetch(get(`/lp/insights?${RANGE}`)));
+    expect(ins.pages.find((p) => p.key === "(other)")).toMatchObject({ views: 3 });
+    expect(ins.pages.find((p) => p.key === "/")).toMatchObject({ views: 1 });
   });
 
   it("stops recording at the daily cap (writes nothing past it)", async () => {

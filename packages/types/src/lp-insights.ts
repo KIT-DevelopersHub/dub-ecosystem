@@ -107,8 +107,12 @@ function uniqueMatching(v: unknown, re: RegExp, max: number): string[] {
   return out;
 }
 
-/** パスを集計キーに丸める。購入者用ページ（チケット表示・領収書）は URL に秘密を含むので「(other)」に潰す。 */
+/**
+ * パスを集計キーに丸める。購入者用ページ（チケット表示・領収書）は URL に秘密を含むので「(other)」に潰す。
+ * gateway と lp-analytics で 2 回かかるので、丸めた後の「(other)」はそのまま返す（トップ「/」に混ぜない）。
+ */
 export function normalizeInsightPath(raw: unknown): string {
+  if (raw === "(other)") return raw;
   if (typeof raw !== "string" || !raw.startsWith("/")) return "/";
   let p = (raw.split(/[?#]/)[0] ?? "/").toLowerCase();
   if (p.length > 1 && p.endsWith("/")) p = p.slice(0, -1);
