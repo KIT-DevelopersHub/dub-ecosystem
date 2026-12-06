@@ -127,6 +127,12 @@ describe("resolveVisitApp", () => {
       { label: "マイタスク", path: "/me/tasks", icon: "check-square", order: 2 },
     ];
     expect(resolveVisitApp("/me/tasks/t1", nav)).toEqual({ app: "マイタスク", icon: "check-square" });
+    // #880: a tile's other paths (aliasPaths) resolve to it — タスク owns /me/tasks and /gantt.
+    const tasks: NavEntry[] = [
+      { label: "タスク", path: "/tasks", icon: "check-square", order: 2, aliasPaths: ["/me/tasks", "/gantt"] },
+    ];
+    expect(resolveVisitApp("/gantt", tasks)).toEqual({ app: "タスク", icon: "check-square" });
+    expect(resolveVisitApp("/me/tasks", tasks)).toEqual({ app: "タスク", icon: "check-square" });
   });
 
   it("does not match on a partial segment (boundary-aware)", () => {

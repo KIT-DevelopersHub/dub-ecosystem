@@ -57,6 +57,8 @@ export const POLICY_TABLE = definePolicyTable({
   "POST /driveshare/role-grants/reconcile": GOOGLE_ACCOUNT_EDIT,
   // Role membership changes, called synchronously by identity-roster over a Service Binding (s2s only).
   "POST /internal/role-membership": INTERNAL,
+  // Its freeq redelivery (freeq-drain over a Service Binding, s2s only).
+  "POST /internal/role-membership-async": INTERNAL,
 
   // ---- the Google accounts themselves: Drive共有 の「設定」 ----
   "GET /driveshare/google-account": GOOGLE_ACCOUNT_VIEW,
@@ -65,11 +67,21 @@ export const POLICY_TABLE = definePolicyTable({
   "POST /driveshare/google-account/active": GOOGLE_ACCOUNT_EDIT,
   "DELETE /driveshare/google-account/accounts/:id": GOOGLE_ACCOUNT_EDIT,
 
+  // ---- 定例 Meeting (未公開・identity 0042 で admin のみ) ----
+  // カレンダーの定例を読むので calendar:meetings_view も要る。議事録・資料の作成 / 紐付け / 外す / テンプレート設定は
+  // 編集。ファイルは Drive共有 の Google アカウントで作り、置き場フォルダの共有と対象ロールへの role-grant に従う。
+  "GET /meetings/teirei": appLevel("teirei", "view", "calendar:meetings_view"),
+  "PUT /meetings/teirei/:meetingId/settings": appLevel("teirei", "edit", "calendar:meetings_view"),
+  "POST /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),
+  "PUT /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),
+  "DELETE /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),
+
   // ---- カレンダー > ミーティング ----
   "GET /meetings": MEETINGS_VIEW,
   "GET /meetings/targets": MEETINGS_VIEW,
   "POST /meetings": MEETINGS_EDIT,
   "POST /meetings/sync": MEETINGS_EDIT,
+  "POST /meetings/:id/sync": MEETINGS_EDIT,
   "PATCH /meetings/:id": MEETINGS_EDIT,
   "DELETE /meetings/:id": MEETINGS_EDIT,
   "GET /meetings/:id/attendees": MEETINGS_VIEW,
