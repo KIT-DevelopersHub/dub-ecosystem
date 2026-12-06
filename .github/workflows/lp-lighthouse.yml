@@ -7,6 +7,7 @@ name: LP Lighthouse
 #   デスクトップ = lighthouserc.json / モバイル = lighthouserc.mobile.json。
 # モバイルは CI ランナーの速さで Perf・LCP・TBT が大きくぶれるので、この 3 つだけ緩く
 # （Perf 80 / LCP 3.0s / TBT 500ms）、3 回のうち項目ごとの中央値で判定する。
+# モバイルの TBT は特にぶれるので、超えても警告だけ（赤にしない）。
 on:
   push:
     branches: [main]
@@ -28,7 +29,11 @@ permissions:
 jobs:
   lighthouse:
     name: lighthouse · ${{ matrix.form }}
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'lighthouse')
+    # ラベルを付けた時は、付けたのが `lighthouse` の時だけ測る（ほかのラベルでは測り直さない）。
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'lighthouse') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'lighthouse'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
