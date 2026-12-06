@@ -163,8 +163,8 @@ describe("per-app access backfill (non-breaking rollout)", () => {
     const keys = new Set(computeAppAccessKeys(["task:read", "task:write", "event:read", "chat:create", "usage:view"]));
     expect(keys.has("app:tasks:view")).toBe(true);
     expect(keys.has("app:tasks:edit")).toBe(true); // has task:write
-    expect(keys.has("app:gantt:view")).toBe(true); // gantt rides task:read — now its OWN key
-    expect(keys.has("app:gantt:edit")).toBe(true);
+    // #880: ガント is a tab of タスク — app:tasks:* covers it, the retired app:gantt:* is never granted
+    expect(keys.has("app:gantt:view")).toBe(false);
     expect(keys.has("app:events:view")).toBe(true);
     expect(keys.has("app:events:edit")).toBe(false); // no event:write
     expect(keys.has("app:usage:view")).toBe(true); // open to all
@@ -176,11 +176,11 @@ describe("per-app access backfill (non-breaking rollout)", () => {
     expect(keys.has("app:driveshare:view")).toBe(true);
   });
 
-  it("seeded system roles already carry their per-app keys (member can reach gantt individually)", async () => {
+  it("seeded system roles already carry their per-app keys (member can open タスク = カンバン + ガント)", async () => {
     const repo = new MemIdentityRepo();
     await seedReferenceData(makeDeps(repo), ORG_ID);
     const member = new Set((await repo.getRoleByName(ORG_ID, "member"))!.permissions);
-    expect(member.has("app:gantt:view")).toBe(true);
+    expect(member.has("app:tasks:edit")).toBe(true);
     expect(member.has("app:tasks:view")).toBe(true);
     expect(member.has("app:mail:view")).toBe(false); // member can't read mail today
     const admin = new Set((await repo.getRoleByName(ORG_ID, "admin"))!.permissions);
@@ -209,7 +209,7 @@ describe("per-app access backfill (non-breaking rollout)", () => {
     // per-app keys added for what it could already do
     expect(perms.has("app:tasks:view")).toBe(true);
     expect(perms.has("app:tasks:edit")).toBe(true);
-    expect(perms.has("app:gantt:view")).toBe(true);
+    expect(perms.has("app:gantt:view")).toBe(false); // retired (#880)
     expect(perms.has("app:mail:view")).toBe(true);
     expect(perms.has("app:mail:edit")).toBe(false); // no mail:send
     // second run is a no-op
