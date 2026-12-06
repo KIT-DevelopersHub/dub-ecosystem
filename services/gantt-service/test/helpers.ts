@@ -30,7 +30,7 @@ export function mkTask(over: Partial<task.Task> & { id: string }): task.Task {
  * Fake identity client with the TWO axes the policy layers ask about separately:
  *
  *   `allow`      the UNSCOPED key question — what `policyGate` asks through its
- *                `PermissionGranter` (does the caller hold app:gantt:view / event:read at all).
+ *                `PermissionGranter` (does the caller hold app:tasks:view / event:read at all).
  *   `eventScope` the RESOURCE-SCOPED question — what `assertEventScope` asks in the handler
  *                (does that event:read apply to THIS event). Defaults to `allow`.
  *
