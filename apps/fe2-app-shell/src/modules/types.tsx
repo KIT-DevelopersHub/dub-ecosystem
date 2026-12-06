@@ -7,7 +7,7 @@ import type { IconName } from "@dub/ui";
 
 type PermissionKey = identity.PermissionKey;
 
-export type FeatureModuleId = "events" | "tasks" | "gantt" | "calendar" | "notifications" | "chat" | "mail" | "usage" | "members" | "participation" | "driveshare" | "lp" | "hr" | "sponsor" | "goals" | "accounting" | "slackbot" | "admin" | "commander";
+export type FeatureModuleId = "events" | "tasks" | "gantt" | "calendar" | "notifications" | "chat" | "mail" | "usage" | "members" | "participation" | "driveshare" | "lp" | "hr" | "sponsor" | "goals" | "accounting" | "slackbot" | "teirei" | "admin" | "commander";
 
 export interface FeatureRoute {
   path: `/${string}`;
