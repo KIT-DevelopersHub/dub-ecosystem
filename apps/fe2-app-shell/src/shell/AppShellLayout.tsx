@@ -130,7 +130,8 @@ export function toLauncherItems(
 // found by typing its route/app id ("mail"). The palette matches label + these.
 function navKeywords(entry: NavEntry): string[] {
   const fromPath = entry.path.split("/").filter(Boolean);
-  return entry.appId ? [entry.appId, ...fromPath] : fromPath;
+  const own = entry.appId ? [entry.appId, ...fromPath] : fromPath;
+  return entry.keywords ? [...own, ...entry.keywords] : own;
 }
 
 // Build the palette command list: every app the viewer can open (filtered identically

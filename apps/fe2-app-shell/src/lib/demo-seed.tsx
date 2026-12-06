@@ -33,8 +33,10 @@ if (typeof window !== "undefined") (window as unknown as { __dubDemoHrMails?: ty
 import { createHrInterviewFormDemoStore } from "./demo-hr-interview-form.ts";
 import { createHrInterviewsDemoStore } from "./demo-hr-interviews.ts";
 import { createSponsorMailDemo } from "./demo-sponsor-mail.ts";
+import { createSlackBotDemoStore } from "../features/slackbot/slackBotDemo.ts";
 import { buildForwardBody, createCustomEmojiSim, createSlackImportSim, createTimesSim, demoMessageLink, mockUnfurl, seedLaterDemoPrefs, type ImportedChannel } from "../composition/featureEntries";
 import { createDemoLpSponsorStore } from "./demo-lp-sponsor.ts";
+import { createTeireiDemoStore } from "../features/teirei/parts/teireiDemo.ts";
 
 const ORG = "org_demo";
 const ME_ID = "usr_demo";
@@ -58,6 +60,7 @@ const DEMO_PERMISSIONS: identity.PermissionKey[] = [
   "task:read",
   "task:write",
   "task:delete",
+  "task:edit_all",
   "file:read",
   "notif:inbox:self",
   "notif:prefs:self",
@@ -195,10 +198,10 @@ const EVENT_DETAIL: Record<string, event.EventDetail> = {
 };
 
 // 使うアプリ (per-event enabled apps). In-session like the event edits above.
-// evt_1 = the default set + 運営メンバー, evt_2 = the default set a NEW event gets,
+// evt_1 = the default set + 運営メンバー + 定例 Meeting, evt_2 = the default set a NEW event gets,
 // evt_3 = never configured (legacy) => every app, exactly like prod's existing events.
 const DEMO_EVENT_APPS: Record<string, { apps: string[]; updatedAt: string }> = {
-  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members"], updatedAt: "2026-11-01T00:00:00Z" },
+  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members", "teirei"], updatedAt: "2026-11-01T00:00:00Z" },
   evt_2: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS], updatedAt: "2026-11-01T00:00:00Z" },
 };
 function demoEventApps(eventId: string): event.EventAppsResponse {
@@ -1873,6 +1876,7 @@ const MAINTAINER_PERMISSIONS: identity.PermissionKey[] = [
   "task:read",
   "task:write",
   "task:delete",
+  "task:edit_all",
   "file:read",
   "file:write",
   "mail:read",
@@ -3108,6 +3112,7 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
         version: 1, id: `tsk_demo_${Date.now()}`, eventId: b.eventId ?? null, title: b.title, description: b.description ?? null,
         status: "todo", priority: b.priority ?? "medium", assigneeId: b.assigneeId ?? null, createdBy: ME_ID,
         assigneeTeamId: b.assigneeId ? null : b.assigneeTeamId ?? null,
+        requesterId: b.requesterId !== undefined ? b.requesterId : ME_ID, // 依頼者 (#881)
         teamId: b.teamId ?? null, startAt: b.startAt ?? null, dueAt: b.dueAt ?? null, origin: "internal",
         archivedAt: null, createdAt: now, updatedAt: now,
       };
@@ -3555,6 +3560,23 @@ function seedMeetings(): meeting.Meeting[] {
   ];
 }
 
+/** #908 demo: target members Dub could not invite. 鈴木 一郎 has no 名簿 Gmail (every role / 全体
+ *  meeting); 新井 翔太 joined maintainer after キックオフ was made and is invited by 参加者を再同期. */
+const DEMO_NO_EMAIL = { userId: "usr_carol", name: "鈴木 一郎" } as const;
+const DEMO_LATE_JOINER = { userId: "usr_arai", name: "新井 翔太", meetingId: "mtg_kickoff" } as const;
+const demoResynced = new Set<string>();
+
+function demoNotInvited(m: meeting.Meeting): meeting.MeetingNotInvitedMember[] {
+  const out: meeting.MeetingNotInvitedMember[] = [];
+  if (m.id === DEMO_LATE_JOINER.meetingId && !demoResynced.has(m.id)) {
+    out.push({ userId: DEMO_LATE_JOINER.userId as meeting.MeetingNotInvitedMember["userId"], name: DEMO_LATE_JOINER.name, reason: "pending" });
+  }
+  if (meetingValues.targetsOfMeeting(m).some((t) => t.kind !== "person")) {
+    out.push({ userId: DEMO_NO_EMAIL.userId as meeting.MeetingNotInvitedMember["userId"], name: DEMO_NO_EMAIL.name, reason: "no_email" });
+  }
+  return out.sort((a, b) => a.reason.localeCompare(b.reason));
+}
+
 /** Invitees of a demo meeting with stable, varied answers per occurrence (as if from Google Calendar).
  *  ?meetingAnswers=unavailable previews the "could not read Google" state. */
 function demoMeetingAttendees(m: meeting.Meeting, date: string | null): meeting.ListMeetingAttendeesResponse {
@@ -3574,9 +3596,12 @@ function demoMeetingAttendees(m: meeting.Meeting, date: string | null): meeting.
     };
   });
   if (m.id === "mtg_kickoff") items.push({ userId: null, name: "協賛企業 ご担当者", email: "sponsor@example.com", response: unavailable ? "needsAction" : "tentative", comment: null });
+  if (m.id === DEMO_LATE_JOINER.meetingId && demoResynced.has(m.id)) {
+    items.push({ userId: DEMO_LATE_JOINER.userId as meeting.MeetingAttendee["userId"], name: DEMO_LATE_JOINER.name, email: null, response: "needsAction", comment: null });
+  }
   const order: meeting.MeetingResponseStatus[] = ["accepted", "tentative", "declined", "needsAction"];
   items.sort((a, b) => order.indexOf(a.response) - order.indexOf(b.response) || a.name.localeCompare(b.name, "ja"));
-  return { items, responsesAvailable: !unavailable };
+  return { items, responsesAvailable: !unavailable, notInvited: demoNotInvited(m) };
 }
 
 function createMeetingsDemoStore() {
@@ -3684,6 +3709,15 @@ function createMeetingsDemoStore() {
       if (!found) return problem("NOT_FOUND", "meeting not found", 404);
       return json(demoMeetingAttendees(found, url?.searchParams.get("date") ?? null));
     }
+    const syncOneM = /^\/api\/v1\/meetings\/([^/]+)\/sync$/.exec(pathname);
+    if (method === "POST" && syncOneM) {
+      const found = read().find((m) => m.id === decodeURIComponent(syncOneM[1]!));
+      if (!found) return problem("NOT_FOUND", "meeting not found", 404);
+      const added = found.id === DEMO_LATE_JOINER.meetingId && !demoResynced.has(found.id) ? 1 : 0;
+      demoResynced.add(found.id);
+      const res: meeting.SyncMeetingResponse = { invitedAdded: added, invitedRemoved: 0, notInvited: demoNotInvited(found) };
+      return json(res);
+    }
     const one = /^\/api\/v1\/meetings\/([^/]+)$/.exec(pathname);
     if (one) {
       const id = decodeURIComponent(one[1]!);
@@ -3715,7 +3749,7 @@ function createMeetingsDemoStore() {
     }
     return null;
   }
-  return { handle };
+  return { handle, list: read };
 }
 
 // ── 定例の出席 (drive-share-service /meetings/:id/join · /me/regulars · /attendance …) ───────
@@ -6895,6 +6929,8 @@ export function createDemoFetch(): typeof fetch {
   const driveGoogleStore = createDriveGoogleDemoStore();
   // カレンダー > ミーティング (fake Meet links; nothing reaches Google).
   const meetingsStore = createMeetingsDemoStore();
+  // 定例 Meeting: カレンダーの繰り返しミーティングに Drive の議事録・資料 (demo はダミー) を紐付ける。
+  const teireiStore = createTeireiDemoStore(() => meetingsStore.list(), () => currentMe().user);
   // Mutable 運営メンバー store (teams + members CRUD persists for the session).
   const membersStore = createMembersStore();
   // 人事 > 面談申し込みフォーム (回答は上の人事 demo の POST /applicants を通して応募者になる)。
@@ -6936,6 +6972,7 @@ export function createDemoFetch(): typeof fetch {
   const lpSponsorStore = createDemoLpSponsorStore((import.meta.env.VITE_LP_PUBLIC_URL as string | undefined) || DEMO_LP_URL);
   // スポンサー: 名刺 (写真は生バイトで受けて、そのまま返す)。
   const accountingStore = createAccountingStore(() => currentMe().user);
+  const slackBotStore = createSlackBotDemoStore(() => currentMe().user);
   const goalsStore = createGoalsStore(() => currentMe().user, () => membersStore.listTeams(), (m) => sponsorStore.actuals(m));
   const sponsorStore = createSponsorStore(() => currentMe().user, goalsStore.sponsorGoals);
   // LP 公開設定（下書き・本番反映）。本番の release は上の 3 つの store が正本。
@@ -7142,6 +7179,10 @@ export function createDemoFetch(): typeof fetch {
       }
       if (res) return res;
     }
+    const slackBotHit = slackBotStore.handle(method, url.pathname, parsedBody);
+    if (slackBotHit) return slackBotHit;
+    const teireiHit = teireiStore.handle(method, url.pathname, parsedBody);
+    if (teireiHit) return teireiHit;
     const accountingHit = accountingStore.handle(method, url.pathname, parsedBody);
     if (accountingHit) return accountingHit;
 
