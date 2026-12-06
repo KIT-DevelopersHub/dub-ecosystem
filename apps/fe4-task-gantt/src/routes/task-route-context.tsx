@@ -14,6 +14,9 @@ export interface TaskRouteContextValue {
    *  re-run window.location parsing on its own). Optional/undefined for standalone
    *  or the マイタスク route. */
   eventId?: common.EventId | null;
+  /** #880: SPA navigation for the ガント / カンバン tabs (shell router). Omitted ⇒ full page load.
+   *  `replace` swaps the history entry (the /tasks entry redirect, so Back does not bounce). */
+  navigate?: (to: string, opts?: { replace?: boolean }) => void;
 }
 
 const TaskRouteContext = createContext<TaskRouteContextValue>({
