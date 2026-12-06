@@ -148,12 +148,20 @@ export const MEETING: AreaSpec = {
   // 人事 → 出席 (定例の出席レポート・Meet 取り込み・手修正) は新設したばかり。人事アプリ
   // (/members/hr/*) と同じく、Commander から操作させるかはフェーズ2で決める。
   pending: [
+    // 定例 Meeting (/meetings/teirei) は新設したばかり。作成は Drive に実ファイルを作り共有も付けるので、Commander から触らせるかは後で決める。
+    { service: SHARE, route: "GET /meetings/teirei" },
+    { service: SHARE, route: "PUT /meetings/teirei/:meetingId/settings" },
+    { service: SHARE, route: "POST /meetings/teirei/:meetingId/docs/:date/:kind" },
+    { service: SHARE, route: "PUT /meetings/teirei/:meetingId/docs/:date/:kind" },
+    { service: SHARE, route: "DELETE /meetings/teirei/:meetingId/docs/:date/:kind" },
     { service: SHARE, route: "GET /meetings/attendance" },
     { service: SHARE, route: "PUT /meetings/:id/attendance/:date/:userId" },
     { service: SHARE, route: "POST /meetings/attendance/ingest" },
     { service: SHARE, route: "PUT /meetings/attendance/links/:googleUserId" },
     { service: SHARE, route: "DELETE /meetings/attendance/links/:googleUserId" },
     { service: SHARE, route: "PUT /meetings/attendance/settings" },
+    // ミーティング単位の再同期 (/meetings/:id/sync) は新設したばかり。全体の meetings.sync と同じく招待メールが出るので、開けるかはオーナーが決める。
+    { service: SHARE, route: "POST /meetings/:id/sync" },
   ],
   ownerOpenedIrreversible: {
     "meetings.create": "作成は削除で取り消せるが、参加者への招待メールは取り消せない。オーナーが「ミーティングを1件ずつ追加する」ために名指しで開放",

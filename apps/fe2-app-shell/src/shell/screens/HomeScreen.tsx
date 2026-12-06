@@ -58,8 +58,8 @@ interface AppTile {
 // We never hide apps here — this is the full daily-workspace set.
 const APP_TILES: AppTile[] = [
   { id: "events", label: "イベント", desc: "運営中のイベントと進行", icon: "calendar", path: "/events" },
-  { id: "tasks", label: "マイタスク", desc: "自分の担当タスク", icon: "check-square", path: "/me/tasks" },
-  { id: "gantt", label: "ガントチャート", desc: "全体スケジュール", icon: "clock", path: "/gantt" },
+  // #880: マイタスクとガントは 1 つのアプリ「タスク」(中のタブで カンバン / ガント。前回のタブで開く)。
+  { id: "tasks", label: "タスク", desc: "自分のタスク（カンバン）と全体スケジュール（ガント）", icon: "check-square", path: "/tasks" },
   // カレンダーもランチャーシート経由でしか開けなかったのでタイルを出す。
   { id: "calendar", label: "カレンダー", desc: "予定の確認と追加", icon: "calendar", path: "/calendar" },
   { id: "notifications", label: "通知", desc: "お知らせ一覧", icon: "bell", path: "/notifications" },
@@ -74,6 +74,8 @@ const APP_TILES: AppTile[] = [
   { id: "sponsor", label: "スポンサー", desc: "名刺と営業の進捗・目標をチームで共有", icon: "folder", path: "/sponsor" },
   { id: "goals", label: "目標管理", desc: "チームの月間目標と KPI の進捗", icon: "flag", path: "/goals" },
   { id: "accounting", label: "会計", desc: "領収書の発行者情報（所在地・登録番号）", icon: "file", path: "/accounting" },
+  { id: "slackbot", label: "Slack bot", desc: "Slack への告知・定型メッセージを送る", icon: "megaphone", path: "/slack-bot" },
+  { id: "teirei", label: "定例 Meeting", desc: "カレンダーの定例ごとに Drive の議事録・資料をまとめる", icon: "users", path: "/teirei" },
 ];
 
 /** One clickable app tile. Renders as an anchor (real href for accessibility /

@@ -22,14 +22,14 @@ function makeRegistry(fallback: ActionTypePlugin): ActionTypeRegistry {
 }
 
 describe("FE4 public surface — FeatureModule (FE2 contract)", () => {
-  it("taskModule owns the /me/tasks segment with nav + task:read guard", () => {
+  it("taskModule (the タスク app) owns /tasks (entry) + /me/tasks (カンバン) with nav + task:read guard", () => {
     expect(taskModule.id).toBe("tasks");
-    expect(taskModule.routes).toHaveLength(1);
-    const [me] = taskModule.routes;
-    expect(me!.path).toBe("/me/tasks");
-    expect(me!.auth).toBe("required");
-    expect(me!.requiredPermissions).toEqual(["task:read"]);
-    expect(taskModule.nav).toEqual([{ label: "マイタスク", path: "/me/tasks", icon: "check-square", order: 20 }]);
+    expect(taskModule.routes.map((r) => r.path)).toEqual(["/tasks", "/me/tasks"]);
+    for (const r of taskModule.routes) {
+      expect(r.auth).toBe("required");
+      expect(r.requiredPermissions).toEqual(["task:read"]);
+    }
+    expect(taskModule.nav).toEqual([{ label: "タスク", path: "/tasks", icon: "check-square", order: 20 }]);
   });
 
   it("route lazy loaders resolve to a Component (FE2 lazy contract)", async () => {
