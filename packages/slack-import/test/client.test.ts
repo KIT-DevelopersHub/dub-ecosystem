@@ -167,3 +167,23 @@ describe("createSlackClient — downloadEmoji", () => {
     expect(await client.downloadEmoji("https://emoji.slack-edge.com/T0/b/1.png")).toBeNull();
   });
 });
+
+describe("createSlackClient — postMessage", () => {
+  it("POSTs JSON (text never in the URL) with the bearer token and returns ts", async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(jsonResponse({ ok: true, ts: "1700000000.0001" }));
+    const client = createSlackClient({ token: "xoxb-test", fetchImpl });
+    const res = await client.postMessage("C123", "こんにちは", { username: "告知ボット" });
+    expect(res.ts).toBe("1700000000.0001");
+    const [url, init] = fetchImpl.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe("https://slack.com/api/chat.postMessage");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer xoxb-test");
+    expect(JSON.parse(String(init.body))).toEqual({ channel: "C123", text: "こんにちは", username: "告知ボット" });
+  });
+
+  it("throws SlackApiError with Slack's error code", async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(jsonResponse({ ok: false, error: "not_in_channel" }));
+    const client = createSlackClient({ token: "xoxb-test", fetchImpl, maxRetries: 0 });
+    await expect(client.postMessage("C123", "x")).rejects.toMatchObject({ slackError: "not_in_channel" });
+  });
+});

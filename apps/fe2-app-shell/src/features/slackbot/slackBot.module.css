@@ -1,0 +1,115 @@
+/* Slack bot のローカルスタイル。色・余白・字は @dub/tokens の CSS 変数を使う。 */
+.page {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.note {
+  margin: 0;
+  color: var(--dub-color-text-muted);
+  font-size: var(--dub-font-size-sm);
+}
+
+.warning {
+  margin: 0;
+  padding: var(--dub-space-3) var(--dub-space-4);
+  border: 1px solid var(--dub-color-warning-500);
+  border-radius: var(--dub-radius-md);
+  background: var(--dub-color-warning-50);
+  color: var(--dub-color-warning-800);
+  font-size: var(--dub-font-size-sm);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: var(--dub-space-5);
+  align-items: start;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-3);
+  min-width: 0;
+  padding: var(--dub-space-5);
+  border: 1px solid var(--dub-color-border-default);
+  border-radius: var(--dub-radius-lg);
+  background: var(--dub-color-surface-raised);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dub-space-2);
+  min-height: 32px;
+}
+
+.name {
+  margin: 0;
+  color: var(--dub-color-text-primary);
+  font-size: var(--dub-font-size-md);
+  font-weight: var(--dub-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--dub-space-1) var(--dub-space-3);
+  margin: 0;
+  font-size: var(--dub-font-size-sm);
+}
+
+.meta dt {
+  color: var(--dub-color-text-muted);
+}
+
+.meta dd {
+  margin: 0;
+  color: var(--dub-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.message {
+  margin: 0;
+  padding: var(--dub-space-3);
+  border-radius: var(--dub-radius-md);
+  background: var(--dub-color-surface-sunken);
+  color: var(--dub-color-text-primary);
+  font-size: var(--dub-font-size-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dub-space-3);
+}
+
+.status {
+  min-width: 0;
+  color: var(--dub-color-text-muted);
+  font-size: var(--dub-font-size-sm);
+}
+
+.drawerScroll {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--dub-space-3);
+}

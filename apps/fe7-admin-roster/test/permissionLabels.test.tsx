@@ -87,6 +87,18 @@ describe("RolePolicyEditor — アプリのアクセス権が軸、詳細はダ�
     expect(screen.getByTestId("fe7-app-state-events").textContent).toBe("無効");
   });
 
+  it("#880: タスク is ONE row (カンバン + ガント); no ガント row, and the retired ガント keys are nowhere", async () => {
+    const user = userEvent.setup();
+    setup(["app:tasks:view", "task:read"]);
+    expect(screen.getByTestId("fe7-app-name-tasks").textContent).toContain("タスク");
+    expect(screen.getByTestId("fe7-app-state-tasks").textContent).toBe("閲覧");
+    expect(screen.queryByTestId("fe7-app-name-gantt")).not.toBeInTheDocument();
+    expect(screen.queryByText("app:gantt:view")).not.toBeInTheDocument();
+    // ガントの細かい権限 (task:edit_all, #887) はタスクの詳細に残る
+    await user.click(screen.getByTestId("fe7-app-name-tasks"));
+    expect(within(screen.getByTestId("fe7-app-dialog")).getByTestId("fe7-app-dialog-toggle-task:edit_all")).toBeInTheDocument();
+  });
+
   it("selecting 編集 emits BOTH graded keys (edit ⇒ view) plus the app's required key", async () => {
     const user = userEvent.setup();
     const { onChange } = setup([]);
@@ -125,7 +137,7 @@ describe("RolePolicyEditor — アプリのアクセス権が軸、詳細はダ�
   it("an app with no fine-grained key says so instead of rendering an empty dialog", async () => {
     const user = userEvent.setup();
     setup([]);
-    await user.click(screen.getByTestId("fe7-app-name-gantt"));
+    await user.click(screen.getByTestId("fe7-app-name-participation"));
     expect(screen.getByTestId("fe7-app-dialog-no-detail")).toBeInTheDocument();
     expect(screen.getByTestId("fe7-app-detail-count-mail")).toBeInTheDocument(); // mail HAS details
   });

@@ -33,8 +33,10 @@ if (typeof window !== "undefined") (window as unknown as { __dubDemoHrMails?: ty
 import { createHrInterviewFormDemoStore } from "./demo-hr-interview-form.ts";
 import { createHrInterviewsDemoStore } from "./demo-hr-interviews.ts";
 import { createSponsorMailDemo } from "./demo-sponsor-mail.ts";
+import { createSlackBotDemoStore } from "../features/slackbot/slackBotDemo.ts";
 import { buildForwardBody, createCustomEmojiSim, createSlackImportSim, createTimesSim, demoMessageLink, mockUnfurl, seedLaterDemoPrefs, type ImportedChannel } from "../composition/featureEntries";
 import { createDemoLpSponsorStore } from "./demo-lp-sponsor.ts";
+import { createTeireiDemoStore } from "../features/teirei/parts/teireiDemo.ts";
 
 const ORG = "org_demo";
 const ME_ID = "usr_demo";
@@ -58,6 +60,7 @@ const DEMO_PERMISSIONS: identity.PermissionKey[] = [
   "task:read",
   "task:write",
   "task:delete",
+  "task:edit_all",
   "file:read",
   "notif:inbox:self",
   "notif:prefs:self",
@@ -195,10 +198,10 @@ const EVENT_DETAIL: Record<string, event.EventDetail> = {
 };
 
 // 使うアプリ (per-event enabled apps). In-session like the event edits above.
-// evt_1 = the default set + 運営メンバー, evt_2 = the default set a NEW event gets,
+// evt_1 = the default set + 運営メンバー + 定例 Meeting, evt_2 = the default set a NEW event gets,
 // evt_3 = never configured (legacy) => every app, exactly like prod's existing events.
 const DEMO_EVENT_APPS: Record<string, { apps: string[]; updatedAt: string }> = {
-  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members"], updatedAt: "2026-11-01T00:00:00Z" },
+  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members", "teirei"], updatedAt: "2026-11-01T00:00:00Z" },
   evt_2: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS], updatedAt: "2026-11-01T00:00:00Z" },
 };
 function demoEventApps(eventId: string): event.EventAppsResponse {
@@ -748,6 +751,32 @@ MAIL_DETAIL.msg_5 = {
   textBody: "いつもご利用ありがとうございます。\n\n今週末限定のセール情報をお届けします。全品50%オフ、送料無料キャンペーンも実施中です。\n\n配信停止はこちらから…",
 };
 
+// #899 絞り込み demo: more senders, the shared info@ mailbox (so 受信アドレス shows), older
+// dates and file attachments, so every filter — and combinations — narrows to something.
+MAIL_DETAIL.msg_7 = {
+  id: "msg_7", messageId: "<m7@demo>", threadId: "thr_7", from: { email: "billing@globex.co.jp", name: "Globex 経理部" },
+  to: [{ email: "info@developershub.jp" }], subject: "協賛金のご請求書（info@ 宛て）", snippet: "協賛金の請求書を添付します。",
+  receivedAt: daysAgoIso(20), read: true, mine: true,
+  textBody: "Globex 経理部です。\n\n協賛金の請求書を添付します。お手数ですがご確認ください。",
+  headerMeta: { deliveredTo: "info@developershub.jp" },
+  attachments: [seedMailBlob("mailatt_demo_invoice", "請求書.pdf", "application/pdf", "請求書（デモ用サンプル）")],
+};
+MAIL_DETAIL.msg_8 = {
+  id: "msg_8", messageId: "<m8@demo>", threadId: "thr_8", from: { email: "hanako@example.com", name: "山田 花子" },
+  to: [{ email: "demo@developershub.jp" }], cc: [{ email: "staff@developershub.jp", name: "運営スタッフ" }],
+  subject: "登壇資料の差し替え", snippet: "先日の資料を一部差し替えました。",
+  receivedAt: daysAgoIso(9), read: true, mine: true,
+  textBody: "山田です。\n\n先日の登壇資料を一部差し替えました。運営スタッフの方にも共有しています。",
+};
+MAIL_DETAIL.msg_9 = {
+  id: "msg_9", messageId: "<m9@demo>", threadId: "thr_9", from: { email: "kenji@example.com", name: "高橋 健二" },
+  to: [{ email: "info@developershub.jp" }], subject: "参加者名簿（info@ 宛て）", snippet: "懇親会の参加者名簿を添付します。",
+  receivedAt: daysAgoIso(35), read: false, mine: true,
+  textBody: "高橋です。\n\n懇親会の参加者名簿を添付します。",
+  headerMeta: { deliveredTo: "info@developershub.jp" },
+  attachments: [seedMailBlob("mailatt_demo_roster", "参加者名簿.csv", "text/csv", "名前,所属\n高橋,KIT")],
+};
+
 // HTML mail: layout from the sender, an inline cid: image from its own attachments, a remote
 // image that stays off until 画像を表示, plus markup the sanitizer has to take out.
 const MSG_HTML: mail.MailMessageListItem = {
@@ -812,6 +841,9 @@ const MAIL_THREAD: Record<string, mail.MailThread> = {
   thr_3: { id: "thr_3", messages: [MAIL_DETAIL.msg_3!] },
   thr_4: { id: "thr_4", messages: [MAIL_DETAIL.msg_4!] },
   thr_5: { id: "thr_5", messages: [MAIL_DETAIL.msg_5!] },
+  thr_7: { id: "thr_7", messages: [MAIL_DETAIL.msg_7!] },
+  thr_8: { id: "thr_8", messages: [MAIL_DETAIL.msg_8!] },
+  thr_9: { id: "thr_9", messages: [MAIL_DETAIL.msg_9!] },
 };
 
 // ── demo accounts (per-account mail scope) ────────────────────────────────────
@@ -1176,6 +1208,46 @@ function createMailStore() {
       return hit(m.subject) || hit(m.snippet) || hit(m.textBody) || addr(from) || m.to.some(addr) || (m.cc ?? []).some(addr);
     });
   }
+  // Gateway parity for the #899 filters (services/mail-gateway/src/filters.ts): message-level
+  // from / to / attachment / dates / mailbox, plus unread / starred per message on the plain
+  // lists (the folder view applies those two per conversation instead).
+  function filterBy<T extends mail.MailMessageDetail | mail.MailSentDetail>(items: T[], url: URL, perMessage: { readState: boolean; starredIds?: Set<string> }): T[] {
+    const p = url.searchParams;
+    const lc = (v: string | null) => v?.trim().toLowerCase() || null;
+    const from = lc(p.get("from"));
+    const to = lc(p.get("to"));
+    const mailbox = lc(p.get("mailbox"));
+    const after = p.get("after");
+    const before = p.get("before");
+    const unread = p.get("unread");
+    const has = (list: mail.MailAddress[] | undefined, a: string) => (list ?? []).some((x) => x.email.toLowerCase() === a);
+    const fileAttached = (m: T) => (m.attachments ?? []).some((a) => !(a.contentId && a.contentType.startsWith("image/")));
+    return items.filter((m) => {
+      const inbound = "receivedAt" in m;
+      const at = inbound ? m.receivedAt : m.sentAt;
+      const sender = (inbound ? m.from.email : m.from?.email ?? "").toLowerCase();
+      if (from && sender !== from) return false;
+      if (to && !has(m.to, to) && !has(m.cc, to)) return false;
+      if (mailbox) {
+        if (inbound) {
+          const envelope = (m as mail.MailMessageDetail).headerMeta?.deliveredTo?.toLowerCase();
+          if (envelope ? envelope !== mailbox : !has(m.to, mailbox)) return false;
+        } else if (sender !== mailbox) return false;
+      }
+      if (p.get("hasAttachment") === "1" && !fileAttached(m)) return false;
+      if (after && at < new Date(after).toISOString()) return false;
+      if (before && at >= new Date(before).toISOString()) return false;
+      if (perMessage.readState && unread !== null) {
+        const read = inbound ? (m as mail.MailMessageDetail).read : true;
+        if (read !== (unread === "0")) return false;
+      }
+      if (perMessage.starredIds && p.get("starred") === "1") {
+        const keys = inbound ? [(m as mail.MailMessageDetail).threadId] : [m.id, ...((m as mail.MailSentDetail).threadId ? [(m as mail.MailSentDetail).threadId!] : [])];
+        if (!keys.some((k) => perMessage.starredIds!.has(k))) return false;
+      }
+      return true;
+    });
+  }
   // Gateway parity: honour ?limit/&cursor (id cursor, newest first as stored) when a limit
   // is given; without one the whole list is returned as before.
   function pageBy<T extends { id: string }>(items: T[], url: URL): { items: T[]; nextCursor: string | null } {
@@ -1390,8 +1462,10 @@ function createMailStore() {
       const view = url.searchParams.get("folder")!;
       const limit = Math.max(1, Number(url.searchParams.get("limit")) || 50);
       const cursor = url.searchParams.get("cursor");
-      const ts = folderThreads(searchBy(readInbox, url))
+      const unreadQ = url.searchParams.get("unread");
+      const ts = folderThreads(filterBy(searchBy(readInbox, url), url, { readState: false }))
         .filter((t) => inView(t, view))
+        .filter((t) => (unreadQ === null || t.unread === (unreadQ === "1")) && (url.searchParams.get("starred") !== "1" || t.starred))
         .sort((a, b) => b.last.localeCompare(a.last) || b.threadId.localeCompare(a.threadId));
       const start = cursor ? ts.findIndex((t) => t.threadId === cursor) + 1 : 0;
       const slice = ts.slice(start, start + limit);
@@ -1405,7 +1479,8 @@ function createMailStore() {
       return json({ items, nextCursor: start + limit < ts.length ? (slice.at(-1)?.threadId ?? null) : null, total: ts.length } satisfies mail.MailMessagePage);
     }
     if (method === "GET" && pathname === "/api/v1/mail/messages") {
-      const items: mail.MailMessageListItem[] = searchBy(readInbox, url).map(({ textBody, htmlBody, ...li }) => {
+      const starredIds = new Set(loadFlags().filter((f) => f.starred).map((f) => f.threadId));
+      const items: mail.MailMessageListItem[] = filterBy(searchBy(readInbox, url), url, { readState: true, starredIds }).map(({ textBody, htmlBody, ...li }) => {
         void textBody;
         void htmlBody;
         return stampBlocked(li);
@@ -1562,7 +1637,8 @@ function createMailStore() {
       return json(res);
     }
     if (method === "GET" && pathname === "/api/v1/mail/sent") {
-      const items: mail.MailSentListItem[] = searchBy(readSent, url).map(({ textBody, htmlBody, ...listItem }) => {
+      const starredIds = new Set(loadFlags().filter((f) => f.starred).map((f) => f.threadId));
+      const items: mail.MailSentListItem[] = filterBy(searchBy(readSent, url), url, { readState: true, starredIds }).map(({ textBody, htmlBody, ...listItem }) => {
         void textBody;
         void htmlBody;
         return hideArchiveCc(listItem);
@@ -1873,6 +1949,7 @@ const MAINTAINER_PERMISSIONS: identity.PermissionKey[] = [
   "task:read",
   "task:write",
   "task:delete",
+  "task:edit_all",
   "file:read",
   "file:write",
   "mail:read",
@@ -3108,6 +3185,7 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
         version: 1, id: `tsk_demo_${Date.now()}`, eventId: b.eventId ?? null, title: b.title, description: b.description ?? null,
         status: "todo", priority: b.priority ?? "medium", assigneeId: b.assigneeId ?? null, createdBy: ME_ID,
         assigneeTeamId: b.assigneeId ? null : b.assigneeTeamId ?? null,
+        requesterId: b.requesterId !== undefined ? b.requesterId : ME_ID, // 依頼者 (#881)
         teamId: b.teamId ?? null, startAt: b.startAt ?? null, dueAt: b.dueAt ?? null, origin: "internal",
         archivedAt: null, createdAt: now, updatedAt: now,
       };
@@ -3555,6 +3633,23 @@ function seedMeetings(): meeting.Meeting[] {
   ];
 }
 
+/** #908 demo: target members Dub could not invite. 鈴木 一郎 has no 名簿 Gmail (every role / 全体
+ *  meeting); 新井 翔太 joined maintainer after キックオフ was made and is invited by 参加者を再同期. */
+const DEMO_NO_EMAIL = { userId: "usr_carol", name: "鈴木 一郎" } as const;
+const DEMO_LATE_JOINER = { userId: "usr_arai", name: "新井 翔太", meetingId: "mtg_kickoff" } as const;
+const demoResynced = new Set<string>();
+
+function demoNotInvited(m: meeting.Meeting): meeting.MeetingNotInvitedMember[] {
+  const out: meeting.MeetingNotInvitedMember[] = [];
+  if (m.id === DEMO_LATE_JOINER.meetingId && !demoResynced.has(m.id)) {
+    out.push({ userId: DEMO_LATE_JOINER.userId as meeting.MeetingNotInvitedMember["userId"], name: DEMO_LATE_JOINER.name, reason: "pending" });
+  }
+  if (meetingValues.targetsOfMeeting(m).some((t) => t.kind !== "person")) {
+    out.push({ userId: DEMO_NO_EMAIL.userId as meeting.MeetingNotInvitedMember["userId"], name: DEMO_NO_EMAIL.name, reason: "no_email" });
+  }
+  return out.sort((a, b) => a.reason.localeCompare(b.reason));
+}
+
 /** Invitees of a demo meeting with stable, varied answers per occurrence (as if from Google Calendar).
  *  ?meetingAnswers=unavailable previews the "could not read Google" state. */
 function demoMeetingAttendees(m: meeting.Meeting, date: string | null): meeting.ListMeetingAttendeesResponse {
@@ -3574,9 +3669,12 @@ function demoMeetingAttendees(m: meeting.Meeting, date: string | null): meeting.
     };
   });
   if (m.id === "mtg_kickoff") items.push({ userId: null, name: "協賛企業 ご担当者", email: "sponsor@example.com", response: unavailable ? "needsAction" : "tentative", comment: null });
+  if (m.id === DEMO_LATE_JOINER.meetingId && demoResynced.has(m.id)) {
+    items.push({ userId: DEMO_LATE_JOINER.userId as meeting.MeetingAttendee["userId"], name: DEMO_LATE_JOINER.name, email: null, response: "needsAction", comment: null });
+  }
   const order: meeting.MeetingResponseStatus[] = ["accepted", "tentative", "declined", "needsAction"];
   items.sort((a, b) => order.indexOf(a.response) - order.indexOf(b.response) || a.name.localeCompare(b.name, "ja"));
-  return { items, responsesAvailable: !unavailable };
+  return { items, responsesAvailable: !unavailable, notInvited: demoNotInvited(m) };
 }
 
 function createMeetingsDemoStore() {
@@ -3684,6 +3782,15 @@ function createMeetingsDemoStore() {
       if (!found) return problem("NOT_FOUND", "meeting not found", 404);
       return json(demoMeetingAttendees(found, url?.searchParams.get("date") ?? null));
     }
+    const syncOneM = /^\/api\/v1\/meetings\/([^/]+)\/sync$/.exec(pathname);
+    if (method === "POST" && syncOneM) {
+      const found = read().find((m) => m.id === decodeURIComponent(syncOneM[1]!));
+      if (!found) return problem("NOT_FOUND", "meeting not found", 404);
+      const added = found.id === DEMO_LATE_JOINER.meetingId && !demoResynced.has(found.id) ? 1 : 0;
+      demoResynced.add(found.id);
+      const res: meeting.SyncMeetingResponse = { invitedAdded: added, invitedRemoved: 0, notInvited: demoNotInvited(found) };
+      return json(res);
+    }
     const one = /^\/api\/v1\/meetings\/([^/]+)$/.exec(pathname);
     if (one) {
       const id = decodeURIComponent(one[1]!);
@@ -3715,7 +3822,7 @@ function createMeetingsDemoStore() {
     }
     return null;
   }
-  return { handle };
+  return { handle, list: read };
 }
 
 // ── 定例の出席 (drive-share-service /meetings/:id/join · /me/regulars · /attendance …) ───────
@@ -6578,6 +6685,18 @@ function createGoalsStore(
       const res: goalValues.ListGoalsResponse = { month: m, teams: teams(), goals: rows.filter((r) => r.month === m).map(toGoal) };
       return json(res);
     }
+    if (pathname === "/api/v1/members/sponsor/goals" && method === "GET") {
+      const to = url.searchParams.get("to") ?? month;
+      const from = url.searchParams.get("from") ?? goalValues.shiftMonth(to, -5);
+      const res: goalValues.SponsorTabResponse = {
+        months: goalValues.monthsBetween(from, to).map((m) => {
+          const a = actuals("", m);
+          const counts = Object.fromEntries(goalValues.SPONSOR_TAB_METRICS.map((k) => [k, a[k] ?? 0]));
+          return goalValues.sponsorTabMonthOf(m, rows.filter((r) => r.month === m).flatMap((r) => r.kpis), counts);
+        }),
+      };
+      return json(res);
+    }
     const hit = /^\/api\/v1\/members\/goals\/([^/]+)\/(\d{4}-\d{2})$/.exec(pathname);
     if (!hit) return null;
     const [, teamId, m] = hit as unknown as [string, string, string];
@@ -6594,7 +6713,7 @@ function createGoalsStore(
     if (i < 0) rows.push(next); else rows[i] = next;
     return json(toGoal(next));
   }
-  return { handle, sponsorGoals: () => goalValues.sponsorGoalsOf(rows) };
+  return { handle };
 }
 
 // ── スポンサー (member-service /members/sponsor/* の demo) ──────────────────────
@@ -6614,7 +6733,7 @@ function demoCardSvg(company: string, person: string, title: string, accent: str
     `<circle cx="790" cy="150" r="56" fill="${accent}" opacity="0.85"/></svg>`;
 }
 
-function createSponsorStore(me: () => { id: string; displayName: string }, sponsorGoals: () => sponsorValues.MonthlyGoal[]) {
+function createSponsorStore(me: () => { id: string; displayName: string }) {
   // 常に過去 (今日の分も 30 分前) にして、新しく登録した名刺が先頭に来るようにする。
   const at = (daysAgo: number): string => new Date(Date.now() - daysAgo * 86_400_000 - 30 * 60_000).toISOString();
   const enc = new TextEncoder();
@@ -6796,7 +6915,6 @@ function createSponsorStore(me: () => { id: string; displayName: string }, spons
     const mailHit = mailDemo.handle(method, pathname, body);
     if (mailHit) return mailHit;
     if (pathname.startsWith("/api/v1/members/sponsor/leads")) return handleLeads(method, pathname, body, now);
-    if (pathname === "/api/v1/members/sponsor/goals" && method === "GET") return json({ goals: sponsorGoals() });
     if (pathname === "/api/v1/members/sponsor/cards") {
       if (method === "GET") return json({ cards: [...cards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => ({ ...c })) });
       if (method === "POST") {
@@ -6895,6 +7013,8 @@ export function createDemoFetch(): typeof fetch {
   const driveGoogleStore = createDriveGoogleDemoStore();
   // カレンダー > ミーティング (fake Meet links; nothing reaches Google).
   const meetingsStore = createMeetingsDemoStore();
+  // 定例 Meeting: カレンダーの繰り返しミーティングに Drive の議事録・資料 (demo はダミー) を紐付ける。
+  const teireiStore = createTeireiDemoStore(() => meetingsStore.list(), () => currentMe().user);
   // Mutable 運営メンバー store (teams + members CRUD persists for the session).
   const membersStore = createMembersStore();
   // 人事 > 面談申し込みフォーム (回答は上の人事 demo の POST /applicants を通して応募者になる)。
@@ -6936,8 +7056,9 @@ export function createDemoFetch(): typeof fetch {
   const lpSponsorStore = createDemoLpSponsorStore((import.meta.env.VITE_LP_PUBLIC_URL as string | undefined) || DEMO_LP_URL);
   // スポンサー: 名刺 (写真は生バイトで受けて、そのまま返す)。
   const accountingStore = createAccountingStore(() => currentMe().user);
+  const slackBotStore = createSlackBotDemoStore(() => currentMe().user);
   const goalsStore = createGoalsStore(() => currentMe().user, () => membersStore.listTeams(), (m) => sponsorStore.actuals(m));
-  const sponsorStore = createSponsorStore(() => currentMe().user, goalsStore.sponsorGoals);
+  const sponsorStore = createSponsorStore(() => currentMe().user);
   // LP 公開設定（下書き・本番反映）。本番の release は上の 3 つの store が正本。
   const lpSiteConfigStore = createLpSiteConfigStore({
     publish: lpStore.publish,
@@ -7129,6 +7250,10 @@ export function createDemoFetch(): typeof fetch {
     const hrFormHit = await hrInterviewFormStore.handle(method, url.pathname, url, parsedBody);
     if (hrFormHit) return hrFormHit;
 
+    // スポンサーの目標タブ (/members/sponsor/goals) も目標管理の KPI から作るので先に見る。
+    const goalsHit = goalsStore.handle(method, url.pathname, url, parsedBody);
+    if (goalsHit) return goalsHit;
+
     const sponsorHit = await sponsorStore.handle(method, url.pathname, parsedBody, init?.body, new Headers(init?.headers));
     if (sponsorHit) return sponsorHit;
 
@@ -7142,11 +7267,12 @@ export function createDemoFetch(): typeof fetch {
       }
       if (res) return res;
     }
+    const slackBotHit = slackBotStore.handle(method, url.pathname, parsedBody);
+    if (slackBotHit) return slackBotHit;
+    const teireiHit = teireiStore.handle(method, url.pathname, parsedBody);
+    if (teireiHit) return teireiHit;
     const accountingHit = accountingStore.handle(method, url.pathname, parsedBody);
     if (accountingHit) return accountingHit;
-
-    const goalsHit = goalsStore.handle(method, url.pathname, url, parsedBody);
-    if (goalsHit) return goalsHit;
 
     const hit =
       roster.handle(method, url.pathname, url, parsedBody) ??
