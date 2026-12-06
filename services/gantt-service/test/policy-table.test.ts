@@ -68,25 +68,28 @@ describe("route coverage (POLICY_TABLE <-> router)", () => {
 
 // The gantt-relevant grants of each system role, per the identity migrations: 0002 (domain
 // keys — all four roles hold event:read and task:write) and 0008 (per-app tier: all four hold
-// app:gantt:view + :edit). The four roles are therefore indistinguishable here, so the rows
+// app:tasks:view + :edit — ガント is a tab of the タスク app since #880, identity/0043). The four roles are therefore indistinguishable here, so the rows
 // that carry the information are the synthetic ones below them: each drops exactly one key to
 // show which half of the rule that key guards.
 const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
-  admin: ["app:gantt:view", "app:gantt:edit", "event:read", "task:write"],
-  maintainer: ["app:gantt:view", "app:gantt:edit", "event:read", "task:write"],
-  organizer: ["app:gantt:view", "app:gantt:edit", "event:read", "task:write"],
-  member: ["app:gantt:view", "app:gantt:edit", "event:read", "task:write"],
+  admin: ["app:tasks:view", "app:tasks:edit", "event:read", "task:write"],
+  maintainer: ["app:tasks:view", "app:tasks:edit", "event:read", "task:write"],
+  organizer: ["app:tasks:view", "app:tasks:edit", "event:read", "task:write"],
+  member: ["app:tasks:view", "app:tasks:edit", "event:read", "task:write"],
   // ガント = 無効 in ロール管理, legacy domain keys retained. Before this table the tier was
   // never consulted server-side; now it denies the whole app outright.
   "disabled-tier-with-legacy-keys": ["event:read", "task:write"],
   // ガント = 閲覧 holding a legacy task:write. May look, may not move a bar.
-  "view-tier-with-legacy-write-key": ["app:gantt:view", "event:read", "task:write"],
+  "view-tier-with-legacy-write-key": ["app:tasks:view", "event:read", "task:write"],
   // ガント = 編集 but the role lost task:write: the fine-grained key still guards the write.
-  "edit-tier-without-task-write": ["app:gantt:view", "app:gantt:edit", "event:read"],
+  "edit-tier-without-task-write": ["app:tasks:view", "app:tasks:edit", "event:read"],
+  // #880: only the RETIRED app:gantt:* pair (identity/0043 not applied). The gate reads app:tasks:*
+  // now, so this role reaches nothing — which is why 0043 must be applied before the deploy.
+  "retired-gantt-keys-only": ["app:gantt:view", "app:gantt:edit", "event:read", "task:write"],
   // No event:read at all. Reaches ONLY the task-scoped write at the TABLE layer — which is
   // exactly the two-layer split: `assertEventScope` is what then decides per event, and for a
   // caller with no event:read anywhere it denies every linked task (see app.test.ts).
-  "no-event-read": ["app:gantt:view", "app:gantt:edit", "task:write"],
+  "no-event-read": ["app:tasks:view", "app:tasks:edit", "task:write"],
 };
 
 /**
@@ -130,6 +133,7 @@ describe("role x endpoint matrix (frozen)", () => {
     "disabled-tier-with-legacy-keys": PUBLIC_ONLY,
     "view-tier-with-legacy-write-key": READ_ONLY,
     "edit-tier-without-task-write": READ_ONLY,
+    "retired-gantt-keys-only": PUBLIC_ONLY,
     "no-event-read": WRITE_ONLY,
   };
 
