@@ -43,15 +43,52 @@ Windows C++/Dart source directly):
 
 ## The fix
 
-`lib/src/in_app_webview/custom_platform_view.dart` now routes both handlers
-through a new pure function, `dominantAxisScrollDelta(dx, dy)`: whichever
-axis has the larger magnitude for a given update is forwarded, the other is
-zeroed. A pure vertical or pure horizontal gesture is untouched; a gesture
-that is vertical-with-jitter (the common case) now always sends `dx: 0` and
-never trips the underlying WebView2 bug.
+### v1 (per-update dominant axis) — not enough
 
-Covered by `test/flutter_inappwebview_windows_test.dart` in this vendored
-copy.
+The first patch zeroed the smaller axis of *each* update
+(`dominantAxisScrollDelta`). Users still hit "scroll sometimes doesn't
+work", because the real mechanism is per *sequence*, not per update:
+
+- `SendMouseInput` wheel events carry no phase, so Chromium uses
+  timer-based wheel latching: every event within 500 ms of the previous one
+  goes to the scroller chosen by the first event of the sequence
+  (`kDefaultMouseWheelLatchingTransaction`, Chromium
+  `content/browser/renderer_host/input/mouse_wheel_phase_handler.{h,cc}`).
+- If that first event is horizontal, the sequence latches to a horizontally
+  scrollable element (fe2 has several: mail body, member list, sponsor, HR
+  tables, LP) and vertical wheel does nothing until the user pauses 500 ms.
+- v1 still let that happen:
+  1. precision touchpad: the first pan updates of a vertical swipe are often
+     x-dominant (tiny jitter), so a horizontal wheel opened the sequence;
+  2. legacy touchpads / tilt wheels: Flutter turns `WM_MOUSEHWHEEL` into its
+     own dx-only event (`flutter_window.cc`), so per-update dominance was a
+     no-op and horizontal events stayed interleaved.
+
+Two smaller causes on the same path:
+
+- Native wheel input is sent at `lastCursorPos_`, which only hover/move
+  updates. Hover never reaches the WebView's `Listener` while the loading
+  overlay or a dialog covers it, so wheeling right after it closes (without
+  moving the mouse) scrolled at `(0, 0)` / a stale spot — the header, which
+  does not scroll.
+- Native `sendScroll` does `static_cast<short>(delta * 6)`; slow trackpad
+  pans (< 1/6 px per update) were truncated to 0 and did not scroll at all.
+
+### v2 (current)
+
+`lib/src/in_app_webview/custom_platform_view.dart`:
+
+- `WheelScrollGate` buffers deltas until the sequence has moved 4 logical
+  px, locks one axis (horizontal only when `|dx| > 2|dy|`), drops the other
+  axis, and re-chooses only after 500 ms with nothing sent — the same
+  boundary Chromium uses. Sub-unit remainders are carried so slow pans
+  scroll.
+- Before every wheel / pan the cursor position is re-sent to WebView2
+  (`setCursorPos`) when it differs from the last one sent.
+
+Covered by `test/flutter_inappwebview_windows_test.dart` (pure gate tests +
+widget tests on the method-channel calls). Run with `flutter test` in this
+directory.
 
 ## How it's wired in
 
@@ -65,7 +102,7 @@ dependency_overrides:
 
 This is a full vendored copy of the real
 `flutter_inappwebview_windows-0.6.0` package (from pub.dev), with only the
-one Dart file above modified. Everything else — including all native
+one Dart file above (and its test) modified. Everything else — including all native
 Windows C++ build files — is untouched. CI's Windows job already does a
 sparse-checkout of `apps/de1-desktop/**`, so this directory is included
 automatically; no workflow changes were needed.
@@ -87,3 +124,14 @@ analyze`/CI build in this repo — there is no Windows machine available here
 to click-test real trackpad scrolling in the built `.exe`. Please confirm
 scrolling behaves correctly in the rebuilt installer before treating this as
 fully closed.
+
+### Checking on a real Windows machine
+
+1. `flutter build windows` in `apps/de1-desktop`, launch the `.exe`, log in.
+2. Precision touchpad: open mail with a wide body / the member list, start a
+   vertical two-finger swipe with a slight sideways drift — the page must
+   scroll every time. Then a slow swipe must still move the page.
+3. Right after launch (loading overlay gone) and after closing the
+   fingerprint settings card, wheel without moving the mouse — the area
+   under the cursor must scroll. A deliberate sideways swipe on a wide table
+   must still scroll horizontally.

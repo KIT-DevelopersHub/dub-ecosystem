@@ -50,9 +50,9 @@ export const POLICY_TABLE = definePolicyTable({
   // visible to a reader of this table. A drain carries no acting user, hence bare INTERNAL.
   "POST /internal/events-async": INTERNAL,
 
-  // ---- chart reads: ガント 閲覧 + event:read (scoped to the event in the handler) ----
-  "GET /gantt": appLevel("gantt", "view", "event:read"),
-  "GET /gantt/dependencies": appLevel("gantt", "view", "event:read"),
+  // ---- chart reads: タスク 閲覧 + event:read (scoped to the event in the handler; ガント is a tab of タスク since #880) ----
+  "GET /gantt": appLevel("tasks", "view", "event:read"),
+  "GET /gantt/dependencies": appLevel("tasks", "view", "event:read"),
 
   // Per-user view state (zoom / collapsed rows). Self-scoped — the row is keyed by the
   // trusted user id, never the body — so the 閲覧 tier is enough to SAVE it; a 閲覧-only
@@ -63,13 +63,13 @@ export const POLICY_TABLE = definePolicyTable({
   // it would let anyone with the ガント tier read/write view state for an event they cannot
   // see. Keeping the key (plus the handler's scope assertion) preserves exactly today's
   // protection; the proposal would have reduced it.
-  "GET /gantt/views": appLevel("gantt", "view", "event:read"),
-  "PUT /gantt/views": appLevel("gantt", "view", "event:read"),
+  "GET /gantt/views": appLevel("tasks", "view", "event:read"),
+  "PUT /gantt/views": appLevel("tasks", "view", "event:read"),
 
   // Realtime subscription follows chart READ access: this route mints the HMAC ticket the
   // GanttRoom DO accepts, and the DO performs no permission check of its own (§3(e) e-5). So
   // this rule IS the authorization for the WebSocket and must stay identical to `GET /gantt`.
-  "GET /gantt/ws-ticket": appLevel("gantt", "view", "event:read"),
+  "GET /gantt/ws-ticket": appLevel("tasks", "view", "event:read"),
 
   // ---- the one write: persist a bar's window onto the underlying task ----
   // ガント 編集 + task:write. Before this table the route had `requireAuth` ONLY — `guard()`
@@ -79,5 +79,5 @@ export const POLICY_TABLE = definePolicyTable({
   // caller re-schedule tasks of events they cannot read and fan the move out over realtime.
   // The tier + key land here; the event scope is asserted in the handler against the task's
   // own event, BEFORE the write (app.ts).
-  "PATCH /gantt/rows/:taskId": appLevel("gantt", "edit", "task:write"),
+  "PATCH /gantt/rows/:taskId": appLevel("tasks", "edit", "task:write"),
 });

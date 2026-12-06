@@ -902,7 +902,7 @@ export function CalendarScreen(): JSX.Element {
               )}
 
               <p className={styles.sideNote}>
-                予定はマイタスクのタスクとして保存され、マイタスク・ガントにも表示されます。
+                予定はタスクとして保存され、タスク（カンバン・ガント）にも表示されます。
                 {access.canView && " ミーティングは共有 Google アカウントのカレンダーに登録され、対象ロールのメンバーへ招待が届きます。"}
               </p>
             </aside>
