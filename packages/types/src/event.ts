@@ -260,6 +260,7 @@ export const EVENT_TOGGLEABLE_APPS: readonly AppId[] = [
   "lp",
   "sponsor",
   "slackbot",
+  "teirei",
   "admin",
 ];
 

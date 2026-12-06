@@ -148,6 +148,12 @@ export const MEETING: AreaSpec = {
   // 人事 → 出席 (定例の出席レポート・Meet 取り込み・手修正) は新設したばかり。人事アプリ
   // (/members/hr/*) と同じく、Commander から操作させるかはフェーズ2で決める。
   pending: [
+    // 定例 Meeting (/meetings/teirei) は新設したばかり。作成は Drive に実ファイルを作り共有も付けるので、Commander から触らせるかは後で決める。
+    { service: SHARE, route: "GET /meetings/teirei" },
+    { service: SHARE, route: "PUT /meetings/teirei/:meetingId/settings" },
+    { service: SHARE, route: "POST /meetings/teirei/:meetingId/docs/:date/:kind" },
+    { service: SHARE, route: "PUT /meetings/teirei/:meetingId/docs/:date/:kind" },
+    { service: SHARE, route: "DELETE /meetings/teirei/:meetingId/docs/:date/:kind" },
     { service: SHARE, route: "GET /meetings/attendance" },
     { service: SHARE, route: "PUT /meetings/:id/attendance/:date/:userId" },
     { service: SHARE, route: "POST /meetings/attendance/ingest" },

@@ -205,7 +205,7 @@ describe("admin RBAC console (interactive roster surface)", () => {
   interface Page<T> { items: T[] }
   const roles = (a: ReturnType<typeof api>) => a.request<Page<Role>>({ method: "GET", path: "/api/v1/identity/roles" });
 
-  it("serves the 3 agreed tiers admin / maintainer / member and the 105-key catalog", async () => {
+  it("serves the 3 agreed tiers admin / maintainer / member and the 107-key catalog", async () => {
     const a = api();
     const list = await roles(a);
     expect(list.items.filter((r) => r.isSystem).map((r) => r.name)).toEqual(["admin", "maintainer", "member"]);
@@ -214,7 +214,7 @@ describe("admin RBAC console (interactive roster surface)", () => {
     expect(lead?.name).toBe("統括");
     expect(lead?.mailVisibleRoleIds).toEqual(["role_maintainer", "role_member"]);
     const catalog = await a.request<unknown[]>({ method: "GET", path: "/api/v1/identity/permissions/catalog" });
-    expect(catalog).toHaveLength(105);
+    expect(catalog).toHaveLength(107);
   });
 
   it("① permission-matrix edit: PATCH a system role is rejected, a custom role persists", async () => {
@@ -948,8 +948,8 @@ describe("使うアプリ (per-event enabled apps) demo seed", () => {
 
   const toggles = (apps: string[]) => apps.filter((a) => evNs.isEventToggleableApp(a));
 
-  it("seeds one event with 運営メンバー on, one with the new-event default, one legacy (all on)", async () => {
-    expect(toggles((await get("evt_1")).enabledApps)).toEqual(["events", "gantt", "members", "admin"]);
+  it("seeds one event with 運営メンバー・定例 Meeting on, one with the new-event default, one legacy (all on)", async () => {
+    expect(toggles((await get("evt_1")).enabledApps)).toEqual(["events", "gantt", "members", "admin", "teirei"]);
     expect(toggles((await get("evt_2")).enabledApps)).toEqual(["events", "gantt", "admin"]);
     expect((await get("evt_2")).enabledApps).toContain("mail"); // org-wide: always on
     const legacy = await get("evt_3");

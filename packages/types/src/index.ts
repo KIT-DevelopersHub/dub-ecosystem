@@ -38,6 +38,7 @@ export * as hrResult from "./hr-interview-result"; // 人事: 面談結果の登
 export * as goal from "./goal"; // member-service /members/goals (目標管理: チームの月間目標と KPI)
 export * as accounting from "./accounting"; // member-service /members/accounting/issuer (会計: 団体の発行者情報・領収書が読む)
 export * as slackBot from "./slack-bot"; // chat-service /chat/slack-bots (Slack bot: Dub の Slack ボットで定型メッセージを送る)
+export * as teirei from "./teirei"; // drive-share-service /meetings/teirei (定例 Meeting: カレンダーの定例 × Drive の議事録・資料)
 export * as sponsor from "./sponsor"; // member-service /members/sponsor/* (スポンサー: 名刺の共有)
 
 export const CONTRACT_VERSION = "1.0.0";
