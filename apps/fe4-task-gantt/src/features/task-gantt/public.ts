@@ -3,7 +3,7 @@
 // FE4 owns no backend contract — only these front-end reuse points (design §2-4).
 //
 // Route ownership (design §2-5, segment ownership):
-//   - `taskModule` (id="tasks") owns the standalone `/me/tasks` segment.
+//   - `taskModule` (id="tasks") owns the standalone `/tasks` (entry) and `/me/tasks` segments.
 //   - The event-scoped task routes are NOT a second module (that would duplicate
 //     FE3's `/events/:eventId` ownership and fail the registry's segment check).
 //     They are exported as `eventTaskRoutes` and nest under FE3's events segment
@@ -32,6 +32,8 @@ export {
 // Lazy route loaders (FE2 FeatureRoute.lazy contract: () => Promise<{ Component }>).
 const meTasksLazy: FeatureRoute["lazy"] = () =>
   import("../../routes/taskRoutes").then((m) => ({ Component: m.MeTasksRoute }));
+const entryLazy: FeatureRoute["lazy"] = () =>
+  import("../../routes/taskRoutes").then((m) => ({ Component: m.TaskHubEntryRoute }));
 const workspaceLazy: FeatureRoute["lazy"] = () =>
   import("../../routes/taskRoutes").then((m) => ({ Component: m.TaskWorkspaceRoute }));
 
@@ -47,13 +49,17 @@ export const eventTaskRoutes: FeatureRoute[] = [
   { path: "/events/:eventId/tasks/:taskId", lazy: workspaceLazy, auth: "required", requiredPermissions: ["task:read"] },
 ];
 
-/** FeatureModule registered into the FE2 shell (owns only the `/me/tasks` segment). */
+/**
+ * FeatureModule registered into the FE2 shell: the タスク app (#880 — カンバン + ガント in one).
+ * `/tasks` is the launcher entry (reopens the last view); `/me/tasks` is the カンバン view.
+ */
 export const taskModule: FeatureModule = {
   id: "tasks",
   routes: [
+    { path: "/tasks", lazy: entryLazy, auth: "required", requiredPermissions: ["task:read"] },
     { path: "/me/tasks", lazy: meTasksLazy, auth: "required", requiredPermissions: ["task:read"] },
   ],
-  nav: [{ label: "マイタスク", path: "/me/tasks", icon: "check-square", order: 20 }],
+  nav: [{ label: "タスク", path: "/tasks", icon: "check-square", order: 20 }],
 };
 
 /**

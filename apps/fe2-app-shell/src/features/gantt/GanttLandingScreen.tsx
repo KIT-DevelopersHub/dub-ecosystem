@@ -1,4 +1,4 @@
-// ガントチャート landing (the ガント tab of マイタスク・ガント when no event is picked yet). The task Gantt is
+// ガントチャート landing (the ガント tab of the タスク app when no event is picked yet). The task Gantt is
 // event-scoped (`/events/:eventId/tasks/gantt`), so a top-level launcher tile
 // can't point at one Gantt directly; this screen lists the user's events (from the
 // same /bff/home aggregate the Home screen uses) and opens the chosen event's
@@ -9,7 +9,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { useBffHome } from "../../bff/useBffHome.tsx";
 import { useGanttApi } from "./GanttProvider.tsx";
 import { loadSelectedEvent } from "./selectedEventStore.ts";
-import { useAppCapability } from "../../auth/AuthProvider.tsx";
+
+/** Same key as FE4's task-hub-view LAST_VIEW_STORAGE_KEY (the タスク app's last tab). */
+export const TASK_HUB_VIEW_STORAGE_KEY = "dub:task-hub-view";
 
 export function GanttLandingScreen(): JSX.Element {
   const api = useGanttApi();
@@ -17,8 +19,15 @@ export function GanttLandingScreen(): JSX.Element {
   const { data, isPending, errorFor, refetch } = useBffHome(api);
   const eventsError = errorFor("event-service");
   const events = data?.upcomingEvents ?? [];
-  // #880: 同じアプリ (マイタスク・ガント) のタブ。マイタスクが無効のロールは押せない (隠さない)。
-  const kanbanEnabled = useAppCapability("tasks").enabled;
+  // #880: 同じアプリ「タスク」のタブ。ここ (ガント) を開いたことを覚え、次にタスクを開くとガントから出す。
+  // 鍵は FE4 の task-hub-view (LAST_VIEW_STORAGE_KEY) と同じ。
+  useEffect(() => {
+    try {
+      localStorage.setItem(TASK_HUB_VIEW_STORAGE_KEY, "gantt");
+    } catch {
+      /* storage unavailable: the タスク entry falls back to カンバン */
+    }
+  }, []);
 
   // Resume the last-selected event once (first visit / no pick still shows the
   // picker below). Guarded so it only redirects a single time per mount. From the
@@ -44,7 +53,7 @@ export function GanttLandingScreen(): JSX.Element {
           }}
           items={[
             { id: "gantt", label: "ガント" },
-            { id: "kanban", label: "カンバン", disabled: !kanbanEnabled },
+            { id: "kanban", label: "カンバン" },
           ]}
         />
       </nav>

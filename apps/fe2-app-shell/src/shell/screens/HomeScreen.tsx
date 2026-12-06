@@ -58,8 +58,8 @@ interface AppTile {
 // We never hide apps here — this is the full daily-workspace set.
 const APP_TILES: AppTile[] = [
   { id: "events", label: "イベント", desc: "運営中のイベントと進行", icon: "calendar", path: "/events" },
-  // #880: マイタスクとガントは 1 つのアプリ (中のタブで カンバン / ガント)。タイルも 1 つ。
-  { id: "tasks", label: "マイタスク・ガント", desc: "自分のタスク（カンバン）と全体スケジュール（ガント）", icon: "check-square", path: "/me/tasks" },
+  // #880: マイタスクとガントは 1 つのアプリ「タスク」(中のタブで カンバン / ガント。前回のタブで開く)。
+  { id: "tasks", label: "タスク", desc: "自分のタスク（カンバン）と全体スケジュール（ガント）", icon: "check-square", path: "/tasks" },
   // カレンダーもランチャーシート経由でしか開けなかったのでタイルを出す。
   { id: "calendar", label: "カレンダー", desc: "予定の確認と追加", icon: "calendar", path: "/calendar" },
   { id: "notifications", label: "通知", desc: "お知らせ一覧", icon: "bell", path: "/notifications" },

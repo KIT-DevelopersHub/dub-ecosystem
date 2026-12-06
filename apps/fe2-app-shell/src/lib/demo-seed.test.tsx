@@ -949,8 +949,8 @@ describe("使うアプリ (per-event enabled apps) demo seed", () => {
   const toggles = (apps: string[]) => apps.filter((a) => evNs.isEventToggleableApp(a));
 
   it("seeds one event with 運営メンバー on, one with the new-event default, one legacy (all on)", async () => {
-    expect(toggles((await get("evt_1")).enabledApps)).toEqual(["events", "gantt", "members", "admin"]);
-    expect(toggles((await get("evt_2")).enabledApps)).toEqual(["events", "gantt", "admin"]);
+    expect(toggles((await get("evt_1")).enabledApps)).toEqual(["events", "tasks", "members", "admin"]);
+    expect(toggles((await get("evt_2")).enabledApps)).toEqual(["events", "tasks", "admin"]);
     expect((await get("evt_2")).enabledApps).toContain("mail"); // org-wide: always on
     const legacy = await get("evt_3");
     expect(legacy.customized).toBe(false);
@@ -959,10 +959,10 @@ describe("使うアプリ (per-event enabled apps) demo seed", () => {
 
   it("PUT replaces the set and the event detail carries it; unknown ids are rejected", async () => {
     const a = api();
-    const saved = await a.request<Apps>({ method: "PUT", path: "/api/v1/events/evt_2/apps", body: { enabledApps: ["gantt", "members"] } });
-    expect(toggles(saved.enabledApps)).toEqual(["events", "gantt", "members"]);
+    const saved = await a.request<Apps>({ method: "PUT", path: "/api/v1/events/evt_2/apps", body: { enabledApps: ["tasks", "members"] } });
+    expect(toggles(saved.enabledApps)).toEqual(["events", "tasks", "members"]);
     const detail = await a.request<{ enabledApps: string[] }>({ method: "GET", path: "/api/v1/events/evt_2" });
-    expect(toggles(detail.enabledApps)).toEqual(["events", "gantt", "members"]);
+    expect(toggles(detail.enabledApps)).toEqual(["events", "tasks", "members"]);
     await expect(a.request({ method: "PUT", path: "/api/v1/events/evt_2/apps", body: { enabledApps: ["nope"] } })).rejects.toBeTruthy();
   });
 });

@@ -161,10 +161,10 @@ function isPrefixAtBoundary(pathname: string, base: string): boolean {
 export function resolveVisitApp(pathname: string, navEntries: NavEntry[]): VisitAppMeta | null {
   if (UNTRACKED_EXACT.has(pathname)) return null;
   let best: { path: string; tile: NavEntry } | null = null;
-  // A merged app (NavEntry.merged, e.g. /gantt in マイタスク・ガント) resolves to its tile.
+  // A tile's other paths (NavEntry.aliasPaths, e.g. /me/tasks and /gantt for タスク) resolve to it.
   const candidates = navEntries.flatMap((tile) => [
     { path: tile.path, tile },
-    ...(tile.merged ? [{ path: tile.merged.path, tile }] : []),
+    ...(tile.aliasPaths ?? []).map((path) => ({ path, tile })),
   ]);
   for (const c of candidates) {
     if (!c.path.startsWith("/")) continue;

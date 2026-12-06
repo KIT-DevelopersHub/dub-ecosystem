@@ -1,13 +1,35 @@
-// #880: マイタスク and ガント are one app with two views (ガント / カンバン) and ONE launcher tile
-// (マイタスク・ガント, opens /me/tasks = カンバン). Each view keeps its URL (/me/tasks = カンバン,
-// /events/:id/tasks/gantt or /gantt = ガント); the tabs at the top move between them. Pure helpers so the switch is unit-testable without a router.
+// #880: マイタスク and ガント are ONE app 「タスク」 with two views (ガント / カンバン): one launcher
+// tile, one ロール管理 row (app:tasks:*). Each view keeps its URL (/me/tasks = カンバン,
+// /events/:id/tasks/gantt or /gantt = ガント); the tabs at the top move between them, and the
+// app's entry (/tasks) reopens the view used last on this device (first time: カンバン).
+// Pure helpers so the switch is unit-testable without a router.
 import type { common, task } from "@dub/types";
 import { BOARD_COLUMNS, canTransition } from "./status-transitions";
 
 export type TaskHubView = "gantt" | "kanban";
 
-/** Per-view "may open" flags the shell derives from the launcher's app levels. */
-export type TaskViewAvailability = Readonly<Record<TaskHubView, boolean>>;
+/** The view a first-time visitor gets. */
+export const DEFAULT_TASK_HUB_VIEW: TaskHubView = "kanban";
+
+/** Where this device remembers the last view of the タスク app (shared with the shell's /gantt landing). */
+export const LAST_VIEW_STORAGE_KEY = "dub:task-hub-view";
+
+export function loadLastView(): TaskHubView {
+  try {
+    const raw = globalThis.localStorage?.getItem(LAST_VIEW_STORAGE_KEY);
+    return raw === "gantt" || raw === "kanban" ? raw : DEFAULT_TASK_HUB_VIEW;
+  } catch {
+    return DEFAULT_TASK_HUB_VIEW;
+  }
+}
+
+export function saveLastView(view: TaskHubView): void {
+  try {
+    globalThis.localStorage?.setItem(LAST_VIEW_STORAGE_KEY, view);
+  } catch {
+    /* storage unavailable (private mode / quota): the entry falls back to カンバン */
+  }
+}
 
 /** Same key the shell's イベント switcher writes (fe2 features/gantt/selectedEventStore). */
 export const SELECTED_EVENT_STORAGE_KEY = "dub:selected-event";
@@ -30,12 +52,9 @@ export function taskHubPath(view: TaskHubView, eventId: common.EventId | null): 
   return eventId ? `/events/${eventId}/tasks/gantt` : "/gantt";
 }
 
-/**
- * A tab is disabled (never hidden) when its app is 無効 for this role. No flags from the
- * host (standalone / still loading) ⇒ enabled; the shell's route guard is the authority.
- */
-export function isViewDisabled(view: TaskHubView, availability: TaskViewAvailability | undefined): boolean {
-  return availability ? !availability[view] : false;
+/** Where the タスク app's entry (/tasks) lands: the last view used here, for the last event. */
+export function taskHubEntryPath(): string {
+  return taskHubPath(loadLastView(), loadLastSelectedEvent());
 }
 
 /** Kanban columns = the existing task statuses, in board order. */

@@ -13,11 +13,14 @@ import { MyTasksPage } from "../src/components/MyTasksPage";
 import {
   canMoveCard,
   groupByStatus,
-  isViewDisabled,
   KANBAN_COLUMNS,
+  LAST_VIEW_STORAGE_KEY,
+  loadLastView,
   SELECTED_EVENT_STORAGE_KEY,
+  taskHubEntryPath,
   taskHubPath,
 } from "../src/domain/task-hub-view";
+import { TaskHubEntryRoute } from "../src/routes/taskRoutes";
 import { BOARD_COLUMNS } from "../src/domain/status-transitions";
 
 const ME = "usr_me" as common.UserId;
@@ -52,10 +55,15 @@ describe("task-hub-view (pure)", () => {
     expect(taskHubPath("gantt", null)).toBe("/gantt");
   });
 
-  it("a view is disabled only when the shell says its app is 無効", () => {
-    expect(isViewDisabled("gantt", undefined)).toBe(false);
-    expect(isViewDisabled("gantt", { gantt: false, kanban: true })).toBe(true);
-    expect(isViewDisabled("kanban", { gantt: false, kanban: true })).toBe(false);
+  it("the entry reopens the last view: カンバン the first time, else ガント for the last event", () => {
+    expect(loadLastView()).toBe("kanban");
+    expect(taskHubEntryPath()).toBe("/me/tasks");
+    localStorage.setItem(LAST_VIEW_STORAGE_KEY, "gantt");
+    expect(taskHubEntryPath()).toBe("/gantt");
+    localStorage.setItem(SELECTED_EVENT_STORAGE_KEY, "evt_3");
+    expect(taskHubEntryPath()).toBe("/events/evt_3/tasks/gantt");
+    localStorage.setItem(LAST_VIEW_STORAGE_KEY, "junk");
+    expect(loadLastView()).toBe("kanban");
   });
 
   it("kanban columns are exactly the existing task statuses", () => {
@@ -108,14 +116,41 @@ describe("TaskViewTabs", () => {
     expect(navigate).toHaveBeenLastCalledWith("/events/evt_9/tasks/gantt");
   });
 
-  it("clicking the active tab does nothing; a 無効 app's tab stays visible but disabled", () => {
+  it("clicking the active tab does nothing; both tabs are always usable (one app, one permission)", () => {
     const navigate = vi.fn();
-    renderTabs("kanban", { navigate, views: { gantt: false, kanban: true } });
+    renderTabs("kanban", { navigate });
     fireEvent.click(screen.getByTestId("fe4-task-view-tabs-tab-kanban"));
-    const gantt = screen.getByTestId("fe4-task-view-tabs-tab-gantt");
-    expect(gantt).toBeDisabled();
-    fireEvent.click(gantt);
     expect(navigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("fe4-task-view-tabs-tab-gantt")).not.toBeDisabled();
+  });
+
+  it("showing a view remembers it for the next launch", () => {
+    const { unmount } = renderTabs("gantt", {}, "evt_1");
+    expect(localStorage.getItem(LAST_VIEW_STORAGE_KEY)).toBe("gantt");
+    unmount();
+    renderTabs("kanban", {});
+    expect(localStorage.getItem(LAST_VIEW_STORAGE_KEY)).toBe("kanban");
+  });
+});
+
+describe("TaskHubEntryRoute (/tasks)", () => {
+  it("replaces itself with the last view (カンバン the first time)", () => {
+    const navigate = vi.fn();
+    const { unmount } = render(
+      <TaskRouteProvider value={{ currentUserId: ME, permissions: [], navigate }}>
+        <TaskHubEntryRoute />
+      </TaskRouteProvider>,
+    );
+    expect(navigate).toHaveBeenCalledWith("/me/tasks", { replace: true });
+    unmount();
+    localStorage.setItem(LAST_VIEW_STORAGE_KEY, "gantt");
+    localStorage.setItem(SELECTED_EVENT_STORAGE_KEY, "evt_2");
+    render(
+      <TaskRouteProvider value={{ currentUserId: ME, permissions: [], navigate }}>
+        <TaskHubEntryRoute />
+      </TaskRouteProvider>,
+    );
+    expect(navigate).toHaveBeenLastCalledWith("/events/evt_2/tasks/gantt", { replace: true });
   });
 });
 

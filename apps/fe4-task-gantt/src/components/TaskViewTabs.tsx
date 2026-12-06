@@ -1,7 +1,8 @@
+import { useEffect } from "react";
 import { Tabs } from "@dub/ui";
 import type { common } from "@dub/types";
 import { useTaskRoute } from "../routes/task-route-context";
-import { isViewDisabled, loadLastSelectedEvent, taskHubPath, type TaskHubView } from "../domain/task-hub-view";
+import { loadLastSelectedEvent, saveLastView, taskHubPath, type TaskHubView } from "../domain/task-hub-view";
 import styles from "../styles/app.module.css";
 
 const VIEW_LABEL: Record<TaskHubView, string> = { gantt: "ガント", kanban: "カンバン" };
@@ -15,12 +16,13 @@ export interface TaskViewTabsProps {
 }
 
 /**
- * #880: the ガント / カンバン switch at the top of the task app. The launcher has ONE tile
- * (マイタスク・ガント → カンバン); old URLs keep working. A tab moves to the other view's route.
- * A view whose app is 無効 for this role stays visible but disabled.
+ * #880: the ガント / カンバン switch at the top of the タスク app (one launcher tile, one ロール管理
+ * row — both views open with app:tasks:*). A tab moves to the other view's route; old URLs keep
+ * working. Showing a view records it so the launcher reopens the app on that view next time.
  */
 export function TaskViewTabs({ value, eventId = null }: TaskViewTabsProps) {
-  const { navigate, views } = useTaskRoute();
+  const { navigate } = useTaskRoute();
+  useEffect(() => saveLastView(value), [value]);
   const go = (id: string) => {
     const view = id as TaskHubView;
     if (view === value) return;
@@ -34,7 +36,7 @@ export function TaskViewTabs({ value, eventId = null }: TaskViewTabsProps) {
         testId="fe4-task-view-tabs"
         activeId={value}
         onChange={go}
-        items={VIEWS.map((v) => ({ id: v, label: VIEW_LABEL[v], disabled: isViewDisabled(v, views) }))}
+        items={VIEWS.map((v) => ({ id: v, label: VIEW_LABEL[v] }))}
       />
     </nav>
   );

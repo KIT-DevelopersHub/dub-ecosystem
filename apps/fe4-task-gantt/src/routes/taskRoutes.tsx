@@ -15,6 +15,7 @@ import { listTeams, toDomainTeams } from "../api/endpoints";
 import { TaskWorkspacePage } from "../components/TaskWorkspacePage";
 import { MyTasksPage } from "../components/MyTasksPage";
 import { TaskViewTabs } from "../components/TaskViewTabs";
+import { taskHubEntryPath } from "../domain/task-hub-view";
 import styles from "../styles/app.module.css";
 
 // Context lives in its own module so leaf components (AssigneePicker) can read the
@@ -105,4 +106,19 @@ export function MeTasksRoute() {
       <MyTasksPage currentUserId={currentUserId} people={[]} teams={teams} permissions={permissions} />
     </ToastProvider>
   );
+}
+
+/**
+ * The タスク app's entry (`/tasks`, the launcher tile): reopen the view used last on this
+ * device — カンバン (/me/tasks) the first time, else ガント for the last event (or the /gantt
+ * picker). Replaces the history entry so Back leaves the app instead of bouncing here.
+ */
+export function TaskHubEntryRoute() {
+  const { navigate } = useTaskRoute();
+  useEffect(() => {
+    const to = taskHubEntryPath();
+    if (navigate) navigate(to, { replace: true });
+    else if (typeof window !== "undefined") window.location.replace(to);
+  }, [navigate]);
+  return <p className={styles.banner} data-testid="fe4-task-hub-entry">タスクを開いています…</p>;
 }

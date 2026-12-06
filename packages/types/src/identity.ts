@@ -91,10 +91,13 @@ export const PERMISSION_CATALOG = [
   // ── per-app access tier (domain "app") — one graded pair per launcher app ──────
   { key: "app:events:view", name: "Open イベント app", description: "Open and view the イベント app", domain: "app", dangerous: false },
   { key: "app:events:edit", name: "Edit in イベント app", description: "Create/edit inside the イベント app (implies view)", domain: "app", dangerous: false },
-  { key: "app:tasks:view", name: "Open マイタスク app", description: "Open and view the マイタスク app", domain: "app", dangerous: false },
-  { key: "app:tasks:edit", name: "Edit in マイタスク app", description: "Create/edit inside the マイタスク app (implies view)", domain: "app", dangerous: false },
-  { key: "app:gantt:view", name: "Open ガントチャート app", description: "Open and view the ガントチャート app", domain: "app", dangerous: false },
-  { key: "app:gantt:edit", name: "Edit in ガントチャート app", description: "Create/edit inside the ガントチャート app (implies view)", domain: "app", dangerous: false },
+  { key: "app:tasks:view", name: "Open タスク app", description: "Open and view the タスク app (カンバン and ガント)", domain: "app", dangerous: false },
+  { key: "app:tasks:edit", name: "Edit in タスク app", description: "Create/edit inside the タスク app — カンバン and ガント (implies view)", domain: "app", dangerous: false },
+  // Retired (#880): ガント became a tab of the タスク app, governed by app:tasks:*. Kept in the frozen
+  // catalog so old stored rows stay valid; never shown in ロール管理 (policy.HIDDEN_PERMISSION_KEYS),
+  // folded into app:tasks:* on every role write (policy.normalizeAppAccessKeys) and by identity/0043.
+  { key: "app:gantt:view", name: "Open ガント (retired → app:tasks:view)", description: "Retired: ガント is a tab of the タスク app (app:tasks:view)", domain: "app", dangerous: false },
+  { key: "app:gantt:edit", name: "Edit in ガント (retired → app:tasks:edit)", description: "Retired: ガント is a tab of the タスク app (app:tasks:edit)", domain: "app", dangerous: false },
   { key: "app:calendar:view", name: "Open カレンダー app", description: "Open and view the カレンダー app", domain: "app", dangerous: false },
   { key: "app:calendar:edit", name: "Edit in カレンダー app", description: "Create/edit inside the カレンダー app (implies view)", domain: "app", dangerous: false },
   { key: "app:notifications:view", name: "Open 通知 app", description: "Open and view the 通知 app", domain: "app", dangerous: false },
