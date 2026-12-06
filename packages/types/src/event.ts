@@ -1,5 +1,6 @@
 // event — event-service namespace. "Event > Action" hierarchy is absolute.
 import type { EventId, ActionId, OrgId, ISODateTime, Versioned, Paginated, CursorQuery } from "./common";
+import { APP_IDS, isCanonicalAppId, type AppId } from "./app-registry";
 
 // EventPhase: closed union (D6). Change = contract-change process.
 export type EventPhase = "planning" | "preparing" | "open" | "live" | "wrapup" | "closed";
@@ -57,6 +58,8 @@ export interface EventSummary {
 }
 export interface EventDetail extends DubEvent {
   actions: ActionSummary[];
+  /** Apps enabled for this event (resolved: a legacy event with no setting = every app). Additive. */
+  enabledApps?: AppId[];
 }
 export interface ActionSummary {
   id: ActionId;
@@ -72,6 +75,8 @@ export interface CreateEventRequest {
   endsAt?: ISODateTime;
   venue?: string | null;
   capacity?: number | null;
+  /** Apps to enable for the new event. Omitted => EVENT_DEFAULT_ENABLED_APPS. */
+  enabledApps?: AppId[];
 }
 export interface UpdateEventRequest extends Versioned {
   title?: string;
@@ -230,4 +235,86 @@ export interface AskEventResponse {
   answer: string | null;
   /** Every answer carries its sources; empty when not answered. */
   sources: { label: string; link: string }[];
+}
+
+// ── Per-event enabled apps ───────────────────────────────────────────────────
+// Each event chooses which launcher apps it uses. SINGLE source of truth for the
+// wire shapes, the default set and the normalizer; event-service validates with
+// normalizeEnabledApps (via @dub/validation) and fe2/fe3 read the same helpers.
+//
+// Backward compatibility: an event with NO stored setting (every event created
+// before this feature) resolves to EVERY app enabled — today's behaviour. Only a
+// NEW event is created with EVENT_DEFAULT_ENABLED_APPS.
+
+/**
+ * Apps that belong to an event and can be turned on/off per event. Every other app is
+ * org-wide (メール・チャット・通知・カレンダー・Drive共有 …) and is ALWAYS enabled — a per-event
+ * switch would make no sense for it, so it is never greyed and never listed as a switch.
+ */
+export const EVENT_TOGGLEABLE_APPS: readonly AppId[] = [
+  "events",
+  "tasks",
+  "members",
+  "participation",
+  "lp",
+  "sponsor",
+  "slackbot",
+  "teirei",
+  "admin",
+];
+
+/** True iff the app can be switched per event (see EVENT_TOGGLEABLE_APPS). */
+export function isEventToggleableApp(id: string): boolean {
+  return (EVENT_TOGGLEABLE_APPS as readonly string[]).includes(id);
+}
+
+/** Apps a newly created event starts with: イベント・タスク・ロール管理 (+ every org-wide app).
+ *  (Was イベント・ガントチャート・ロール管理 until #880 made ガント a tab of タスク.) */
+export const EVENT_DEFAULT_ENABLED_APPS: readonly AppId[] = ["events", "tasks", "admin"];
+
+/**
+ * App ids that no longer exist because the app was merged into another one. A stored or
+ * requested list may still carry them (events saved before the merge, an old client); they
+ * are read as the app they became. #880: ガント (gantt) is a tab of タスク (tasks), so an event
+ * that used either one uses タスク.
+ */
+export const LEGACY_APP_ALIASES: Readonly<Record<string, AppId>> = { gantt: "tasks" };
+
+/** The current app id for `id` (a merged app's id resolves to the app it became). */
+export function canonicalAppId(id: string): string {
+  return LEGACY_APP_ALIASES[id] ?? id;
+}
+
+/** Apps that cannot be turned off: イベント holds this very setting. */
+export const EVENT_ALWAYS_ENABLED_APPS: readonly AppId[] = ["events"];
+
+/**
+ * Canonicalize a stored/requested app list: drop unknown ids and duplicates, keep the
+ * always-on and every org-wide (non-toggleable) app, and return it in launcher order.
+ * `null`/`undefined` (no setting) resolves to every app — the legacy "all enabled" state.
+ */
+export function resolveEnabledApps(apps: readonly string[] | null | undefined): AppId[] {
+  if (apps === null || apps === undefined) return [...APP_IDS];
+  const set = new Set<string>([...apps.map(canonicalAppId), ...EVENT_ALWAYS_ENABLED_APPS]);
+  return APP_IDS.filter((id) => !isEventToggleableApp(id) || set.has(id));
+}
+
+/** True iff every entry is a canonical app id (the strict check a write applies). */
+export function isEnabledAppList(v: unknown): v is AppId[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string" && isCanonicalAppId(canonicalAppId(x)));
+}
+
+/** GET /events/{id}/apps and PUT /events/{id}/apps response. */
+export interface EventAppsResponse {
+  eventId: EventId;
+  /** Resolved enabled set, in launcher order (always includes the always-on and org-wide apps). */
+  enabledApps: AppId[];
+  /** false = never configured (legacy event: every app enabled). */
+  customized: boolean;
+  updatedAt: ISODateTime | null;
+}
+
+/** PUT /events/{id}/apps body: the FULL enabled set (replace, not patch). */
+export interface SaveEventAppsRequest {
+  enabledApps: AppId[];
 }

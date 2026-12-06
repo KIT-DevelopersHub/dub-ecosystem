@@ -23,15 +23,17 @@ import type { SelectOption } from "@dub/ui";
 import { ApiError, toDisplayableError } from "../../lib/api-client.tsx";
 import { useAppCapability, usePermissions } from "../../auth/AuthProvider.tsx";
 import { usePermissionGate } from "../../auth/PermissionGate.tsx";
-import { useMembersOverview, useDeleteMember, useIdentityUsers, useUnlinkIdentity } from "./hooks.ts";
+import { useScopedOverview, useDeleteMember, useIdentityUsers, useUnlinkIdentity } from "./hooks.ts";
+import { EventStaffSection } from "./EventStaffPanel.tsx";
 import { useMembersApi } from "./MembersProvider.tsx";
 import { AccountMailPrompt, accountMailTarget, type AccountMailTarget } from "../../lib/accountMail.tsx";
 import { ListView } from "./ListView.tsx";
+import { MEMBERS_TITLE, membersViewDescription } from "./MemberRosterNav.tsx";
 import { MemberFormDialog } from "./MemberFormDialog.tsx";
 import { LinkIdentityDialog } from "./LinkIdentityDialog.tsx";
 import type { OrgMember } from "./contracts.ts";
 import { ROSTER_FILTER_OPTIONS, canRemind, hasMissingProfile, matchesRosterFilter, type RosterStatusFilter } from "./memberStatus.ts";
-import { orgChartOrder } from "./orgChartOrder.ts";
+import { organizerIdentityIds, rosterOrder } from "./rosterOrder.ts";
 import { buildRosterTable, exportRoster, type RosterExportFormat } from "./rosterExport.ts";
 import { PROFILE_DISPLAY_COLUMNS } from "../../lib/personProfile.tsx";
 import styles from "./members.module.css";
@@ -59,7 +61,8 @@ export function MemberRosterPage(): JSX.Element {
       ? { appId: "members", locked: !canEdit, scope: "scope", reason: "運営名簿は編集範囲の外のため、編集できません。" }
       : { appId: "members", locked: !canEdit },
   );
-  const overview = useMembersOverview();
+  // イベントを選んでいる時は、そのイベントの運営メンバー (参加届・招待で入った人) だけ。
+  const overview = useScopedOverview();
   const deleteMember = useDeleteMember();
   const identityUsers = useIdentityUsers();
   const unlinkIdentity = useUnlinkIdentity();
@@ -75,8 +78,11 @@ export function MemberRosterPage(): JSX.Element {
   // アカウント発行メール: opened after a link (only when the member has a Gmail) or from the row.
   const [mailTarget, setMailTarget] = useState<AccountMailTarget | null>(null);
 
-  const teams = overview.data?.teams ?? [];
   const members = overview.data?.members ?? [];
+  // 編集・紐付け・リーダー名は全体の名簿で引く (イベントで絞った行のまま保存すると他の班が外れるため)。
+  const teams = overview.full?.teams ?? overview.data?.teams ?? [];
+  const fullMembers = overview.full?.members ?? members;
+  const fullById = useMemo(() => new Map(fullMembers.map((m) => [m.id, m])), [fullMembers]);
   const teamsById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
 
   // identity userId -> display label for the linked-account column, and the set of
@@ -94,24 +100,24 @@ export function MemberRosterPage(): JSX.Element {
     accountMailTarget(m.identityUserId, m.name, m.gmail, m.identityUserId ? accountEmails.get(m.identityUserId) : null);
   const openAccountMail = (m: OrgMember) => setMailTarget(mailTargetOf(m));
   const takenIds = useMemo(
-    () => new Set(members.map((m) => m.identityUserId).filter((id): id is string => !!id)),
-    [members],
+    () => new Set(fullMembers.map((m) => m.identityUserId).filter((id): id is string => !!id)),
+    [fullMembers],
   );
 
   // リーダー列の表示名解決(leaderId -> 氏名)。
   const leaderNames = useMemo(() => {
     const map = new Map<string, string>();
-    for (const m of members) map.set(m.id, m.name);
+    for (const m of fullMembers) map.set(m.id, m.name);
     return map;
-  }, [members]);
+  }, [fullMembers]);
 
-  // 表示順 = 組織図順(オーガナイザー→各リーダー→配下→残り)。ステータスで絞ってから
+  // 表示順 = 役職順(Organizer→リーダー→メンバー・同じ役職内は組織図順 #873)。ステータスで絞ってから
   // 並べ替え、最後に検索で絞る(検索は順序を保つ)。既定は「在籍者(辞退以外)」。
   const filteredMembers = useMemo(() => {
     const byStatus = members.filter(
       (m) => matchesRosterFilter(m.status, statusFilter) && (profileFilter === "all" || hasMissingProfile(m)),
     );
-    const ordered = orgChartOrder(byStatus);
+    const ordered = rosterOrder(byStatus, organizerIdentityIds(identityUsers.data?.items ?? []));
     const q = search.trim().toLowerCase();
     if (!q) return ordered;
     // 一覧に出る値 (人物プロフィール列は表示ラベル: 学年は「3年」) をそのまま検索対象にする。
@@ -123,12 +129,12 @@ export function MemberRosterPage(): JSX.Element {
         ...PROFILE_DISPLAY_COLUMNS.map((c) => c.value(m)),
       ].some((v) => v.toLowerCase().includes(q)),
     );
-  }, [members, search, statusFilter, profileFilter]);
+  }, [members, identityUsers.data, search, statusFilter, profileFilter]);
 
   const STATUS_FILTER_OPTIONS: SelectOption<RosterStatusFilter>[] = ROSTER_FILTER_OPTIONS;
 
   const openAddMember = () => setMemberDialog({ open: true, editing: null });
-  const openEditMember = (m: OrgMember) => setMemberDialog({ open: true, editing: m });
+  const openEditMember = (m: OrgMember) => setMemberDialog({ open: true, editing: fullById.get(m.id) ?? m });
 
   // 画面に出ている行(状態フィルタ・検索・並び順を反映)をそのまま書き出す。
   const toast = useToast();
@@ -186,12 +192,13 @@ export function MemberRosterPage(): JSX.Element {
     <div data-testid="member-roster-page">
       {gate.dialog}
       <PageHeader
-        title="運営名簿"
-        description={
+        title={MEMBERS_TITLE}
+        description={membersViewDescription(
+          "table",
           canEdit
-            ? "運営メンバー全員の情報を一覧で表示します。行をクリックすると情報を編集できます"
-            : "運営メンバー全員の情報を一覧で表示します（氏名・役割・所属チーム・メール・紐付けアカウント）"
-        }
+            ? "全員の情報を一覧で表示します。行をクリックすると情報を編集できます"
+            : "全員の情報を一覧で表示します（氏名・役割・所属チーム・メール・紐付けアカウント）",
+        )}
         actions={
           <>
             <Menu
@@ -220,6 +227,8 @@ export function MemberRosterPage(): JSX.Element {
           </>
         }
       />
+
+      <EventStaffSection scoped={overview} canEdit={canEdit} />
 
       <div className={styles.toolbar}>
         <div className={styles.searchField}>
@@ -277,7 +286,7 @@ export function MemberRosterPage(): JSX.Element {
         onClose={() => setMemberDialog({ open: false, editing: null })}
         teams={teams}
         editing={memberDialog.editing}
-        members={members}
+        members={fullMembers}
         onUpdated={(saved, before) => {
           // 紐付け済みの人に Gmail が後から入った時も「3つが揃った瞬間」なので聞く。
           if (!(before.gmail ?? "").trim()) openAccountMail(saved);

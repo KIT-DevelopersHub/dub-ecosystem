@@ -557,7 +557,7 @@ export function DetailPanel({
         )}
         <div className={styles.detailLink}>
           <Button variant="ghost" size="sm" onClick={onOpenInTasks} testId="calendar-open-in-tasks">
-            マイタスクで開く
+            タスクで開く
           </Button>
         </div>
       </div>

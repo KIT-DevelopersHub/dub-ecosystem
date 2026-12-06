@@ -81,12 +81,18 @@ describe("APP_MANIFEST — canonical app ↔ RBAC coverage", () => {
     expect(all.length).toBe(appRegistry.APP_MANIFEST.length * 2);
   });
 
-  it("no orphan app:* catalog key — every domain-'app' key is claimed by exactly one app", () => {
+  it("no orphan app:* catalog key — every domain-'app' key is claimed by exactly one app (or retired into one)", () => {
     const claimed = new Set<string>(appRegistry.allAppAccessKeys());
+    const retired = policy.RETIRED_APP_ACCESS_KEYS as Record<string, string>;
     for (const key of appDomainKeys) {
+      if (key in retired) {
+        // a retired key (merged app) must point at a LIVE app's key, never at another retired one
+        expect(claimed.has(retired[key]!), `retired '${key}' must fold into a live app key`).toBe(true);
+        continue;
+      }
       expect(claimed.has(key), `catalog key '${key}' is in domain 'app' but no APP_MANIFEST entry claims it`).toBe(true);
     }
-    expect(appDomainKeys.size).toBe(claimed.size);
+    expect(appDomainKeys.size).toBe(claimed.size + Object.keys(retired).length);
   });
 
   // ── 詳細設定 scope (detailPermissions) — the partition invariant ───────────────
@@ -142,7 +148,9 @@ describe("APP_MANIFEST — canonical app ↔ RBAC coverage", () => {
   });
 
   it("access-key helpers agree with the manifest", () => {
-    expect(appRegistry.appViewKey("gantt")).toBe("app:gantt:view");
+    expect(appRegistry.appViewKey("tasks")).toBe("app:tasks:view");
+    // #880: ガント is no longer an app of its own (a tab of タスク)
+    expect(appRegistry.appViewKey("gantt")).toBeUndefined();
     expect(appRegistry.appEditKey("participation")).toBe("app:participation:edit");
     expect(appRegistry.appViewKey("not-an-app")).toBeUndefined();
     expect(appRegistry.appAccessKeys("mail")).toEqual({ view: "app:mail:view", edit: "app:mail:edit" });

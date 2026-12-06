@@ -81,7 +81,6 @@ describe("assembleFeatureModules", () => {
     expect(modules.map((m) => m.id)).toEqual([
       "events",
       "tasks",
-      "gantt",
       "calendar",
       "notifications",
       "chat",
@@ -95,6 +94,8 @@ describe("assembleFeatureModules", () => {
       "sponsor",
       "goals",
       "accounting",
+      "slackbot",
+      "teirei",
       "admin",
       "commander",
     ]);
@@ -170,12 +171,11 @@ describe("assembleFeatureModules", () => {
     expect(navPaths).not.toContain("/participation");
     expect(navPaths).not.toContain("/participation/list");
     expect(navPaths).not.toContain("/admin/email-routing");
-    // 他アプリは絶対に減らさない
+    // 他アプリは絶対に減らさない（マイタスクとガントは #880 で 1 つのアプリ「タスク」= /tasks）
     expect(navPaths).toEqual(
       expect.arrayContaining([
         "/events",
-        "/me/tasks",
-        "/gantt",
+        "/tasks",
         "/notifications",
         "/chat",
         "/mail",
@@ -200,6 +200,33 @@ describe("assembleFeatureModules", () => {
       ]),
     );
     expect(routePaths).not.toContain("/admin/history");
+  });
+
+  it("#880: マイタスクとガントは 1 つのアプリ「タスク」（タイル 1 つ・権限 app:tasks:* だけ・古い URL は残す）", () => {
+    const { api } = fakeApi();
+    const modules = assembleFeatureModules(api);
+    expect(modules.map((m) => m.id)).not.toContain("gantt");
+    const registry = buildRegistry(modules);
+    const navPaths = registry.nav.map((n) => n.path);
+    expect(navPaths).toContain("/tasks");
+    expect(navPaths).not.toContain("/gantt");
+    expect(navPaths).not.toContain("/me/tasks");
+    const tile = registry.nav.find((n) => n.path === "/tasks");
+    expect(tile?.label).toBe("タスク");
+    expect(tile?.appId).toBe("tasks");
+    expect(tile?.requiredPermissions).toEqual(expect.arrayContaining(["app:tasks:view"]));
+    expect(tile?.aliasPaths).toEqual(expect.arrayContaining(["/me/tasks", "/gantt"]));
+    expect(tile?.keywords).toEqual(expect.arrayContaining(["ガント", "gantt"]));
+    // 古い URL は残る（ブックマークを壊さない）。どれもタスクの鍵 1 つで開く。
+    const routePaths = registry.routes.map((r) => r.path);
+    expect(routePaths).toEqual(expect.arrayContaining(["/tasks", "/me/tasks", "/gantt", "/events/:eventId/tasks/gantt"]));
+    for (const p of ["/tasks", "/me/tasks", "/gantt", "/events/:eventId/tasks/gantt"]) {
+      const perms = registry.routes.find((r) => r.path === p)?.requiredPermissions ?? [];
+      expect(perms, p).toContain("app:tasks:view");
+      expect(perms, p).not.toContain("app:gantt:view");
+    }
+    // ガントのイベント切り替え (ヘッダー) はタスクのアプリが持つ
+    expect(registry.leadingHeaderWidgets).toHaveLength(1);
   });
 
   it("carries badge sources through for notifications and chat", () => {

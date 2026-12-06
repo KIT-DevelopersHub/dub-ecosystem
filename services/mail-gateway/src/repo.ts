@@ -3,6 +3,8 @@
 import { type DbClient, newId, nowIso } from "@dub/db";
 import { errors } from "@dub/errors";
 import type { common, mail } from "@dub/types";
+import { inboundLegacyFilter, sentFilter } from "./filters";
+import type { InboundMailView } from "./types";
 
 // ---- row shapes ----
 export interface SendLogRow {
@@ -350,6 +352,7 @@ export async function listSent(
     q?: string;
     /** The viewer's inbound scope: when given, each row gets its conversation summary. */
     inboundScope?: InboundScope;
+    filters?: mail.MailListFilters;
   },
 ): Promise<common.Paginated<mail.MailSentListItem>> {
   // Fail-closed account scope: only the signed-in user's own delivered sends. A NULL
@@ -367,6 +370,11 @@ export async function listSent(
     const s = searchClause(q.q, ["subject", "snippet", "text_body"], [], ["to_json", "cc_json"]);
     where.push(s.sql);
     binds.push(...s.binds);
+  }
+  const f = q.filters ? sentFilter(q.filters, q.viewer) : null;
+  if (f) {
+    where.push(f.sql);
+    binds.push(...f.binds);
   }
   if (q.cursor !== undefined) {
     where.push("id < ?");
@@ -728,6 +736,23 @@ export async function getInboundById(db: DbClient, id: string): Promise<mail.Mai
   return row ? rowToMailMessage(row) : null;
 }
 
+/** The automation view of one inbound message — backs INTERNAL GET /internal/messages/:id
+ *  (mail-automation, system origin, no owner scope). `key` is the mail_inbound id OR the RFC
+ *  Message-Id: mail.message.received carries the latter as `messageId`. Loop headers that
+ *  ingress persisted (Auto-Submitted, X-Dub-Mail-Loop) are restored as the lower-cased
+ *  `headers` map the consumer's loop guard reads. */
+export async function getInboundForAutomation(db: DbClient, key: string): Promise<InboundMailView | null> {
+  const row = await db.first<InboundRow>(`SELECT * FROM mail_inbound WHERE id = ? OR message_id = ? LIMIT 1`, key, key);
+  if (!row) return null;
+  const view: InboundMailView = rowToMailMessage(row);
+  if (row.mailbox) view.mailbox = row.mailbox;
+  const headers: Record<string, string> = {};
+  if (row.auto_submitted) headers["auto-submitted"] = row.auto_submitted;
+  if (row.loop_marker) headers["x-dub-mail-loop"] = row.loop_marker;
+  if (Object.keys(headers).length > 0) view.headers = headers;
+  return view;
+}
+
 /** Full detail (body + read state) — backs GET /messages/:id. Account-scoped: another
  *  user's message reads as not-found (fail-closed 404), never exposing its body. */
 export async function getInboundDetail(db: DbClient, id: string, scope: InboundScope, viewer?: string): Promise<mail.MailMessageDetail | null> {
@@ -816,7 +841,7 @@ export async function setInboundReadState(db: DbClient, ids: string[], self: str
 
 export async function listInbound(
   db: DbClient,
-  q: { ownerUserId: InboundScope; viewer?: string; threadId?: string; cursor?: string; limit: number; q?: string },
+  q: { ownerUserId: InboundScope; viewer?: string; threadId?: string; cursor?: string; limit: number; q?: string; filters?: mail.MailListFilters },
 ): Promise<common.Paginated<mail.MailMessageListItem>> {
   // Fail-closed account scope: only messages delivered to the signed-in user (plus role-
   // sharing peers). A NULL owner_user_id (unassigned / legacy row) never matches, so it
@@ -836,6 +861,11 @@ export async function listInbound(
     const s = inboundSearchClause(q.q);
     where.push(s.sql);
     binds.push(...s.binds);
+  }
+  const f = q.filters ? inboundLegacyFilter(q.filters, q.viewer ?? "") : null;
+  if (f) {
+    where.push(f.sql);
+    binds.push(...f.binds);
   }
   if (q.cursor !== undefined) {
     where.push("id < ?");

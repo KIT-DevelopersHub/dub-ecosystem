@@ -23,7 +23,7 @@
 import type { ErrorResponse } from "@dub/errors";
 import type { auditLog, auth as authTypes, event, gantt, gateway, identity, mail, meeting, notification, task } from "@dub/types";
 // Value import (namespace) for the frozen RBAC catalog served to the admin screen.
-import { auth as authValues, identity as identityValues, notification as notificationValues, meeting as meetingValues, appRegistry, mail as mailValues, member as memberValues, hr, hrForm as hrFormValues, hrResult as hrResultValues, sponsor as sponsorValues, goal as goalValues, accounting as accountingValues, lp as lpValues, lpTickets, common as commonValues } from "@dub/types";
+import { auth as authValues, event as eventValues, identity as identityValues, notification as notificationValues, meeting as meetingValues, appRegistry, mail as mailValues, member as memberValues, hr, hrForm as hrFormValues, hrResult as hrResultValues, sponsor as sponsorValues, goal as goalValues, accounting as accountingValues, lp as lpValues, lpTickets, common as commonValues } from "@dub/types";
 import { createMockFetch } from "./mock-api-client.tsx";
 import { INQUIRY_KIND_SPECS } from "../shell/inquiry/inquiryKinds.ts";
 
@@ -33,8 +33,10 @@ if (typeof window !== "undefined") (window as unknown as { __dubDemoHrMails?: ty
 import { createHrInterviewFormDemoStore } from "./demo-hr-interview-form.ts";
 import { createHrInterviewsDemoStore } from "./demo-hr-interviews.ts";
 import { createSponsorMailDemo } from "./demo-sponsor-mail.ts";
+import { createSlackBotDemoStore } from "../features/slackbot/slackBotDemo.ts";
 import { buildForwardBody, createCustomEmojiSim, createSlackImportSim, createTimesSim, demoMessageLink, mockUnfurl, seedLaterDemoPrefs, type ImportedChannel } from "../composition/featureEntries";
 import { createDemoLpSponsorStore } from "./demo-lp-sponsor.ts";
+import { createTeireiDemoStore } from "../features/teirei/parts/teireiDemo.ts";
 
 const ORG = "org_demo";
 const ME_ID = "usr_demo";
@@ -58,6 +60,7 @@ const DEMO_PERMISSIONS: identity.PermissionKey[] = [
   "task:read",
   "task:write",
   "task:delete",
+  "task:edit_all",
   "file:read",
   "notif:inbox:self",
   "notif:prefs:self",
@@ -193,6 +196,23 @@ const EVENT_DETAIL: Record<string, event.EventDetail> = {
     actions: [{ id: "act_3", eventId: "evt_2", kind: "announcement", title: "定例アジェンダ共有" }],
   },
 };
+
+// 使うアプリ (per-event enabled apps). In-session like the event edits above.
+// evt_1 = the default set + 運営メンバー + 定例 Meeting, evt_2 = the default set a NEW event gets,
+// evt_3 = never configured (legacy) => every app, exactly like prod's existing events.
+const DEMO_EVENT_APPS: Record<string, { apps: string[]; updatedAt: string }> = {
+  evt_1: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS, "members", "teirei"], updatedAt: "2026-11-01T00:00:00Z" },
+  evt_2: { apps: [...eventValues.EVENT_DEFAULT_ENABLED_APPS], updatedAt: "2026-11-01T00:00:00Z" },
+};
+function demoEventApps(eventId: string): event.EventAppsResponse {
+  const row = DEMO_EVENT_APPS[eventId];
+  return {
+    eventId,
+    enabledApps: eventValues.resolveEnabledApps(row?.apps),
+    customized: row !== undefined,
+    updatedAt: row?.updatedAt ?? null,
+  };
+}
 
 const EVENT_ACTIONS: Record<string, event.DubAction[]> = {
   evt_1: [
@@ -731,6 +751,32 @@ MAIL_DETAIL.msg_5 = {
   textBody: "いつもご利用ありがとうございます。\n\n今週末限定のセール情報をお届けします。全品50%オフ、送料無料キャンペーンも実施中です。\n\n配信停止はこちらから…",
 };
 
+// #899 絞り込み demo: more senders, the shared info@ mailbox (so 受信アドレス shows), older
+// dates and file attachments, so every filter — and combinations — narrows to something.
+MAIL_DETAIL.msg_7 = {
+  id: "msg_7", messageId: "<m7@demo>", threadId: "thr_7", from: { email: "billing@globex.co.jp", name: "Globex 経理部" },
+  to: [{ email: "info@developershub.jp" }], subject: "協賛金のご請求書（info@ 宛て）", snippet: "協賛金の請求書を添付します。",
+  receivedAt: daysAgoIso(20), read: true, mine: true,
+  textBody: "Globex 経理部です。\n\n協賛金の請求書を添付します。お手数ですがご確認ください。",
+  headerMeta: { deliveredTo: "info@developershub.jp" },
+  attachments: [seedMailBlob("mailatt_demo_invoice", "請求書.pdf", "application/pdf", "請求書（デモ用サンプル）")],
+};
+MAIL_DETAIL.msg_8 = {
+  id: "msg_8", messageId: "<m8@demo>", threadId: "thr_8", from: { email: "hanako@example.com", name: "山田 花子" },
+  to: [{ email: "demo@developershub.jp" }], cc: [{ email: "staff@developershub.jp", name: "運営スタッフ" }],
+  subject: "登壇資料の差し替え", snippet: "先日の資料を一部差し替えました。",
+  receivedAt: daysAgoIso(9), read: true, mine: true,
+  textBody: "山田です。\n\n先日の登壇資料を一部差し替えました。運営スタッフの方にも共有しています。",
+};
+MAIL_DETAIL.msg_9 = {
+  id: "msg_9", messageId: "<m9@demo>", threadId: "thr_9", from: { email: "kenji@example.com", name: "高橋 健二" },
+  to: [{ email: "info@developershub.jp" }], subject: "参加者名簿（info@ 宛て）", snippet: "懇親会の参加者名簿を添付します。",
+  receivedAt: daysAgoIso(35), read: false, mine: true,
+  textBody: "高橋です。\n\n懇親会の参加者名簿を添付します。",
+  headerMeta: { deliveredTo: "info@developershub.jp" },
+  attachments: [seedMailBlob("mailatt_demo_roster", "参加者名簿.csv", "text/csv", "名前,所属\n高橋,KIT")],
+};
+
 // HTML mail: layout from the sender, an inline cid: image from its own attachments, a remote
 // image that stays off until 画像を表示, plus markup the sanitizer has to take out.
 const MSG_HTML: mail.MailMessageListItem = {
@@ -795,6 +841,9 @@ const MAIL_THREAD: Record<string, mail.MailThread> = {
   thr_3: { id: "thr_3", messages: [MAIL_DETAIL.msg_3!] },
   thr_4: { id: "thr_4", messages: [MAIL_DETAIL.msg_4!] },
   thr_5: { id: "thr_5", messages: [MAIL_DETAIL.msg_5!] },
+  thr_7: { id: "thr_7", messages: [MAIL_DETAIL.msg_7!] },
+  thr_8: { id: "thr_8", messages: [MAIL_DETAIL.msg_8!] },
+  thr_9: { id: "thr_9", messages: [MAIL_DETAIL.msg_9!] },
 };
 
 // ── demo accounts (per-account mail scope) ────────────────────────────────────
@@ -1159,6 +1208,46 @@ function createMailStore() {
       return hit(m.subject) || hit(m.snippet) || hit(m.textBody) || addr(from) || m.to.some(addr) || (m.cc ?? []).some(addr);
     });
   }
+  // Gateway parity for the #899 filters (services/mail-gateway/src/filters.ts): message-level
+  // from / to / attachment / dates / mailbox, plus unread / starred per message on the plain
+  // lists (the folder view applies those two per conversation instead).
+  function filterBy<T extends mail.MailMessageDetail | mail.MailSentDetail>(items: T[], url: URL, perMessage: { readState: boolean; starredIds?: Set<string> }): T[] {
+    const p = url.searchParams;
+    const lc = (v: string | null) => v?.trim().toLowerCase() || null;
+    const from = lc(p.get("from"));
+    const to = lc(p.get("to"));
+    const mailbox = lc(p.get("mailbox"));
+    const after = p.get("after");
+    const before = p.get("before");
+    const unread = p.get("unread");
+    const has = (list: mail.MailAddress[] | undefined, a: string) => (list ?? []).some((x) => x.email.toLowerCase() === a);
+    const fileAttached = (m: T) => (m.attachments ?? []).some((a) => !(a.contentId && a.contentType.startsWith("image/")));
+    return items.filter((m) => {
+      const inbound = "receivedAt" in m;
+      const at = inbound ? m.receivedAt : m.sentAt;
+      const sender = (inbound ? m.from.email : m.from?.email ?? "").toLowerCase();
+      if (from && sender !== from) return false;
+      if (to && !has(m.to, to) && !has(m.cc, to)) return false;
+      if (mailbox) {
+        if (inbound) {
+          const envelope = (m as mail.MailMessageDetail).headerMeta?.deliveredTo?.toLowerCase();
+          if (envelope ? envelope !== mailbox : !has(m.to, mailbox)) return false;
+        } else if (sender !== mailbox) return false;
+      }
+      if (p.get("hasAttachment") === "1" && !fileAttached(m)) return false;
+      if (after && at < new Date(after).toISOString()) return false;
+      if (before && at >= new Date(before).toISOString()) return false;
+      if (perMessage.readState && unread !== null) {
+        const read = inbound ? (m as mail.MailMessageDetail).read : true;
+        if (read !== (unread === "0")) return false;
+      }
+      if (perMessage.starredIds && p.get("starred") === "1") {
+        const keys = inbound ? [(m as mail.MailMessageDetail).threadId] : [m.id, ...((m as mail.MailSentDetail).threadId ? [(m as mail.MailSentDetail).threadId!] : [])];
+        if (!keys.some((k) => perMessage.starredIds!.has(k))) return false;
+      }
+      return true;
+    });
+  }
   // Gateway parity: honour ?limit/&cursor (id cursor, newest first as stored) when a limit
   // is given; without one the whole list is returned as before.
   function pageBy<T extends { id: string }>(items: T[], url: URL): { items: T[]; nextCursor: string | null } {
@@ -1373,8 +1462,10 @@ function createMailStore() {
       const view = url.searchParams.get("folder")!;
       const limit = Math.max(1, Number(url.searchParams.get("limit")) || 50);
       const cursor = url.searchParams.get("cursor");
-      const ts = folderThreads(searchBy(readInbox, url))
+      const unreadQ = url.searchParams.get("unread");
+      const ts = folderThreads(filterBy(searchBy(readInbox, url), url, { readState: false }))
         .filter((t) => inView(t, view))
+        .filter((t) => (unreadQ === null || t.unread === (unreadQ === "1")) && (url.searchParams.get("starred") !== "1" || t.starred))
         .sort((a, b) => b.last.localeCompare(a.last) || b.threadId.localeCompare(a.threadId));
       const start = cursor ? ts.findIndex((t) => t.threadId === cursor) + 1 : 0;
       const slice = ts.slice(start, start + limit);
@@ -1388,7 +1479,8 @@ function createMailStore() {
       return json({ items, nextCursor: start + limit < ts.length ? (slice.at(-1)?.threadId ?? null) : null, total: ts.length } satisfies mail.MailMessagePage);
     }
     if (method === "GET" && pathname === "/api/v1/mail/messages") {
-      const items: mail.MailMessageListItem[] = searchBy(readInbox, url).map(({ textBody, htmlBody, ...li }) => {
+      const starredIds = new Set(loadFlags().filter((f) => f.starred).map((f) => f.threadId));
+      const items: mail.MailMessageListItem[] = filterBy(searchBy(readInbox, url), url, { readState: true, starredIds }).map(({ textBody, htmlBody, ...li }) => {
         void textBody;
         void htmlBody;
         return stampBlocked(li);
@@ -1545,7 +1637,8 @@ function createMailStore() {
       return json(res);
     }
     if (method === "GET" && pathname === "/api/v1/mail/sent") {
-      const items: mail.MailSentListItem[] = searchBy(readSent, url).map(({ textBody, htmlBody, ...listItem }) => {
+      const starredIds = new Set(loadFlags().filter((f) => f.starred).map((f) => f.threadId));
+      const items: mail.MailSentListItem[] = filterBy(searchBy(readSent, url), url, { readState: true, starredIds }).map(({ textBody, htmlBody, ...listItem }) => {
         void textBody;
         void htmlBody;
         return hideArchiveCc(listItem);
@@ -1856,6 +1949,7 @@ const MAINTAINER_PERMISSIONS: identity.PermissionKey[] = [
   "task:read",
   "task:write",
   "task:delete",
+  "task:edit_all",
   "file:read",
   "file:write",
   "mail:read",
@@ -2925,6 +3019,20 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
     if (askId && method === "POST") return json({ status: "disabled", answer: null, sources: [] } satisfies event.AskEventResponse);
   }
 
+  // 使うアプリ save — full replace, unknown ids rejected like event-service.
+  {
+    const id = seg(/^\/api\/v1\/events\/([^/]+)\/apps$/);
+    if (id && method === "PUT") {
+      const apps = (body as { enabledApps?: unknown } | undefined)?.enabledApps;
+      if (!eventValues.isEnabledAppList(apps)) {
+        const err: ErrorResponse = { error: { code: "VALIDATION_FAILED", message: "unknown app id", retryable: false } };
+        return json(err, 400);
+      }
+      DEMO_EVENT_APPS[id] = { apps: eventValues.resolveEnabledApps(apps), updatedAt: isoNow() };
+      return json(demoEventApps(id));
+    }
+  }
+
   // Shared section layout save — version-locked (see DemoSectionLayout above).
   {
     const id = seg(/^\/api\/v1\/events\/([^/]+)\/section-layout$/);
@@ -2998,8 +3106,13 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
       if (id) return json(loadDemoSectionLayout(id));
     }
     {
+      const id = seg(/^\/api\/v1\/events\/([^/]+)\/apps$/);
+      if (id) return EVENTS.some((e) => e.id === id) ? json(demoEventApps(id)) : notFound(`GET ${pathname}`);
+    }
+    {
       const id = seg(/^\/api\/v1\/events\/([^/]+)$/);
-      if (id) return EVENT_DETAIL[id] ? json(EVENT_DETAIL[id]) : notFound(`GET ${pathname}`);
+      const ev = id ? EVENT_DETAIL[id] : undefined;
+      if (id) return ev ? json({ ...ev, enabledApps: demoEventApps(id).enabledApps }) : notFound(`GET ${pathname}`);
     }
     // tasks
     if (pathname === "/api/v1/tasks") {
@@ -3085,6 +3198,7 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
         version: 1, id: `tsk_demo_${Date.now()}`, eventId: b.eventId ?? null, title: b.title, description: b.description ?? null,
         status: "todo", priority: b.priority ?? "medium", assigneeId: b.assigneeId ?? null, createdBy: ME_ID,
         assigneeTeamId: b.assigneeId ? null : b.assigneeTeamId ?? null,
+        requesterId: b.requesterId !== undefined ? b.requesterId : ME_ID, // 依頼者 (#881)
         teamId: b.teamId ?? null, startAt: b.startAt ?? null, dueAt: b.dueAt ?? null, origin: "internal",
         archivedAt: null, createdAt: now, updatedAt: now,
       };
@@ -3537,6 +3651,23 @@ function seedMeetings(): meeting.Meeting[] {
   ];
 }
 
+/** #908 demo: target members Dub could not invite. 鈴木 一郎 has no 名簿 Gmail (every role / 全体
+ *  meeting); 新井 翔太 joined maintainer after キックオフ was made and is invited by 参加者を再同期. */
+const DEMO_NO_EMAIL = { userId: "usr_carol", name: "鈴木 一郎" } as const;
+const DEMO_LATE_JOINER = { userId: "usr_arai", name: "新井 翔太", meetingId: "mtg_kickoff" } as const;
+const demoResynced = new Set<string>();
+
+function demoNotInvited(m: meeting.Meeting): meeting.MeetingNotInvitedMember[] {
+  const out: meeting.MeetingNotInvitedMember[] = [];
+  if (m.id === DEMO_LATE_JOINER.meetingId && !demoResynced.has(m.id)) {
+    out.push({ userId: DEMO_LATE_JOINER.userId as meeting.MeetingNotInvitedMember["userId"], name: DEMO_LATE_JOINER.name, reason: "pending" });
+  }
+  if (meetingValues.targetsOfMeeting(m).some((t) => t.kind !== "person")) {
+    out.push({ userId: DEMO_NO_EMAIL.userId as meeting.MeetingNotInvitedMember["userId"], name: DEMO_NO_EMAIL.name, reason: "no_email" });
+  }
+  return out.sort((a, b) => a.reason.localeCompare(b.reason));
+}
+
 /** Invitees of a demo meeting with stable, varied answers per occurrence (as if from Google Calendar).
  *  ?meetingAnswers=unavailable previews the "could not read Google" state. */
 function demoMeetingAttendees(m: meeting.Meeting, date: string | null): meeting.ListMeetingAttendeesResponse {
@@ -3556,9 +3687,12 @@ function demoMeetingAttendees(m: meeting.Meeting, date: string | null): meeting.
     };
   });
   if (m.id === "mtg_kickoff") items.push({ userId: null, name: "協賛企業 ご担当者", email: "sponsor@example.com", response: unavailable ? "needsAction" : "tentative", comment: null });
+  if (m.id === DEMO_LATE_JOINER.meetingId && demoResynced.has(m.id)) {
+    items.push({ userId: DEMO_LATE_JOINER.userId as meeting.MeetingAttendee["userId"], name: DEMO_LATE_JOINER.name, email: null, response: "needsAction", comment: null });
+  }
   const order: meeting.MeetingResponseStatus[] = ["accepted", "tentative", "declined", "needsAction"];
   items.sort((a, b) => order.indexOf(a.response) - order.indexOf(b.response) || a.name.localeCompare(b.name, "ja"));
-  return { items, responsesAvailable: !unavailable };
+  return { items, responsesAvailable: !unavailable, notInvited: demoNotInvited(m) };
 }
 
 function createMeetingsDemoStore() {
@@ -3666,6 +3800,15 @@ function createMeetingsDemoStore() {
       if (!found) return problem("NOT_FOUND", "meeting not found", 404);
       return json(demoMeetingAttendees(found, url?.searchParams.get("date") ?? null));
     }
+    const syncOneM = /^\/api\/v1\/meetings\/([^/]+)\/sync$/.exec(pathname);
+    if (method === "POST" && syncOneM) {
+      const found = read().find((m) => m.id === decodeURIComponent(syncOneM[1]!));
+      if (!found) return problem("NOT_FOUND", "meeting not found", 404);
+      const added = found.id === DEMO_LATE_JOINER.meetingId && !demoResynced.has(found.id) ? 1 : 0;
+      demoResynced.add(found.id);
+      const res: meeting.SyncMeetingResponse = { invitedAdded: added, invitedRemoved: 0, notInvited: demoNotInvited(found) };
+      return json(res);
+    }
     const one = /^\/api\/v1\/meetings\/([^/]+)$/.exec(pathname);
     if (one) {
       const id = decodeURIComponent(one[1]!);
@@ -3697,7 +3840,7 @@ function createMeetingsDemoStore() {
     }
     return null;
   }
-  return { handle };
+  return { handle, list: read };
 }
 
 // ── 定例の出席 (drive-share-service /meetings/:id/join · /me/regulars · /attendance …) ───────
@@ -4387,6 +4530,7 @@ function createMembersStore() {
     { id: "team_pr", key: "pr", name: "集客広報チーム", color: "#db2777", description: "LP・SNS・デザイン・広報／集客" },
     { id: "team_corp", key: "houjin", name: "法人チーム", color: "#7c3aed", description: "法人設立・契約・会計／規程" },
     { id: "team_network", key: "network", name: "ネットワークチーム", color: "#0891b2", description: "会場ネットワーク・Wi-Fi・配信回線" },
+    { id: "team_legal", key: "legal", name: "法務会計チーム", color: "#475569", description: "規約・契約書の確認・会計" },
   ];
   // デモ用の役職 (実サーバは role_title から推測しない。ここは見本データを埋めるだけ)。
   const demoPosition = (roleTitle: string | null): memberValues.MemberPosition =>
@@ -4414,72 +4558,106 @@ function createMembersStore() {
   // ステータス表示は added＝通常(バッジなし)、invited/considering＝「打診中」、on_leave＝
   // 「休み中」、declined＝「辞退」(名簿一覧では既定非表示・辞退者フィルタで参照)。
   const members: DemoMember[] = [
-    // 統括 — 高岡 is already linked to the admin login account (demonstrates #1/#2).
-    mk("member_1", "高岡 己太朗", "副代表", "added", ["team_hq"], 0, "kota@developershub.jp", "情報工学科", "3年", ME_ID),
-    mk("member_h2", "黒川 誠", "統括リーダー", "added", ["team_hq"], 1, null, "情報工学科", "3年", null, "member_1"),
-    mk("member_h3", "金井 友楽", "代表", "added", ["team_hq"], 2, null, "電気電子工学科", "2年", null),
-    // 開発 — リーダー2人、各リーダーに配下2人。
-    mk("member_d1", "荒木 大地", "オーガナイザー", "added", ["team_dev"], 3, null, "情報工学科", "M1"),
-    mk("member_d2", "阿閉 健", "開発リーダー", "added", ["team_dev"], 4, null, "情報工学科", "3年", null, "member_d1"),
-    mk("member_d3", "池田 学", "メンバー", "added", ["team_dev"], 5, null, "情報工学科", "1年", null, "member_d2"),
-    mk("member_d4", "上田 拓真", "メンバー", "added", ["team_dev"], 6, null, "情報工学科", "2年", null, "member_d2"),
-    mk("member_d5", "遠藤 涼子", "開発リーダー", "added", ["team_dev"], 7, null, "情報工学科", "M1", null, "member_d1"),
-    mk("member_d6", "岡本 亮", "メンバー", "added", ["team_dev"], 8, null, "情報工学科", "2年", null, "member_d5"),
-    mk("member_d7", "加藤 千夏", "メンバー", "invited", ["team_dev"], 9, null, "情報工学科", "1年", null, "member_d5"),
-    // 当日進行 — リーダー2人。大野 は「休み中」(一時離脱) の確認用。
-    mk("member_o1", "久米 宏", "オーガナイザー", "added", ["team_ops"], 10, null, "機械工学科", "3年"),
-    mk("member_o2", "中村 蓮", "進行リーダー", "added", ["team_ops"], 11, null, "経営情報学科", "2年", null, "member_o1"),
-    mk("member_o3", "大野 翼", "メンバー", "on_leave", ["team_ops"], 12, null, "機械工学科", "2年", null, "member_o2"),
-    mk("member_o4", "木下 悠", "メンバー", "added", ["team_ops"], 13, null, "機械工学科", "1年", null, "member_o2"),
-    mk("member_o5", "佐々木 誠", "進行リーダー", "added", ["team_ops"], 14, null, "経営情報学科", "3年", null, "member_o1"),
-    mk("member_o6", "島田 拓", "メンバー", "added", ["team_ops"], 15, null, "機械工学科", "2年", null, "member_o5"),
-    // スポンサー — リーダー配下2人。
-    mk("member_s1", "吉岡 誠一", "オーガナイザー", "added", ["team_sponsor"], 16, null, "経営情報学科", "3年"),
-    mk("member_s2", "前田 直樹", "渉外リーダー", "added", ["team_sponsor"], 17, null, "情報工学科", "2年", null, "member_s1"),
-    mk("member_s3", "松島 花", "メンバー", "invited", ["team_sponsor"], 18, null, "電気電子工学科", "1年", null, "member_s2"),
-    mk("member_s4", "森 健太", "メンバー", "added", ["team_sponsor"], 19, null, "経営情報学科", "2年", null, "member_s2"),
-    // 会場 — リーダー配下2人。
-    mk("member_v1", "清水 洋介", "オーガナイザー", "added", ["team_venue"], 20, null, "建築学科", "3年"),
-    mk("member_2", "佐藤 花子", "会場リーダー", "added", ["team_venue"], 21, null, "建築学科", "2年", null, "member_v1"),
-    mk("member_v3", "田口 涼太", "メンバー", "added", ["team_venue"], 22, null, "建築学科", "1年", null, "member_2"),
-    mk("member_v4", "谷 真央", "メンバー", "added", ["team_venue"], 23, null, "建築学科", "2年", null, "member_2"),
-    // 集客広報 — 班が3つ(広報班はリーダー2人)。各リーダーに配下。
-    mk("member_e1", "白木 彩", "オーガナイザー", "added", ["team_pr"], 24, null, "メディア情報学科", "3年"),
-    mk("member_e2", "石井 里奈", "広報リーダー", "added", ["team_pr"], 25, null, "メディア情報学科", "2年", null, "member_e1"),
-    mk("member_3", "鈴木 一郎", "広報担当", "invited", ["team_pr"], 26, "ichiro@example.com", "メディア情報学科", "1年", null, "member_e2"),
-    mk("member_e4", "藤田 直人", "メンバー", "added", ["team_pr"], 27, null, "メディア情報学科", "1年", null, "member_e2"),
-    mk("member_e5", "中田 桜", "デザインリーダー", "added", ["team_pr"], 28, null, "メディア情報学科", "3年", null, "member_e1"),
-    mk("member_e6", "西村 拓", "メンバー", "added", ["team_pr"], 29, null, "メディア情報学科", "2年", null, "member_e5"),
-    // 組織図の「班」確認用: 広報班の共同リーダー(leaderId が同じチームのリーダー)と、3つ目の SNS 班。
-    mk("member_e7", "村上 千尋", "広報リーダー", "added", ["team_pr"], 30, null, "メディア情報学科", "2年", null, "member_e2"),
-    mk("member_e8", "森本 陽太", "SNSリーダー", "added", ["team_pr"], 31, null, "メディア情報学科", "2年", null, "member_e1"),
-    mk("member_e9", "長谷川 結衣", "メンバー", "invited", ["team_pr"], 32, null, "メディア情報学科", "1年", null, "member_e8"),
-    // ネットワーク — 本番の集客広報と同じ形(position 未設定・役割は roleTitle だけ)の確認用。
-    // リーダー4人に配下は居ない / メンバー3人はオーガナイザーを leaderId に持つ / 役割も役職も無い人。
-    mk("member_n1", "大西 修", "オーガナイザー", "added", ["team_network"], 33, null, "情報工学科", "3年"),
-    mk("member_n2", "片山 美咲", "オーガナイザー", "added", ["team_network"], 34, null, "情報工学科", "3年"),
-    mk("member_n3", "川口 隼", "リーダー", "added", ["team_network"], 35, null, "情報工学科", "2年"),
+    // 本番の運営名簿と同じくらいの量・形(架空の名前): 9 チーム(法人は組織図に出さない)・58 名(採用済み 4 名を含む)・
+    // オーガナイザー 14 / リーダー 14(=班 14)・打診中 5 / 休み中 1 / 未所属 1 / 辞退 1。
+    // 本番はリーダー(上長)がほぼ未設定なので、多くのリーダーは leaderId を持たない。
+    // 統括 7 — オーガナイザー 5(代表・副代表を含む) + メンバー 2。うち 4 人は法人チームも兼任。
+    mk("member_1", "高岡 己太朗", "副代表", "added", ["team_hq", "team_corp"], 0, "kota@developershub.jp", "情報工学科", "3年", ME_ID),
+    mk("member_h2", "黒川 誠", "オーガナイザー", "added", ["team_hq"], 1, null, "情報工学科", "3年", null),
+    mk("member_h3", "金井 友楽", "代表", "added", ["team_hq", "team_corp"], 2, null, "電気電子工学科", "2年", null),
+    mk("member_h4", "三浦 隆", "オーガナイザー", "added", ["team_hq", "team_corp"], 3, null, "経営情報学科", "3年"),
+    mk("member_h5", "原田 綾", "オーガナイザー", "added", ["team_hq", "team_corp"], 4, null, "情報工学科", "M1"),
+    mk("member_h6", "平野 智", "メンバー", "added", ["team_hq"], 5, null, "情報工学科", "2年"),
+    mk("member_h7", "福田 晴", "メンバー", "added", ["team_hq"], 6, null, "経営情報学科", "2年"),
+    // 法人 5 — オーガナイザー 4(統括と兼任) + 法人だけのメンバー 1(組織図には出ない)。
+    mk("member_c1", "星野 正樹", "メンバー", "added", ["team_corp"], 7, null, "経営情報学科", "M2"),
+    // 開発 7 — オーガナイザー 1 / リーダー 2 / メンバー 4(採用済みの 2 人を含む)。
+    mk("member_d1", "荒木 大地", "オーガナイザー", "added", ["team_dev"], 8, null, "情報工学科", "M1"),
+    mk("member_d2", "阿閉 健", "開発リーダー", "added", ["team_dev"], 9, null, "情報工学科", "3年"),
+    mk("member_d3", "池田 学", "メンバー", "added", ["team_dev"], 10, null, "情報工学科", "1年", null, "member_d2"),
+    mk("member_d4", "上田 拓真", "メンバー", "added", ["team_dev"], 11, null, "情報工学科", "2年", null, "member_d2"),
+    mk("member_d5", "遠藤 涼子", "インフラリーダー", "added", ["team_dev"], 12, null, "情報工学科", "M1"),
+    // 当日進行 8 — オーガナイザー 1 / リーダー 4 / メンバー 3(休み中 1・アカウントあり 2)。
+    mk("member_o1", "久米 宏", "オーガナイザー", "added", ["team_ops"], 13, null, "機械工学科", "3年"),
+    mk("member_o2", "中村 蓮", "進行リーダー", "added", ["team_ops"], 14, null, "経営情報学科", "2年"),
+    mk("member_o3", "大野 翼", "メンバー", "on_leave", ["team_ops"], 15, null, "機械工学科", "2年", null, "member_o2"),
+    // 高橋・渡辺 はアカウント (メール名簿) あり: 「このイベントに招待」の候補になる確認用。
+    mk("member_o4", "高橋 文人", "メンバー", "added", ["team_ops"], 16, null, "機械工学科", "1年", "usr_frank", "member_o2"),
+    mk("member_o6", "渡辺 花", "メンバー", "added", ["team_ops"], 17, null, "機械工学科", "2年", "usr_hana", "member_o5"),
+    mk("member_o5", "佐々木 誠", "受付リーダー", "added", ["team_ops"], 18, null, "経営情報学科", "3年"),
+    mk("member_o7", "安田 光", "誘導リーダー", "added", ["team_ops"], 19, null, "機械工学科", "2年"),
+    mk("member_o8", "山口 千里", "配信リーダー", "added", ["team_ops"], 20, null, "電気電子工学科", "2年"),
+    // スポンサー 10 — オーガナイザー 1 / リーダー 2 / メンバー 7。
+    mk("member_s1", "吉岡 誠一", "オーガナイザー", "added", ["team_sponsor"], 21, null, "経営情報学科", "3年"),
+    mk("member_s2", "前田 直樹", "渉外リーダー", "added", ["team_sponsor"], 22, null, "情報工学科", "2年"),
+    mk("member_s3", "松島 花", "メンバー", "invited", ["team_sponsor"], 23, null, "電気電子工学科", "1年", null, "member_s2"),
+    mk("member_s4", "森 健太", "メンバー", "added", ["team_sponsor"], 24, null, "経営情報学科", "2年", null, "member_s2"),
+    mk("member_s5", "今井 美穂", "企画リーダー", "added", ["team_sponsor"], 25, null, "経営情報学科", "2年"),
+    mk("member_s6", "内田 康平", "メンバー", "added", ["team_sponsor"], 26, null, "経営情報学科", "1年", null, "member_s5"),
+    mk("member_s7", "太田 早紀", "メンバー", "added", ["team_sponsor"], 27, null, "情報工学科", "1年", null, "member_s5"),
+    mk("member_s8", "菊地 隼人", "メンバー", "added", ["team_sponsor"], 28, null, "電気電子工学科", "2年"),
+    mk("member_s9", "工藤 茜", "メンバー", "added", ["team_sponsor"], 29, null, "経営情報学科", "1年"),
+    mk("member_s10", "近藤 勇気", "メンバー", "added", ["team_sponsor"], 30, null, "機械工学科", "2年"),
+    // 会場 4 — オーガナイザー 1 + メンバー 3(採用済みの 1 人を含む)。リーダー無し。
+    mk("member_v1", "清水 洋介", "オーガナイザー", "added", ["team_venue"], 31, null, "建築学科", "3年"),
+    mk("member_2", "佐藤 花子", "会場担当", "added", ["team_venue"], 32, null, "建築学科", "2年", null, "member_v1"),
+    mk("member_v3", "田口 涼太", "メンバー", "added", ["team_venue"], 33, null, "建築学科", "1年", null, "member_v1"),
+    // ネットワーク 3 — オーガナイザー 1 / リーダー 2(上長が設定済みは 1 人だけ)。
+    mk("member_n1", "大西 修", "オーガナイザー", "added", ["team_network"], 34, null, "情報工学科", "3年"),
+    mk("member_n3", "川口 隼", "リーダー", "added", ["team_network"], 35, null, "情報工学科", "2年", null, "member_n1"),
     mk("member_n4", "北村 楓", "リーダー", "added", ["team_network"], 36, null, "電気電子工学科", "2年"),
-    mk("member_n5", "久保 蒼", "リーダー", "added", ["team_network"], 37, null, "情報工学科", "2年"),
-    mk("member_n6", "小松 遥", "リーダー", "added", ["team_network"], 38, null, "電気電子工学科", "2年"),
-    mk("member_n7", "斉藤 湊", "メンバー", "added", ["team_network"], 39, null, "情報工学科", "1年", null, "member_n1"),
-    mk("member_n8", "坂本 杏", "メンバー", "added", ["team_network"], 40, null, "情報工学科", "1年", null, "member_n1"),
-    mk("member_n9", "杉山 翔", "メンバー", "invited", ["team_network"], 41, null, "情報工学科", "1年", null, "member_n1"),
-    mk("member_n10", "関 美月", "メンバー", "added", ["team_network"], 42, null, "電気電子工学科", "1年"),
-    mk("member_n11", "高木 陸斗", null, "added", ["team_network"], 43, null, "情報工学科", "1年"),
-    mk("member_n12", "竹内 心", null, "added", ["team_network"], 44, null, "情報工学科", "1年"),
-    mk("member_n13", "千葉 悠真", null, "added", ["team_network"], 45, null, "電気電子工学科", "1年"),
-    mk("member_n14", "土屋 七海", null, "added", ["team_network"], 46, null, "電気電子工学科", "1年"),
+    // 法務会計 2 — オーガナイザー 2 だけ。
+    mk("member_l1", "酒井 理恵", "オーガナイザー", "added", ["team_legal"], 37, null, "経営情報学科", "3年"),
+    mk("member_l2", "柴田 悟", "オーガナイザー", "invited", ["team_legal"], 38, null, "経営情報学科", "M1"),
+    // 集客広報 14 — オーガナイザー 2 人: 組織図でチームの中が 2 グループに横に分かれ、
+    // 各グループの下に自分の班が横に並ぶ(白木 → 広報班・デザイン班 / 岡田 → SNS班・LP班)。
+    mk("member_e1", "白木 彩", "オーガナイザー", "added", ["team_pr"], 39, null, "メディア情報学科", "3年"),
+    mk("member_e10", "岡田 真琴", "オーガナイザー", "added", ["team_pr"], 40, null, "メディア情報学科", "3年"),
+    mk("member_e2", "石井 里奈", "広報リーダー", "added", ["team_pr"], 41, null, "メディア情報学科", "2年", null, "member_e1"),
+    mk("member_3", "鈴木 一郎", "広報担当", "invited", ["team_pr"], 42, "ichiro@example.com", "メディア情報学科", "1年", null, "member_e2"),
+    mk("member_e4", "藤田 直人", "メンバー", "added", ["team_pr"], 43, null, "メディア情報学科", "1年", null, "member_e2"),
+    mk("member_e7", "村上 千尋", "メンバー", "added", ["team_pr"], 44, null, "メディア情報学科", "2年", null, "member_e2"),
+    mk("member_e5", "中田 桜", "デザインリーダー", "added", ["team_pr"], 45, null, "メディア情報学科", "3年", null, "member_e1"),
+    mk("member_e6", "西村 拓", "メンバー", "added", ["team_pr"], 46, null, "メディア情報学科", "2年", null, "member_e5"),
+    mk("member_e13", "宮本 楓", "メンバー", "added", ["team_pr"], 47, null, "メディア情報学科", "1年", null, "member_e5"),
+    mk("member_e8", "森本 陽太", "SNSリーダー", "added", ["team_pr"], 48, null, "メディア情報学科", "2年", null, "member_e10"),
+    mk("member_e9", "長谷川 結衣", "メンバー", "invited", ["team_pr"], 49, null, "メディア情報学科", "1年", null, "member_e8"),
+    mk("member_e11", "小野 葵", "LPリーダー", "added", ["team_pr"], 50, null, "メディア情報学科", "2年", null, "member_e10"),
+    mk("member_e12", "松井 陽", "メンバー", "added", ["team_pr"], 51, null, "メディア情報学科", "1年", null, "member_e11"),
     // 辞退 — 名簿一覧では既定で隠れ、辞退者フィルタでのみ表示される確認用。
-    mk("member_5", "山田 三郎", "デザイン", "declined", [], 47),
+    mk("member_5", "山田 三郎", "デザイン", "declined", [], 52),
     // チーム未割り当て(未所属)のメンバー — 「未所属」を擬似チームにせず控えめに扱うUIの確認用。
-    mk("member_6", "田村 未", "メンバー", "invited", [], 48, null, "情報工学科", "1年"),
+    mk("member_6", "田村 未", "メンバー", "invited", [], 53, null, "情報工学科", "1年"),
   ];
 
-  // ネットワークは本番と同じく役職(position)未設定。最後の2人だけ position=member。
+  // 運営メンバー per event: 名簿とチームは全体で 1 つ。イベントはそこから運営メンバーと班を選ぶ。
+  // evt_1 (北陸ITカンファレンス 2026) = 法人チーム以外の 7 班とその全員、evt_3 (Hackit 秋) = 開発と
+  // 集客広報の 2 班と 7 人だけ、evt_2 (運営定例) = まだ誰も選んでいない。
+  const eventStaff = new Map<string, { people: Set<string>; teams: Set<string> }>();
+  const staffOf = (eventId: string) => {
+    let s = eventStaff.get(eventId);
+    if (!s) eventStaff.set(eventId, (s = { people: new Set(), teams: new Set() }));
+    return s;
+  };
+  {
+    const conf = staffOf("evt_1");
+    for (const t of teams) if (t.id !== "team_corp") conf.teams.add(t.id);
+    for (const m of members) if (m.teamIds.length === 0 || m.teamIds.some((t) => conf.teams.has(t))) conf.people.add(m.id);
+    const hack = staffOf("evt_3");
+    for (const t of ["team_dev", "team_pr"]) hack.teams.add(t);
+    for (const id of ["member_1", "member_d1", "member_d2", "member_d3", "member_e1", "member_e5", "member_e6"]) hack.people.add(id);
+  }
+  const staffJson = (eventId: string) => {
+    const s = staffOf(eventId);
+    return { eventId, personIds: [...s.people].sort(), teamIds: [...s.teams].sort() };
+  };
+  const enroll = (eventId: unknown, personId: string): void => {
+    if (typeof eventId === "string" && eventId !== "") staffOf(eventId).people.add(personId);
+  };
+
+  // 本番と同じく、役職(position)を明示していない人が多い(役割の文言から推定される)。
   for (const mem of members) {
-    if (!mem.id.startsWith("member_n")) continue;
-    mem.position = mem.id === "member_n13" || mem.id === "member_n14" ? "member" : null;
+    if (/^member_(n|l|s[5-9]|s10|o[78]|h[4-7]|c)/.test(mem.id)) mem.position = null;
   }
 
   // フリガナ(読み仮名)の seed。参加届からの流入を模して 姓/名 の分割カナを各メンバーへ付与し、
@@ -4488,27 +4666,42 @@ function createMembersStore() {
     member_1: ["たかおか", "こたろう"],
     member_h2: ["くろかわ", "まこと"],
     member_h3: ["かない", "りょう"],
+    member_h4: ["みうら", "たかし"],
+    member_h5: ["はらだ", "あや"],
+    member_h6: ["ひらの", "さとし"],
+    member_h7: ["ふくだ", "はる"],
+    member_c1: ["ほしの", "まさき"],
     member_d1: ["あらき", "だいち"],
     member_d2: ["あとじ", "けん"],
     member_d3: ["いけだ", "まなぶ"],
     member_d4: ["うえだ", "たくま"],
     member_d5: ["えんどう", "りょうこ"],
-    member_d6: ["おかもと", "りょう"],
-    member_d7: ["かとう", "ちなつ"],
     member_o1: ["くめ", "ひろし"],
     member_o2: ["なかむら", "れん"],
     member_o3: ["おおの", "つばさ"],
-    member_o4: ["きのした", "ゆう"],
+    member_o4: ["たかはし", "ふみと"],
     member_o5: ["ささき", "まこと"],
-    member_o6: ["しまだ", "たく"],
+    member_o6: ["わたなべ", "はな"],
+    member_o7: ["やすだ", "ひかる"],
+    member_o8: ["やまぐち", "ちさと"],
     member_s1: ["よしおか", "せいいち"],
     member_s2: ["まえだ", "なおき"],
     member_s3: ["まつしま", "はな"],
     member_s4: ["もり", "けんた"],
+    member_s5: ["いまい", "みほ"],
+    member_s6: ["うちだ", "こうへい"],
+    member_s7: ["おおた", "さき"],
+    member_s8: ["きくち", "はやと"],
+    member_s9: ["くどう", "あかね"],
+    member_s10: ["こんどう", "ゆうき"],
     member_v1: ["しみず", "ようすけ"],
     member_2: ["さとう", "はなこ"],
     member_v3: ["たぐち", "りょうた"],
-    member_v4: ["たに", "まお"],
+    member_n1: ["おおにし", "おさむ"],
+    member_n3: ["かわぐち", "しゅん"],
+    member_n4: ["きたむら", "かえで"],
+    member_l1: ["さかい", "りえ"],
+    member_l2: ["しばた", "さとる"],
     member_e1: ["しらき", "あや"],
     member_e2: ["いしい", "りな"],
     member_3: ["すずき", "いちろう"],
@@ -4518,6 +4711,10 @@ function createMembersStore() {
     member_e7: ["むらかみ", "ちひろ"],
     member_e8: ["もりもと", "ようた"],
     member_e9: ["はせがわ", "ゆい"],
+    member_e10: ["おかだ", "まこと"],
+    member_e11: ["おの", "あおい"],
+    member_e12: ["まつい", "よう"],
+    member_e13: ["みやもと", "かえで"],
     member_5: ["やまだ", "さぶろう"],
     member_6: ["たむら", "み"],
   };
@@ -4584,7 +4781,7 @@ function createMembersStore() {
     },
     {
       // 未処理・招待中に該当なし → 「追加する」で新規追加フローを確認できる。
-      id: "part_seed_2", orgId: ORG, memberId: null, name: "田中 実", normalizedName: "田中実",
+      id: "part_seed_2", orgId: ORG, memberId: null, name: "田中 実", normalizedName: "田中実", eventId: "evt_2",
       lastName: "田中", firstName: "実", nameKana: "たなか みのる", lastNameKana: "たなか", firstNameKana: "みのる",
       nameRomaji: "Tanaka Minoru", lastNameRomaji: "Tanaka", firstNameRomaji: "Minoru",
       grade: "2", department: "電気電子工学科", rosterNumber: "2EE1-15", studentNumber: "1401123", contact: "tanaka@school.ac.jp", phone: "080-3333-4444",
@@ -4797,6 +4994,7 @@ function createMembersStore() {
       a.stage = "hired";
       a.memberId = memberId;
       bump(a);
+      enroll(body?.eventId, memberId);
       hrEvent(a.id, "joined", from, "hired", body?.memberId ? "既存の名簿に紐付け" : "名簿に新規追加", nowIso());
       return json({ applicant: { ...a }, memberId });
     }
@@ -4838,6 +5036,7 @@ function createMembersStore() {
       const created = mk(nid("member"), a.name, "メンバー", "added", placeTeams ?? (a.desiredTeamId ? [a.desiredTeamId] : []), members.length, a.email, a.department, a.grade, issued?.identityUserId ?? null, placeLeader);
       members.push(created);
       memberId = created.id;
+      enroll(req.eventId, memberId);
     }
     const from = a.stage;
     a.stage = hrResultValues.DECISION_STAGE[req.decision];
@@ -4885,11 +5084,51 @@ function createMembersStore() {
       return json({ teams: teams.map((t) => ({ ...t })), myTeamIds: [...(me?.teamIds ?? [])] });
     }
 
+    // 運営メンバー per event (member-service と同じ形: id の一覧だけ・入れる/外すは冪等)。
+    let ev = /^\/api\/v1\/members\/events\/([^/]+)\/staff$/.exec(pathname);
+    if (ev && method === "GET") return json(staffJson(decodeURIComponent(ev[1]!)));
+    ev = /^\/api\/v1\/members\/events\/([^/]+)\/(people|teams)\/([^/]+)$/.exec(pathname);
+    if (ev && (method === "PUT" || method === "DELETE")) {
+      const eventId = decodeURIComponent(ev[1]!);
+      const id = decodeURIComponent(ev[3]!);
+      const isPerson = ev[2] === "people";
+      if (method === "PUT" && !(isPerson ? members.some((x) => x.id === id) : teams.some((x) => x.id === id))) {
+        return notFound(`${method} ${pathname}`);
+      }
+      const set = isPerson ? staffOf(eventId).people : staffOf(eventId).teams;
+      if (method === "PUT") set.add(id);
+      else set.delete(id);
+      return json(staffJson(eventId));
+    }
+    // このイベントに招待 (member-service と同じ: アカウントのある人だけ・すぐ入る・本人へ通知)。
+    ev = /^\/api\/v1\/members\/events\/([^/]+)\/invitations$/.exec(pathname);
+    if (ev && method === "POST") {
+      const eventId = decodeURIComponent(ev[1]!);
+      const mem = members.find((x) => x.id === body?.personId);
+      if (!mem) return notFound(`${method} ${pathname}`);
+      if (!mem.identityUserId) {
+        return json({ error: { code: "VALIDATION_FAILED", message: "アカウントの無い人は招待できません。参加届から入ってもらってください", retryable: false } }, 400);
+      }
+      if (staffOf(eventId).people.has(mem.id)) {
+        return json({ error: { code: "MEMBER_EVENT_ALREADY_STAFF", message: "すでにこのイベントの運営メンバーです", retryable: false } }, 409);
+      }
+      staffOf(eventId).people.add(mem.id);
+      const title = (typeof body?.eventTitle === "string" && body.eventTitle.trim()) || "イベント";
+      // デモは 1 人で見るので、招待された本人宛ての通知をこの受信箱にも出して文面を確認できるようにする。
+      NOTIFICATIONS.unshift({
+        id: nid("ntf"), type: "member.event_invited", title: `「${title}」の運営に招待されました`,
+        body: `「${title}」の運営メンバーに追加されました。開いてイベントを確認してください。（デモ: ${mem.name}さん宛ての通知）`,
+        readAt: null, createdAt: new Date().toISOString(), resourceType: "event", resourceId: eventId,
+      });
+      return json({ staff: staffJson(eventId), notified: true });
+    }
+
     // teams
     if (method === "POST" && pathname === "/api/v1/members/teams") {
       const name = String(body?.name ?? "");
       const t: DemoTeam = { id: nid("team"), key: slug(body?.key ?? name) || `team-${teams.length + 1}`, name, color: body?.color ?? null, description: body?.description ?? null };
       teams.push(t);
+      if (typeof body?.eventId === "string" && body.eventId) staffOf(body.eventId).teams.add(t.id);
       return json(t, 201);
     }
     let m = /^\/api\/v1\/members\/teams\/([^/]+)$/.exec(pathname);
@@ -4906,6 +5145,7 @@ function createMembersStore() {
       if (method === "DELETE") {
         teams.splice(teams.indexOf(t), 1);
         for (const mem of members) mem.teamIds = mem.teamIds.filter((id) => id !== t.id);
+        for (const st of eventStaff.values()) st.teams.delete(t.id);
         return json({ ok: true });
       }
     }
@@ -4939,6 +5179,7 @@ function createMembersStore() {
         createdAt: isoNow(), updatedAt: isoNow(),
       };
       members.push(mem);
+      enroll(body?.eventId, mem.id);
       return json(mem, 201);
     }
     // reverse lookup: member linked to an identity user (offboarding fan-out, #1/#2).
@@ -5043,12 +5284,17 @@ function createMembersStore() {
         contact: body?.contact ?? null,
         schoolEmail: profile.schoolEmail ?? "", gmail: profile.gmail ?? "",
         desiredTeamId: body?.desiredTeamId ?? null,
+        eventId: typeof body?.eventId === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(body.eventId) ? body.eventId : null,
         position: memberValues.isMemberPosition(body?.position) ? body.position : null,
         status: "submitted", matchKind: existing?.matchKind ?? "created_new", reviewState: existing?.reviewState ?? "pending",
         submittedBy: ME_ID, submittedAt: isoNow(), createdAt: existing?.createdAt ?? isoNow(), updatedAt: isoNow(),
       };
       if (existing) participations[participations.indexOf(existing)] = participation;
       else participations.unshift(participation);
+      // 反映済みの人の再提出 (別のイベントへの参加届) は、そのイベントの運営メンバーにだけ入れる。
+      if (participation.reviewState === "added" && participation.memberId && participation.eventId) {
+        enroll(participation.eventId, participation.memberId);
+      }
       return { participation };
     };
 
@@ -5108,6 +5354,8 @@ function createMembersStore() {
       const p = participations.find((x) => x.id === decodeURIComponent(resMatch[1]!));
       if (!p) return json({ error: { code: "MEMBER_PARTICIPATION_NOT_FOUND", message: "not found", retryable: false } }, 404);
       const action = body?.action;
+      // 省略 = この参加届を出したイベント (実サーバと同じ)。null = どこにも入れない。
+      const resolveEventId = body?.eventId === undefined ? p.eventId : body.eventId;
       if (action === "skip") {
         p.reviewState = "skipped"; p.memberId = null; p.updatedAt = isoNow();
         return json({ participation: { ...p }, member: null });
@@ -5133,6 +5381,7 @@ function createMembersStore() {
         }
         mem.version += 1; mem.updatedAt = isoNow();
         p.memberId = mem.id; p.matchKind = "linked_existing"; p.reviewState = "added"; p.updatedAt = isoNow();
+        enroll(resolveEventId, mem.id);
         return json({ participation: { ...p }, member: { ...mem, teamIds: [...mem.teamIds] } });
       }
       if (action === "create") {
@@ -5144,6 +5393,7 @@ function createMembersStore() {
           sortOrder: (members.length + 1) * 1024, version: 1, createdAt: isoNow(), updatedAt: isoNow(),
         };
         members.push(created);
+        enroll(resolveEventId, created.id);
         p.memberId = created.id; p.matchKind = "created_new"; p.reviewState = "added"; p.updatedAt = isoNow();
         return json({ participation: { ...p }, member: { ...created, teamIds: [...created.teamIds] } });
       }
@@ -5682,6 +5932,7 @@ type DemoTicketType = {
   dayLabel: string;
   maxPerOrder: number;
   active: boolean;
+  openRegistration: boolean;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
@@ -5735,6 +5986,7 @@ function validDemoTicketType(input: Record<string, unknown>, partial: boolean): 
   if (has("dayLabel") && (typeof input.dayLabel !== "string" || input.dayLabel.trim().length > 30)) return "dayLabel";
   if (has("maxPerOrder") && (!isInt(input.maxPerOrder) || input.maxPerOrder < 1 || input.maxPerOrder > 20)) return "maxPerOrder";
   if (has("active") && typeof input.active !== "boolean") return "active";
+  if (has("openRegistration") && typeof input.openRegistration !== "boolean") return "openRegistration";
   return null;
 }
 
@@ -5800,13 +6052,28 @@ function createLpTicketsStore() {
     dayLabel: string,
     maxPerOrder: number,
     sortOrder: number,
-  ): DemoTicketType => ({ id, name, description, priceJpy, capacity, dayLabel, maxPerOrder, active: true, sortOrder, createdAt: t0, updatedAt: t0 });
+    openRegistration = false,
+  ): DemoTicketType => ({
+    id,
+    name,
+    description,
+    priceJpy,
+    capacity,
+    dayLabel,
+    maxPerOrder,
+    active: true,
+    openRegistration,
+    sortOrder,
+    createdAt: t0,
+    updatedAt: t0,
+  });
   const types: DemoTicketType[] = [
     tt("tt_general_d1", "一般", "社会人・一般の方", 3000, 200, D1, 10, 0),
     tt("tt_student_d1", "学生", "学生証を当日ご提示ください", 1000, 100, D1, 10, 1),
     tt("tt_general_d2", "一般", "社会人・一般の方", 3000, 200, D2, 10, 2),
     tt("tt_student_d2", "学生", "学生証を当日ご提示ください", 1000, 100, D2, 10, 3),
     tt("tt_invite", "招待", "登壇者・スポンサー向け（両日）", 0, null, "", 5, 4),
+    tt("tt_signup", "オンライン視聴", "配信の視聴（無料・クーポン不要）", 0, 500, "", 1, 5, true),
   ];
   const seedOrders: [string, [string, number][], string, DemoTicketOrderStatus, string, string, string][] = [
     // [id, [[typeId, 枚数]...], buyer, status, createdAt, 所属, 参加区分]
@@ -5970,6 +6237,8 @@ function createLpTicketsStore() {
     if (method === "POST" && pathname === "/api/v1/lp/tickets/types") {
       const bad = validDemoTicketType(req, false);
       if (bad) return problem("VALIDATION_FAILED", `券種の入力が正しくありません（${bad}）`, 400);
+      if (req.openRegistration === true && req.priceJpy !== 0)
+        return problem("VALIDATION_FAILED", "無料参加登録は 0 円の券種だけに設定できます", 400);
       const now = new Date().toISOString();
       const created: DemoTicketType = {
         id: `tt_${Math.random().toString(36).slice(2, 10)}`,
@@ -5980,6 +6249,7 @@ function createLpTicketsStore() {
         dayLabel: typeof req.dayLabel === "string" ? req.dayLabel.trim() : "",
         maxPerOrder: typeof req.maxPerOrder === "number" ? req.maxPerOrder : 10,
         active: typeof req.active === "boolean" ? req.active : true,
+        openRegistration: req.openRegistration === true,
         sortOrder: types.length,
         createdAt: now,
         updatedAt: now,
@@ -5994,6 +6264,9 @@ function createLpTicketsStore() {
       if (!t) return problem("NOT_FOUND", "その券種は見つかりません", 404);
       const bad = validDemoTicketType(req, true);
       if (bad) return problem("VALIDATION_FAILED", `券種の入力が正しくありません（${bad}）`, 400);
+      const nextPrice = typeof req.priceJpy === "number" ? req.priceJpy : t.priceJpy;
+      const nextOpen = typeof req.openRegistration === "boolean" ? req.openRegistration : t.openRegistration;
+      if (nextOpen && nextPrice !== 0) return problem("VALIDATION_FAILED", "無料参加登録は 0 円の券種だけに設定できます", 400);
       if (typeof req.name === "string") t.name = req.name.trim();
       if (typeof req.description === "string") t.description = req.description.trim();
       if (typeof req.priceJpy === "number") t.priceJpy = req.priceJpy;
@@ -6001,6 +6274,7 @@ function createLpTicketsStore() {
       if (typeof req.dayLabel === "string") t.dayLabel = req.dayLabel.trim();
       if (typeof req.maxPerOrder === "number") t.maxPerOrder = req.maxPerOrder;
       if (typeof req.active === "boolean") t.active = req.active;
+      if (typeof req.openRegistration === "boolean") t.openRegistration = req.openRegistration;
       t.updatedAt = new Date().toISOString();
       return json(summary(t));
     }
@@ -6429,6 +6703,18 @@ function createGoalsStore(
       const res: goalValues.ListGoalsResponse = { month: m, teams: teams(), goals: rows.filter((r) => r.month === m).map(toGoal) };
       return json(res);
     }
+    if (pathname === "/api/v1/members/sponsor/goals" && method === "GET") {
+      const to = url.searchParams.get("to") ?? month;
+      const from = url.searchParams.get("from") ?? goalValues.shiftMonth(to, -5);
+      const res: goalValues.SponsorTabResponse = {
+        months: goalValues.monthsBetween(from, to).map((m) => {
+          const a = actuals("", m);
+          const counts = Object.fromEntries(goalValues.SPONSOR_TAB_METRICS.map((k) => [k, a[k] ?? 0]));
+          return goalValues.sponsorTabMonthOf(m, rows.filter((r) => r.month === m).flatMap((r) => r.kpis), counts);
+        }),
+      };
+      return json(res);
+    }
     const hit = /^\/api\/v1\/members\/goals\/([^/]+)\/(\d{4}-\d{2})$/.exec(pathname);
     if (!hit) return null;
     const [, teamId, m] = hit as unknown as [string, string, string];
@@ -6445,7 +6731,7 @@ function createGoalsStore(
     if (i < 0) rows.push(next); else rows[i] = next;
     return json(toGoal(next));
   }
-  return { handle, sponsorGoals: () => goalValues.sponsorGoalsOf(rows) };
+  return { handle };
 }
 
 // ── スポンサー (member-service /members/sponsor/* の demo) ──────────────────────
@@ -6465,7 +6751,7 @@ function demoCardSvg(company: string, person: string, title: string, accent: str
     `<circle cx="790" cy="150" r="56" fill="${accent}" opacity="0.85"/></svg>`;
 }
 
-function createSponsorStore(me: () => { id: string; displayName: string }, sponsorGoals: () => sponsorValues.MonthlyGoal[]) {
+function createSponsorStore(me: () => { id: string; displayName: string }) {
   // 常に過去 (今日の分も 30 分前) にして、新しく登録した名刺が先頭に来るようにする。
   const at = (daysAgo: number): string => new Date(Date.now() - daysAgo * 86_400_000 - 30 * 60_000).toISOString();
   const enc = new TextEncoder();
@@ -6647,7 +6933,6 @@ function createSponsorStore(me: () => { id: string; displayName: string }, spons
     const mailHit = mailDemo.handle(method, pathname, body);
     if (mailHit) return mailHit;
     if (pathname.startsWith("/api/v1/members/sponsor/leads")) return handleLeads(method, pathname, body, now);
-    if (pathname === "/api/v1/members/sponsor/goals" && method === "GET") return json({ goals: sponsorGoals() });
     if (pathname === "/api/v1/members/sponsor/cards") {
       if (method === "GET") return json({ cards: [...cards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => ({ ...c })) });
       if (method === "POST") {
@@ -6746,6 +7031,8 @@ export function createDemoFetch(): typeof fetch {
   const driveGoogleStore = createDriveGoogleDemoStore();
   // カレンダー > ミーティング (fake Meet links; nothing reaches Google).
   const meetingsStore = createMeetingsDemoStore();
+  // 定例 Meeting: カレンダーの繰り返しミーティングに Drive の議事録・資料 (demo はダミー) を紐付ける。
+  const teireiStore = createTeireiDemoStore(() => meetingsStore.list(), () => currentMe().user);
   // Mutable 運営メンバー store (teams + members CRUD persists for the session).
   const membersStore = createMembersStore();
   // 人事 > 面談申し込みフォーム (回答は上の人事 demo の POST /applicants を通して応募者になる)。
@@ -6787,8 +7074,9 @@ export function createDemoFetch(): typeof fetch {
   const lpSponsorStore = createDemoLpSponsorStore((import.meta.env.VITE_LP_PUBLIC_URL as string | undefined) || DEMO_LP_URL);
   // スポンサー: 名刺 (写真は生バイトで受けて、そのまま返す)。
   const accountingStore = createAccountingStore(() => currentMe().user);
+  const slackBotStore = createSlackBotDemoStore(() => currentMe().user);
   const goalsStore = createGoalsStore(() => currentMe().user, () => membersStore.listTeams(), (m) => sponsorStore.actuals(m));
-  const sponsorStore = createSponsorStore(() => currentMe().user, goalsStore.sponsorGoals);
+  const sponsorStore = createSponsorStore(() => currentMe().user);
   // LP 公開設定（下書き・本番反映）。本番の release は上の 3 つの store が正本。
   const lpSiteConfigStore = createLpSiteConfigStore({
     publish: lpStore.publish,
@@ -6913,7 +7201,7 @@ export function createDemoFetch(): typeof fetch {
         if (!perms.includes("members:onboard_mail") || !perms.includes("hr:write")) {
           return problem("FORBIDDEN", "permission denied: hr:write + members:onboard_mail", 403);
         }
-        const req = (parsedBody ?? {}) as { decision?: unknown; reason?: unknown; includeReasonInMail?: unknown; localPart?: unknown; teamIds?: unknown; leaderId?: unknown };
+        const req = (parsedBody ?? {}) as { decision?: unknown; reason?: unknown; includeReasonInMail?: unknown; localPart?: unknown; teamIds?: unknown; leaderId?: unknown; eventId?: unknown };
         if (!hrResultValues.isInterviewDecision(req.decision)) return problem("VALIDATION_FAILED", "合否を選んでください", 400, [{ field: "decision", reason: "invalid" }]);
         const reason = typeof req.reason === "string" ? req.reason.trim() : "";
         if (!reason) return problem("VALIDATION_FAILED", "理由を入力してください", 400, [{ field: "reason", reason: "required" }]);
@@ -6930,6 +7218,7 @@ export function createDemoFetch(): typeof fetch {
             includeReasonInMail: req.includeReasonInMail === true,
             ...(Array.isArray(req.teamIds) ? { teamIds: req.teamIds.filter((t): t is string => typeof t === "string") } : {}),
             ...(typeof req.leaderId === "string" ? { leaderId: req.leaderId } : {}),
+            ...(typeof req.eventId === "string" ? { eventId: req.eventId } : {}),
           },
           (displayName) => {
             const made = roster.onboard(localPart, displayName);
@@ -6979,6 +7268,10 @@ export function createDemoFetch(): typeof fetch {
     const hrFormHit = await hrInterviewFormStore.handle(method, url.pathname, url, parsedBody);
     if (hrFormHit) return hrFormHit;
 
+    // スポンサーの目標タブ (/members/sponsor/goals) も目標管理の KPI から作るので先に見る。
+    const goalsHit = goalsStore.handle(method, url.pathname, url, parsedBody);
+    if (goalsHit) return goalsHit;
+
     const sponsorHit = await sponsorStore.handle(method, url.pathname, parsedBody, init?.body, new Headers(init?.headers));
     if (sponsorHit) return sponsorHit;
 
@@ -6992,11 +7285,12 @@ export function createDemoFetch(): typeof fetch {
       }
       if (res) return res;
     }
+    const slackBotHit = slackBotStore.handle(method, url.pathname, parsedBody);
+    if (slackBotHit) return slackBotHit;
+    const teireiHit = teireiStore.handle(method, url.pathname, parsedBody);
+    if (teireiHit) return teireiHit;
     const accountingHit = accountingStore.handle(method, url.pathname, parsedBody);
     if (accountingHit) return accountingHit;
-
-    const goalsHit = goalsStore.handle(method, url.pathname, url, parsedBody);
-    if (goalsHit) return goalsHit;
 
     const hit =
       roster.handle(method, url.pathname, url, parsedBody) ??

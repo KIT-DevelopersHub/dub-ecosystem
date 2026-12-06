@@ -33,6 +33,7 @@ export function validateCreateTaskRequest(body: unknown): task.CreateTaskRequest
   if (!body.assigneeId && !body.assigneeTeamId) {
     c.add("assigneeId", "required", "assigneeId or assigneeTeamId is required");
   }
+  checkNullableString(c, "requesterId", body.requesterId);
   if (body.dueAt !== undefined && !isString(body.dueAt)) {
     c.add("dueAt", "invalid_type", "dueAt must be an ISO8601 string");
   }
@@ -64,6 +65,7 @@ export function validateUpdateTaskRequest(body: unknown): task.UpdateTaskRequest
   if (body.assigneeId === null && body.assigneeTeamId === null) {
     c.add("assigneeId", "required", "assigneeId or assigneeTeamId is required");
   }
+  checkNullableString(c, "requesterId", body.requesterId);
   checkNullableString(c, "dueAt", body.dueAt);
 
   c.throwIfInvalid();

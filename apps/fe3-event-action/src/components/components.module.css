@@ -121,6 +121,33 @@
   min-width: 0;
   color: var(--dub-color-text-primary);
 }
+.actionCard {
+  position: relative;
+}
+.actionOpen {
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+/* Stretch the title button over the card so the whole row opens the action. */
+.actionOpen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.actionOpen:focus-visible {
+  outline: none;
+}
+.actionOpen:focus-visible::after {
+  outline: 2px solid var(--dub-color-border-focus);
+  outline-offset: 2px;
+}
+.actionCardExtra {
+  position: relative;
+  z-index: 1;
+}
 .spacer {
   flex: 1;
 }
@@ -670,6 +697,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--dub-space-2);
+}
+.appToggleList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-2);
+}
+.appToggleRow {
+  padding: var(--dub-space-2) var(--dub-space-3);
+  border-radius: var(--dub-radius-md);
+  border: 1px solid var(--dub-color-border-default);
 }
 /* AI のまとめ (シェルの AI パネル内の版): 枠なしで縦に積む。 */
 .aiSummary {
