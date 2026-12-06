@@ -739,7 +739,7 @@ components:
     AppId:
       type: string
       description: Canonical launcher app id (@dub/types appRegistry.APP_IDS).
-      enum: [events, tasks, calendar, notifications, chat, mail, usage, members, participation, driveshare, lp, admin, commander, hr, sponsor, goals, accounting, slackbot]
+      enum: [events, tasks, calendar, notifications, chat, mail, usage, members, participation, driveshare, lp, admin, commander, hr, sponsor, goals, accounting, slackbot, teirei]
     EventAppsResponse:
       type: object
       required: [eventId, enabledApps, customized, updatedAt]
