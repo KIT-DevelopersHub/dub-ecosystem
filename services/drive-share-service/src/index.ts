@@ -27,6 +27,8 @@ import { importTokenKey } from "./google/crypto";
 import { mockForced, parseConfig, type Env } from "./env";
 import { buildAttendanceService, buildGoogleLinkService, buildMeetingsService, buildRoleFollowService, kickMeetingSync } from "./meetings-wiring";
 import { MeetingSyncDO } from "./meeting-sync-do";
+import { createGoogleDocsClient, createMockDocsClient, type DocsClient } from "./docs-client";
+import { createD1TeireiStore, createTeireiService } from "./teirei-service";
 
 /** Pick the Drive client: real when an account is available (connected from Drive共有 > 設定, or
  *  the secret token), mock otherwise or when DRIVESHARE_MOCK forces it. */
@@ -105,7 +107,24 @@ async function buildApp(env: Env, reqCtx: ReqCtx, background: (work: Promise<unk
 
   const roleFollow = () => buildRoleFollowService(env, reqCtx);
 
-  return createApp({ service, roleGrants, authz, googleAccount, meetings, attendance, googleLink, roleFollow });
+  // 定例 Meeting: Drive共有 と同じアカウント・同じ mock 判定で議事録・資料を作る。
+  const docs = async (): Promise<DocsClient> => {
+    const resolved = await resolveDriveCredentials({ env, store: accountStore, orgId, key });
+    if (mockForced(env) || resolved.source === "none") return createMockDocsClient();
+    if (resolved.source === "unusable") throw reconnectRequired();
+    return createGoogleDocsClient({ token: createTokenProvider({ credentials: resolved.credentials }) });
+  };
+  const teirei = () =>
+    createTeireiService({
+      store: createD1TeireiStore(createDbClient(env.DB, { namespace: "driveshare", requestId: reqCtx.requestId })),
+      meetings,
+      docs,
+      roleGrants,
+      orgId,
+      now: nowIso,
+    });
+
+  return createApp({ service, roleGrants, authz, googleAccount, meetings, attendance, googleLink, roleFollow, teirei });
 }
 
 // The entry module exports ONLY the default handler and the Durable Object class (workerd

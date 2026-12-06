@@ -9,7 +9,7 @@ export interface PermissionCatalogEntry {
   dangerous: boolean; // FE7 warning + auth-client always-sync check
 }
 
-// P0 frozen catalog (102 keys). `<domain>:<action>` (self-service keys carry a
+// P0 frozen catalog (107 keys). `<domain>:<action>` (self-service keys carry a
 // `:self` scope segment), lowercase, no wildcard, default deny. Adding a key =
 // contract change (theme2). The github:* / drive:* / webhook:read keys were
 // promoted from wire-boundary string casts (github-sync, drive-proxy,
@@ -35,6 +35,8 @@ export const PERMISSION_CATALOG = [
   { key: "task:read", name: "Read tasks", description: "View tasks", domain: "task", dangerous: false },
   { key: "task:write", name: "Write tasks", description: "Create/update tasks and edit dependencies", domain: "task", dangerous: false },
   { key: "task:delete", name: "Delete tasks", description: "Soft-delete tasks", domain: "task", dangerous: false },
+  // #881: without it a task:write holder edits only tasks assigned to them / their team, or unassigned ones they created.
+  { key: "task:edit_all", name: "Edit all tasks", description: "Edit every task (gantt bars, fields, dependencies, attachments), not only the ones assigned to the caller (or their team) or, when unassigned, created by them", domain: "task", dangerous: false },
   { key: "file:read", name: "Read files", description: "View/search metadata and download from R2", domain: "file", dangerous: false },
   { key: "file:write", name: "Write files", description: "Register/update/link/upload", domain: "file", dangerous: false },
   { key: "file:admin", name: "Administer files", description: "Force visibility/owner changes and restore", domain: "file", dangerous: true },
@@ -89,10 +91,13 @@ export const PERMISSION_CATALOG = [
   // ── per-app access tier (domain "app") — one graded pair per launcher app ──────
   { key: "app:events:view", name: "Open イベント app", description: "Open and view the イベント app", domain: "app", dangerous: false },
   { key: "app:events:edit", name: "Edit in イベント app", description: "Create/edit inside the イベント app (implies view)", domain: "app", dangerous: false },
-  { key: "app:tasks:view", name: "Open マイタスク app", description: "Open and view the マイタスク app", domain: "app", dangerous: false },
-  { key: "app:tasks:edit", name: "Edit in マイタスク app", description: "Create/edit inside the マイタスク app (implies view)", domain: "app", dangerous: false },
-  { key: "app:gantt:view", name: "Open ガントチャート app", description: "Open and view the ガントチャート app", domain: "app", dangerous: false },
-  { key: "app:gantt:edit", name: "Edit in ガントチャート app", description: "Create/edit inside the ガントチャート app (implies view)", domain: "app", dangerous: false },
+  { key: "app:tasks:view", name: "Open タスク app", description: "Open and view the タスク app (カンバン and ガント)", domain: "app", dangerous: false },
+  { key: "app:tasks:edit", name: "Edit in タスク app", description: "Create/edit inside the タスク app — カンバン and ガント (implies view)", domain: "app", dangerous: false },
+  // Retired (#880): ガント became a tab of the タスク app, governed by app:tasks:*. Kept in the frozen
+  // catalog so old stored rows stay valid; never shown in ロール管理 (policy.HIDDEN_PERMISSION_KEYS),
+  // folded into app:tasks:* on every role write (policy.normalizeAppAccessKeys) and by identity/0043.
+  { key: "app:gantt:view", name: "Open ガント (retired → app:tasks:view)", description: "Retired: ガント is a tab of the タスク app (app:tasks:view)", domain: "app", dangerous: false },
+  { key: "app:gantt:edit", name: "Edit in ガント (retired → app:tasks:edit)", description: "Retired: ガント is a tab of the タスク app (app:tasks:edit)", domain: "app", dangerous: false },
   { key: "app:calendar:view", name: "Open カレンダー app", description: "Open and view the カレンダー app", domain: "app", dangerous: false },
   { key: "app:calendar:edit", name: "Edit in カレンダー app", description: "Create/edit inside the カレンダー app (implies view)", domain: "app", dangerous: false },
   { key: "app:notifications:view", name: "Open 通知 app", description: "Open and view the 通知 app", domain: "app", dangerous: false },
@@ -140,12 +145,16 @@ export const PERMISSION_CATALOG = [
   { key: "accounting:read", name: "Read accounting settings", description: "View the organization's issuer details (legal name, address, invoice registration number) used on receipts", domain: "accounting", dangerous: false },
   { key: "app:accounting:view", name: "Open 会計 app", description: "Open and view the 会計 app", domain: "app", dangerous: false },
   { key: "app:accounting:edit", name: "Edit in 会計 app", description: "Change the issuer details printed on receipts (implies view)", domain: "app", dangerous: false },
+  { key: "app:slackbot:view", name: "Open Slack bot app", description: "Open and view the Slack bot app (bots that post to the Dub Slack workspace)", domain: "app", dangerous: false },
+  { key: "app:slackbot:edit", name: "Edit in Slack bot app", description: "Create, edit and delete Slack bots and post their messages to Slack now (implies view)", domain: "app", dangerous: false },
+  { key: "app:teirei:view", name: "Open 定例 Meeting app", description: "Open and view the 定例 Meeting app (recurring calendar meetings and the Drive minutes / slides linked to each occurrence)", domain: "app", dangerous: false },
+  { key: "app:teirei:edit", name: "Edit in 定例 Meeting app", description: "Create minutes / slides on Drive for an occurrence (from the previous one or a template), link existing Drive files and set templates (implies view)", domain: "app", dangerous: false },
   // 代理表示 (admin impersonation). Own domain so ロール管理 shows it under 「その他」 as its own
   // group (it is an org-wide capability, not part of the roster app's 詳細設定).
   { key: "identity:impersonate", name: "View the app as another member", description: "Start a short, audited impersonation session to see exactly what a member sees (admins cannot be impersonated)", domain: "impersonation", dangerous: true },
 ] as const satisfies readonly PermissionCatalogEntry[];
 
-// Closed union of the 102 keys (open `${string}:${string}` template retired).
+// Closed union of the 107 keys (open `${string}:${string}` template retired).
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]["key"];
 
 export type UserStatus = "active" | "invited" | "disabled" | "rejected";

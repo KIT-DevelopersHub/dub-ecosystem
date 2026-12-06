@@ -23,7 +23,7 @@ describe("EventAppsSettings", () => {
     for (const id of ["mail", "chat", "notifications", "calendar"]) expect(screen.queryByTestId(`fe3-event-apps-${id}`)).toBeNull();
   });
 
-  it("a new event starts with イベント・ガント・ロール管理; turning 運営メンバー on saves the full set", async () => {
+  it("a new event starts with イベント・タスク・ロール管理; turning 運営メンバー on saves the full set", async () => {
     const api = createMockEventApi({ events: 0 });
     const created = await api.createEvent({ title: "miniconference" });
     // Hold the save open so the switch can only be on through the optimistic update.
@@ -35,15 +35,15 @@ describe("EventAppsSettings", () => {
       return real(id, req);
     });
     renderWithProviders(<EventAppsSettings eventId={created.id} canWrite />, { api });
-    await waitFor(() => expect(sw("gantt").checked).toBe(true));
+    await waitFor(() => expect(sw("tasks").checked).toBe(true));
     expect(sw("members").checked).toBe(false);
 
     fireEvent.click(sw("members"));
     await waitFor(() => expect(sw("members").checked).toBe(true)); // optimistic, save still pending
     release();
-    await waitFor(() => expect(save).toHaveBeenCalledWith(created.id, { enabledApps: ["events", "gantt", "members", "admin"] }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(created.id, { enabledApps: ["events", "tasks", "members", "admin"] }));
     const saved = (await api.getEventApps(created.id)).enabledApps;
-    expect(saved.filter((a) => evNs.isEventToggleableApp(a))).toEqual(["events", "gantt", "members", "admin"]);
+    expect(saved.filter((a) => evNs.isEventToggleableApp(a))).toEqual(["events", "tasks", "members", "admin"]);
     expect(saved).toContain("mail"); // org-wide: always on
   });
 
@@ -52,16 +52,16 @@ describe("EventAppsSettings", () => {
     const created = await api.createEvent({ title: "x" });
     vi.spyOn(api, "saveEventApps").mockRejectedValue(new DubError("FORBIDDEN", "permission denied", { status: 403 }));
     renderWithProviders(<EventAppsSettings eventId={created.id} canWrite />, { api });
-    await waitFor(() => expect(sw("gantt").checked).toBe(true));
-    fireEvent.click(sw("gantt"));
-    await waitFor(() => expect(sw("gantt").checked).toBe(true));
+    await waitFor(() => expect(sw("tasks").checked).toBe(true));
+    fireEvent.click(sw("tasks"));
+    await waitFor(() => expect(sw("tasks").checked).toBe(true));
   });
 
   it("a viewer sees the switches but cannot flip them", async () => {
     const api = createMockEventApi({ events: 0 });
     const created = await api.createEvent({ title: "x" });
     renderWithProviders(<EventAppsSettings eventId={created.id} canWrite={false} />, { api });
-    await waitFor(() => expect(sw("gantt").checked).toBe(true));
+    await waitFor(() => expect(sw("tasks").checked).toBe(true));
     for (const id of evNs.EVENT_TOGGLEABLE_APPS) expect(sw(id).disabled).toBe(true);
   });
 });
