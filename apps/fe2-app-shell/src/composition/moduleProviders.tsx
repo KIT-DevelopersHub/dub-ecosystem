@@ -26,7 +26,7 @@ import { forwardToasts, NavigationProvider, RosterProvider } from "@dub/admin-ro
 import { TaskApiClientProvider, TaskRouteProvider, ChatRuntimeProvider, WsChatClient, type ChatRuntime, type TaskRouteContextValue } from "./featureEntries.tsx";
 import type { ApiClient } from "../lib/api-client.tsx";
 import { useBffHome } from "../bff/useBffHome.tsx";
-import { useAuth, usePermissions } from "../auth/AuthProvider.tsx";
+import { useAppCapability, useAuth, usePermissions } from "../auth/AuthProvider.tsx";
 import { useToast } from "@dub/ui";
 import {
   createChatApiClient,
@@ -90,7 +90,10 @@ export function TaskProviders({ api, children }: { api: ApiClient; children: Rea
   const client = useMemo(() => createTaskApiClient(api), [api]);
   const me = useMe();
   const routeValue = useMemo<TaskRouteContextValue>(
-    () => ({ currentUserId: me?.user.id ?? null, permissions: me?.permissions ?? null }),
+    () => ({
+      currentUserId: me?.user.id ?? null,
+      permissions: me?.permissions ?? null,
+    }),
     [me],
   );
   return (

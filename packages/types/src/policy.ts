@@ -126,6 +126,26 @@ export function setAppAccessLevel(
   return [...set].sort();
 }
 
+/**
+ * Per-app access keys of apps that were MERGED into another app. The key stays in the frozen
+ * catalog (old stored rows stay valid) but no app owns it any more; the role keeps the level
+ * it had through the surviving app's key instead. Since #880 ガント is a tab of タスク, so a
+ * role that could open (or edit in) ガント can open (or edit in) タスク — the higher of the two
+ * levels wins, i.e. 「どちらかが有効ならタスクを有効」. identity/0043 applies the same fold to the
+ * stored roles once; foldRetiredAppAccessKeys keeps every later write consistent.
+ */
+export const RETIRED_APP_ACCESS_KEYS: Readonly<Partial<Record<PermissionKey, PermissionKey>>> = {
+  "app:gantt:view": "app:tasks:view",
+  "app:gantt:edit": "app:tasks:edit",
+};
+
+/** Replace every retired per-app key with its successor (RETIRED_APP_ACCESS_KEYS). Pure. */
+export function foldRetiredAppAccessKeys(granted: readonly PermissionKey[]): PermissionKey[] {
+  const set = new Set<PermissionKey>();
+  for (const k of granted) set.add(RETIRED_APP_ACCESS_KEYS[k] ?? k);
+  return [...set];
+}
+
 /** Fine-grained toggle pairs where the change key is useless without the read key. */
 const IMPLIED_DETAIL_KEYS: readonly (readonly [PermissionKey, PermissionKey])[] = [
   ["drive:settings_edit", "drive:settings_view"],
@@ -145,7 +165,7 @@ const IMPLIED_DETAIL_KEYS: readonly (readonly [PermissionKey, PermissionKey])[] 
  * "edit without view" state regardless of which client wrote it.
  */
 export function normalizeAppAccessKeys(granted: readonly PermissionKey[]): PermissionKey[] {
-  const set = new Set(granted);
+  const set = new Set(foldRetiredAppAccessKeys(granted));
   for (const app of APP_MANIFEST) {
     if (set.has(app.access.edit)) set.add(app.access.view);
   }
@@ -424,7 +444,7 @@ export function catalogEntry(key: string): PermissionCatalogEntry | undefined {
 /** The graded per-app keys (domain "app") — rendered as the 3 段階 selector, never as
  *  individual checkboxes. */
 export function appAccessCatalogKeys(): PermissionKey[] {
-  return PERMISSION_CATALOG.filter((e) => e.domain === "app").map((e) => e.key);
+  return PERMISSION_CATALOG.filter((e) => e.domain === "app" && !(e.key in RETIRED_APP_ACCESS_KEYS)).map((e) => e.key);
 }
 
 /** The fine-grained keys one app owns — the content of its 詳細設定 dialog. */
@@ -449,9 +469,12 @@ export function claimedDetailKeys(): PermissionKey[] {
  *     個別のトグルにすると「閲覧は無いのに編集はある」状態を作れてしまう。
  *   - chat:create / chat:create_private — チャットの詳細設定で 3 択として出す (ChatCreateScope)。
  *     個別のトグルにすると「パブリックは作れないのにプライベートは作れる」状態に見えてしまう。
+ *   - app:gantt:view / app:gantt:edit — retired per-app keys (RETIRED_APP_ACCESS_KEYS): ガント is a
+ *     tab of the タスク app since #880 and rides app:tasks:*.
  * Each entry needs a reason; the partition test treats this as the 4th bucket.
  */
 export const HIDDEN_PERMISSION_KEYS: readonly PermissionKey[] = [
+  ...(Object.keys(RETIRED_APP_ACCESS_KEYS) as PermissionKey[]),
   "notif:inbox:self",
   "notif:prefs:self",
   "notif:send",

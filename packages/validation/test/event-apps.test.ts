@@ -17,7 +17,8 @@ function fieldsOf(fn: () => unknown): string[] {
 describe("validateSaveEventAppsRequest", () => {
   it("canonicalizes: launcher order, de-duplicated, イベント and org-wide apps always on", () => {
     const { enabledApps } = validateSaveEventAppsRequest({ enabledApps: ["admin", "gantt", "gantt"] });
-    expect(enabledApps.filter((a) => event.isEventToggleableApp(a))).toEqual(["events", "gantt", "admin"]);
+    // #880: gantt is a tab of tasks now, so a legacy "gantt" is read as "tasks".
+    expect(enabledApps.filter((a) => event.isEventToggleableApp(a))).toEqual(["events", "tasks", "admin"]);
     expect(enabledApps).toContain("mail");
   });
 

@@ -7,7 +7,7 @@ import type { IconName } from "@dub/ui";
 
 type PermissionKey = identity.PermissionKey;
 
-export type FeatureModuleId = "events" | "tasks" | "gantt" | "calendar" | "notifications" | "chat" | "mail" | "usage" | "members" | "participation" | "driveshare" | "lp" | "hr" | "sponsor" | "goals" | "accounting" | "admin" | "commander";
+export type FeatureModuleId = "events" | "tasks" | "calendar" | "notifications" | "chat" | "mail" | "usage" | "members" | "participation" | "driveshare" | "lp" | "hr" | "sponsor" | "goals" | "accounting" | "slackbot" | "teirei" | "admin" | "commander";
 
 export interface FeatureRoute {
   path: `/${string}`;
@@ -33,6 +33,11 @@ export interface NavEntry {
   // launcher by can() so e.g. the admin (ロール管理) tools appear for admins only,
   // matching each route's own requiredPermissions guard (defense in depth).
   requiredPermissions?: PermissionKey[];
+  // Other paths that belong to THIS tile's app (e.g. タスク: its entry is /tasks, its views are
+  // /me/tasks and /gantt). 最近開いた attributes a visit under any of them to this tile.
+  aliasPaths?: string[];
+  // Extra search terms for the command palette (e.g. 「ガント」 finds タスク).
+  keywords?: string[];
 }
 
 export interface FeatureModule {
