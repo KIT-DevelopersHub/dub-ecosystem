@@ -23,7 +23,6 @@ interface AppAccessRule {
 const APP_ACCESS_RULES: AppAccessRule[] = [
   { id: "events", read: "event:read", write: "event:write" },
   { id: "tasks", read: "task:read", write: "task:write" },
-  { id: "gantt", read: "task:read", write: "task:write" },
   { id: "notifications", read: "notif:inbox:self" },
   { id: "chat", read: "chat:create", write: "chat:moderate" },
   { id: "mail", read: "mail:read", write: "mail:send" },
@@ -75,7 +74,7 @@ const ALL_KEYS = (): identity.PermissionKey[] =>
 const MAINTAINER_KEYS: identity.PermissionKey[] = [
   "identity:read",
   "event:read", "event:write", "event:admin",
-  "task:read", "task:write", "task:delete",
+  "task:read", "task:write", "task:delete", "task:edit_all",
   "file:read", "file:write",
   "notif:send", "notif:admin", "notif:broadcast_publish",
   "notif:receive_admin", "notif:receive_all",

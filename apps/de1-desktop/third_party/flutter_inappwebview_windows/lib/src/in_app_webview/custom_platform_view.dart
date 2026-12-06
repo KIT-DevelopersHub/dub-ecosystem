@@ -7,39 +7,110 @@ import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import '_static_channel.dart';
 
-/// A single-axis scroll delta: whichever of [dx]/[dy] was dominant for one
-/// wheel/trackpad update, with the other axis forced to zero.
+/// A single-axis scroll delta: at most one of [dx]/[dy] is non-zero.
 class ScrollAxisDelta {
   const ScrollAxisDelta(this.dx, this.dy);
   final double dx;
   final double dy;
 }
 
-/// Picks a single scroll axis for one mouse-wheel / trackpad-pan update.
+/// Turns raw wheel / trackpad-pan deltas into what is safe to hand to
+/// WebView2's `SendMouseInput`.
 ///
 /// [Dub vendored patch — see apps/de1-desktop/third_party/README.md]
-/// Sending a non-zero horizontal delta to WebView2's
-/// `ICoreWebView2CompositionController.SendMouseInput` alongside (or
-/// interleaved with) a vertical delta breaks vertical scrolling for the rest
-/// of that scroll session — a confirmed upstream bug, reported and root-
-/// caused against this exact code path:
+///
+/// `SendMouseInput` wheel events carry no phase, so Chromium latches every
+/// event that arrives within 500 ms of the previous one to the scroller hit
+/// by the *first* event of that sequence (timer-based wheel latching,
+/// `kDefaultMouseWheelLatchingTransaction` in Chromium's
+/// `mouse_wheel_phase_handler.h`). If any horizontal event opens the
+/// sequence — trackpad jitter at the start of a vertical swipe, or a
+/// `WM_MOUSEHWHEEL` that Flutter delivers as its own dx-only event — the
+/// sequence latches to a horizontally scrollable element (mail body, member
+/// table, ...) and vertical scroll is dead until the user pauses for 500 ms.
 /// https://github.com/pichillilorenzo/flutter_inappwebview/issues/2503
 /// https://github.com/pichillilorenzo/flutter_inappwebview/issues/2511
 ///
-/// Two-finger trackpad scrolling on Windows almost always carries a small
-/// amount of horizontal jitter even when the user's intent is purely
-/// vertical, so forwarding both axes unconditionally (the upstream 0.6.0
-/// behavior below) makes vertical scroll fail intermittently — which is
-/// exactly the "many places vertical scroll just doesn't work" symptom this
-/// patch fixes. Only the axis with the larger magnitude for a given update is
-/// forwarded; the other is zeroed instead of dropped so a real gesture that
-/// stays on one axis (a normal vertical scroll, or a deliberate horizontal
-/// swipe) still works.
-ScrollAxisDelta dominantAxisScrollDelta(double dx, double dy) {
-  if (dx.abs() > dy.abs()) {
-    return ScrollAxisDelta(dx, 0);
+/// So, mirroring Chromium's own sequence:
+/// - deltas are buffered until the sequence has moved [lockDistance], then
+///   one axis is locked (horizontal only when clearly dominant) and the
+///   other axis is dropped until [sequenceGap] passes with nothing sent;
+/// - the native side sends `static_cast<short>(delta * 6)`, which truncates
+///   slow-pan updates (< 1/6 px) to 0, so sub-unit remainders are carried
+///   over instead of lost.
+class WheelScrollGate {
+  WheelScrollGate({
+    this.lockDistance = 4.0,
+    this.horizontalBias = 2.0,
+    this.sequenceGap = const Duration(milliseconds: 500),
+  });
+
+  /// Logical pixels a sequence must travel before an axis is chosen.
+  final double lockDistance;
+
+  /// Horizontal wins only if `|dx| > horizontalBias * |dy|`.
+  final double horizontalBias;
+
+  /// Must match Chromium's wheel latching timeout.
+  final Duration sequenceGap;
+
+  /// Native `sendScroll` multiplier (`kScrollMultiplier`).
+  static const double nativeUnitsPerPixel = 6;
+
+  Axis? _axis;
+  double _pendingX = 0;
+  double _pendingY = 0;
+  double _remainder = 0;
+  Duration? _lastSent;
+
+  /// Axis locked for the current sequence, if any.
+  Axis? get lockedAxis => _axis;
+
+  void reset() {
+    _axis = null;
+    _pendingX = 0;
+    _pendingY = 0;
+    _remainder = 0;
+    _lastSent = null;
   }
-  return ScrollAxisDelta(0, dy);
+
+  /// Returns the delta to forward, or null when nothing should be sent.
+  ScrollAxisDelta? add(double dx, double dy, Duration timeStamp) {
+    final last = _lastSent;
+    if (last != null && timeStamp - last > sequenceGap) {
+      reset();
+    }
+
+    var axis = _axis;
+    double value;
+    if (axis == null) {
+      _pendingX += dx;
+      _pendingY += dy;
+      final ax = _pendingX.abs();
+      final ay = _pendingY.abs();
+      if (ax < lockDistance && ay < lockDistance) return null;
+      axis = ax > ay * horizontalBias ? Axis.horizontal : Axis.vertical;
+      _axis = axis;
+      value = axis == Axis.horizontal ? _pendingX : _pendingY;
+      _pendingX = 0;
+      _pendingY = 0;
+    } else {
+      value = axis == Axis.horizontal ? dx : dy;
+    }
+
+    final total = value + _remainder;
+    final units = (total * nativeUnitsPerPixel).truncate();
+    _remainder = total - units / nativeUnitsPerPixel;
+    if (units == 0) return null;
+
+    _lastSent = timeStamp;
+    // Nudge by a quarter unit so the native truncation lands on `units`
+    // regardless of floating-point rounding.
+    final sent = (units + (units > 0 ? 0.25 : -0.25)) / nativeUnitsPerPixel;
+    return axis == Axis.horizontal
+        ? ScrollAxisDelta(sent, 0)
+        : ScrollAxisDelta(0, sent);
+  }
 }
 
 const Map<String, SystemMouseCursor> _cursors = {
@@ -304,6 +375,8 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
 
   final _controller = CustomPlatformViewController();
   final _focusNode = FocusNode();
+  final _scrollGate = WheelScrollGate();
+  Offset? _lastCursorPos;
 
   StreamSubscription? _cursorSubscription;
 
@@ -360,7 +433,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
                         // Ignoring hover events on touch for now
                         return;
                       }
-                      _controller._setCursorPos(ev.localPosition);
+                      _moveCursor(ev.localPosition);
                     },
                     onPointerDown: (ev) {
                       _reportSurfaceSize();
@@ -422,20 +495,18 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
                             ev.size,
                             ev.pressure);
                       } else {
-                        _controller._setCursorPos(ev.localPosition);
+                        _moveCursor(ev.localPosition);
                       }
                     },
                     onPointerSignal: (signal) {
                       if (signal is PointerScrollEvent) {
-                        final delta = dominantAxisScrollDelta(
-                            -signal.scrollDelta.dx, -signal.scrollDelta.dy);
-                        _controller._setScrollDelta(delta.dx, delta.dy);
+                        _scroll(signal.localPosition, -signal.scrollDelta.dx,
+                            -signal.scrollDelta.dy, signal.timeStamp);
                       }
                     },
                     onPointerPanZoomUpdate: (ev) {
-                      final delta = dominantAxisScrollDelta(
-                          ev.panDelta.dx, ev.panDelta.dy);
-                      _controller._setScrollDelta(delta.dx, delta.dy);
+                      _scroll(ev.localPosition, ev.panDelta.dx,
+                          ev.panDelta.dy, ev.timeStamp);
                     },
                     child: MouseRegion(
                         cursor: _cursor,
@@ -445,6 +516,25 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
                         )),
                   )
                 : const SizedBox()));
+  }
+
+  /// Native wheel input is sent at the last cursor position. Hover only
+  /// reaches this Listener while nothing covers the WebView, so after the
+  /// loading overlay / a dialog closes the native position can still be
+  /// (0, 0) or stale; re-sync it before every wheel so the scroll hits the
+  /// element under the pointer.
+  void _moveCursor(Offset position) {
+    if (_lastCursorPos == position) return;
+    _lastCursorPos = position;
+    _controller._setCursorPos(position);
+  }
+
+  void _scroll(Offset position, double dx, double dy, Duration timeStamp) {
+    _moveCursor(position);
+    final delta = _scrollGate.add(dx, dy, timeStamp);
+    if (delta != null) {
+      _controller._setScrollDelta(delta.dx, delta.dy);
+    }
   }
 
   void _reportSurfaceSize() async {

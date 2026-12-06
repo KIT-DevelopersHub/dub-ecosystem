@@ -85,6 +85,28 @@ export function createSlackClient(opts: SlackClientOptions) {
     }
   }
 
+  // Write methods (chat.postMessage): JSON body, never the query string (message text can be
+  // long and must not land in URL logs). Same 429 / ok:false handling as `call`.
+  async function callPost<T>(method: string, body: Record<string, unknown>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetchImpl(`${SLACK_API_BASE}/${method}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${opts.token}`, "content-type": "application/json; charset=utf-8" },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 429) {
+        const header = res.headers.get("Retry-After");
+        const retryAfterSec = header !== null && Number.isFinite(Number(header)) ? Number(header) : null;
+        if (attempt >= maxRetries) throw new SlackApiError(method, "rate_limited", retryAfterSec ?? 30);
+        await sleep(retryAfterSec !== null ? retryAfterSec * 1000 : baseRetryDelayMs * 2 ** attempt);
+        continue;
+      }
+      const json = (await res.json()) as { ok: boolean; error?: string } & T;
+      if (!json.ok) throw new SlackApiError(method, json.error ?? "unknown_error");
+      return json;
+    }
+  }
+
   async function page<T>(method: string, key: string, params: Params): Promise<SlackPage<T>> {
     const res = await call<Record<string, unknown> & { response_metadata?: { next_cursor?: string } }>(method, params);
     return { items: (res[key] as T[] | undefined) ?? [], nextCursor: res.response_metadata?.next_cursor || null };
@@ -130,6 +152,19 @@ export function createSlackClient(opts: SlackClientOptions) {
     async bookmarksForChannel(channelId: string): Promise<SlackBookmark[]> {
       const res = await call<{ bookmarks?: SlackBookmark[] }>("bookmarks.list", { channel_id: channelId });
       return res.bookmarks ?? [];
+    },
+
+    /**
+     * Post a message (scope chat:write). `username` overrides the display name and needs
+     * chat:write.customize; without that scope Slack ignores it. Returns the message ts.
+     */
+    async postMessage(channelId: string, text: string, opts: { username?: string } = {}): Promise<{ ts: string }> {
+      const res = await callPost<{ ts?: string }>("chat.postMessage", {
+        channel: channelId,
+        text,
+        ...(opts.username ? { username: opts.username } : {}),
+      });
+      return { ts: res.ts ?? "" };
     },
 
     /** Join a public channel (no-op if already a member). Private channels need an invite. */

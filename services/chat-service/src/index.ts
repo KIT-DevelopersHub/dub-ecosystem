@@ -20,6 +20,7 @@ import { createUnfurler } from "./unfurl";
 import { SlackImporter } from "./slack-import";
 import { CustomEmojis } from "./custom-emoji";
 import { Times, readTimesConfig } from "./times";
+import { SlackBots } from "./slack-bots";
 import { createSlackClient } from "@dub/slack-import";
 import type { Env } from "./env";
 import type { AppDeps, EventPublisher, AuditSink, EventClient, FileClient, MemberClient, RealtimePublisher } from "./types";
@@ -222,6 +223,24 @@ export function buildDeps(env: Env, requestId?: string, ctx?: ExecutionContext):
       slack: env.SLACK_BOT_TOKEN ? createSlackClient({ token: env.SLACK_BOT_TOKEN, maxRetries: 0 }) : null,
       bucket: env.ATTACHMENTS ?? null,
       now: nowIso,
+    }),
+    // Slack bot アプリ: same LMB token (chat:write). Event title for {イベント名} via SVC_EVENT.
+    slackBots: new SlackBots({
+      db: env.DB,
+      slack: env.SLACK_BOT_TOKEN ? createSlackClient({ token: env.SLACK_BOT_TOKEN, maxRetries: 0 }) : null,
+      orgId: env.DUB_DEFAULT_ORG_ID ?? common.DUB_DEFAULT_ORG_ID,
+      now: nowIso,
+      newId: () => newId("sbot"),
+      eventTitle: async (eventId, reqId, userId) => {
+        if (!env.SVC_EVENT) return null;
+        const client = createServiceClient(env.SVC_EVENT, { service: "event-service", caller: "chat-service" });
+        try {
+          const ev = await client.get<{ title?: string }>({ requestId: reqId, userId }, `/events/${encodeURIComponent(eventId)}`);
+          return ev?.title ?? null;
+        } catch {
+          return null;
+        }
+      },
     }),
     // times channels in chat (#850): raw D1 for the roster / record reads; channels are
     // created through ChatService (createApp passes it in).
