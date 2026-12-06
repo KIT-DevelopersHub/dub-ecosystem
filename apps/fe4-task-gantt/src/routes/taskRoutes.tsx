@@ -14,6 +14,8 @@ import { useApiClient } from "../api/client-context";
 import { listTeams, toDomainTeams } from "../api/endpoints";
 import { TaskWorkspacePage } from "../components/TaskWorkspacePage";
 import { MyTasksPage } from "../components/MyTasksPage";
+import { TaskViewTabs } from "../components/TaskViewTabs";
+import { taskHubEntryPath } from "../domain/task-hub-view";
 import styles from "../styles/app.module.css";
 
 // Context lives in its own module so leaf components (AssigneePicker) can read the
@@ -55,13 +57,17 @@ export function TaskWorkspaceRoute() {
   const eventId = ctxEventId ?? parseEventIdFromPath(pathname);
   const initialSelectedTaskId = parseTaskIdFromPath(pathname);
   if (!eventId) return <p className={styles.banner}>イベントが指定されていません。</p>;
+  // #880: ガント and マイタスク (カンバン) are one app — the tabs switch between the two routes.
   return (
-    <TaskWorkspacePage
-      eventId={eventId}
-      permissions={permissions}
-      currentUserId={currentUserId}
-      initialSelectedTaskId={initialSelectedTaskId}
-    />
+    <>
+      <TaskViewTabs value="gantt" eventId={eventId} />
+      <TaskWorkspacePage
+        eventId={eventId}
+        permissions={permissions}
+        currentUserId={currentUserId}
+        initialSelectedTaskId={initialSelectedTaskId}
+      />
+    </>
   );
 }
 
@@ -75,7 +81,7 @@ export function TaskWorkspaceRoute() {
  */
 export function MeTasksRoute() {
   const client = useApiClient();
-  const { currentUserId } = useTaskRoute();
+  const { currentUserId, permissions } = useTaskRoute();
   const [teams, setTeams] = useState<readonly team.Team[]>([]);
 
   useEffect(() => {
@@ -96,7 +102,23 @@ export function MeTasksRoute() {
 
   return (
     <ToastProvider>
-      <MyTasksPage currentUserId={currentUserId} people={[]} teams={teams} />
+      <TaskViewTabs value="kanban" />
+      <MyTasksPage currentUserId={currentUserId} people={[]} teams={teams} permissions={permissions} />
     </ToastProvider>
   );
+}
+
+/**
+ * The タスク app's entry (`/tasks`, the launcher tile): reopen the view used last on this
+ * device — カンバン (/me/tasks) the first time, else ガント for the last event (or the /gantt
+ * picker). Replaces the history entry so Back leaves the app instead of bouncing here.
+ */
+export function TaskHubEntryRoute() {
+  const { navigate } = useTaskRoute();
+  useEffect(() => {
+    const to = taskHubEntryPath();
+    if (navigate) navigate(to, { replace: true });
+    else if (typeof window !== "undefined") window.location.replace(to);
+  }, [navigate]);
+  return <p className={styles.banner} data-testid="fe4-task-hub-entry">タスクを開いています…</p>;
 }

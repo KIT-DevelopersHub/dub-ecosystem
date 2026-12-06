@@ -23,7 +23,6 @@ interface AppAccessRule {
 const APP_ACCESS_RULES: AppAccessRule[] = [
   { id: "events", read: "event:read", write: "event:write" },
   { id: "tasks", read: "task:read", write: "task:write" },
-  { id: "gantt", read: "task:read", write: "task:write" },
   { id: "notifications", read: "notif:inbox:self" },
   { id: "chat", read: "chat:create", write: "chat:moderate" },
   { id: "mail", read: "mail:read", write: "mail:send" },

@@ -70,7 +70,7 @@ describe("buildRegistry", () => {
     const Bell = () => <span />;
     const Switcher = () => <span />;
     const reg = buildRegistry([
-      mod({ id: "gantt", headerWidget: Switcher, headerWidgetPlacement: "leading" }),
+      mod({ id: "tasks", headerWidget: Switcher, headerWidgetPlacement: "leading" }),
       mod({ id: "notifications", headerWidget: Bell }), // default trailing
     ]);
     expect(reg.leadingHeaderWidgets).toEqual([Switcher]);

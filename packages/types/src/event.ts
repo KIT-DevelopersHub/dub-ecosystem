@@ -254,7 +254,6 @@ export interface AskEventResponse {
 export const EVENT_TOGGLEABLE_APPS: readonly AppId[] = [
   "events",
   "tasks",
-  "gantt",
   "members",
   "participation",
   "lp",
@@ -269,8 +268,22 @@ export function isEventToggleableApp(id: string): boolean {
   return (EVENT_TOGGLEABLE_APPS as readonly string[]).includes(id);
 }
 
-/** Apps a newly created event starts with: イベント・ガントチャート・ロール管理 (+ every org-wide app). */
-export const EVENT_DEFAULT_ENABLED_APPS: readonly AppId[] = ["events", "gantt", "admin"];
+/** Apps a newly created event starts with: イベント・タスク・ロール管理 (+ every org-wide app).
+ *  (Was イベント・ガントチャート・ロール管理 until #880 made ガント a tab of タスク.) */
+export const EVENT_DEFAULT_ENABLED_APPS: readonly AppId[] = ["events", "tasks", "admin"];
+
+/**
+ * App ids that no longer exist because the app was merged into another one. A stored or
+ * requested list may still carry them (events saved before the merge, an old client); they
+ * are read as the app they became. #880: ガント (gantt) is a tab of タスク (tasks), so an event
+ * that used either one uses タスク.
+ */
+export const LEGACY_APP_ALIASES: Readonly<Record<string, AppId>> = { gantt: "tasks" };
+
+/** The current app id for `id` (a merged app's id resolves to the app it became). */
+export function canonicalAppId(id: string): string {
+  return LEGACY_APP_ALIASES[id] ?? id;
+}
 
 /** Apps that cannot be turned off: イベント holds this very setting. */
 export const EVENT_ALWAYS_ENABLED_APPS: readonly AppId[] = ["events"];
@@ -282,13 +295,13 @@ export const EVENT_ALWAYS_ENABLED_APPS: readonly AppId[] = ["events"];
  */
 export function resolveEnabledApps(apps: readonly string[] | null | undefined): AppId[] {
   if (apps === null || apps === undefined) return [...APP_IDS];
-  const set = new Set<string>([...apps, ...EVENT_ALWAYS_ENABLED_APPS]);
+  const set = new Set<string>([...apps.map(canonicalAppId), ...EVENT_ALWAYS_ENABLED_APPS]);
   return APP_IDS.filter((id) => !isEventToggleableApp(id) || set.has(id));
 }
 
 /** True iff every entry is a canonical app id (the strict check a write applies). */
 export function isEnabledAppList(v: unknown): v is AppId[] {
-  return Array.isArray(v) && v.every((x) => typeof x === "string" && isCanonicalAppId(x));
+  return Array.isArray(v) && v.every((x) => typeof x === "string" && isCanonicalAppId(canonicalAppId(x)));
 }
 
 /** GET /events/{id}/apps and PUT /events/{id}/apps response. */
