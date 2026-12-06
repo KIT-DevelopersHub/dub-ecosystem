@@ -174,6 +174,18 @@ describe("calendar meetings (カレンダー > ミーティング)", () => {
     const sync = await a.request<{ withoutGoogleAccount: unknown[] }>({ method: "POST", path: "/api/v1/meetings/sync" });
     expect(sync.withoutGoogleAccount.length).toBeGreaterThan(0);
   });
+
+  it("#908: キックオフ lists a late joiner as 未招待 until 参加者を再同期, and a member without Gmail stays", async () => {
+    const a = api();
+    type Att = { items: { name: string }[]; notInvited: { name: string; reason: string }[] };
+    const before = await a.request<Att>({ method: "GET", path: "/api/v1/meetings/mtg_kickoff/attendees" });
+    expect(before.notInvited.map((n) => n.reason)).toEqual(["no_email", "pending"]);
+    const res = await a.request<{ invitedAdded: number; notInvited: { reason: string }[] }>({ method: "POST", path: "/api/v1/meetings/mtg_kickoff/sync" });
+    expect(res.invitedAdded).toBe(1);
+    expect(res.notInvited.map((n) => n.reason)).toEqual(["no_email"]);
+    const after = await a.request<Att>({ method: "GET", path: "/api/v1/meetings/mtg_kickoff/attendees" });
+    expect(after.items.some((i) => i.name === "新井 翔太")).toBe(true);
+  });
 });
 
 describe("isDemoEnabled", () => {
@@ -193,7 +205,7 @@ describe("admin RBAC console (interactive roster surface)", () => {
   interface Page<T> { items: T[] }
   const roles = (a: ReturnType<typeof api>) => a.request<Page<Role>>({ method: "GET", path: "/api/v1/identity/roles" });
 
-  it("serves the 3 agreed tiers admin / maintainer / member and the 102-key catalog", async () => {
+  it("serves the 3 agreed tiers admin / maintainer / member and the 107-key catalog", async () => {
     const a = api();
     const list = await roles(a);
     expect(list.items.filter((r) => r.isSystem).map((r) => r.name)).toEqual(["admin", "maintainer", "member"]);
@@ -202,7 +214,7 @@ describe("admin RBAC console (interactive roster surface)", () => {
     expect(lead?.name).toBe("統括");
     expect(lead?.mailVisibleRoleIds).toEqual(["role_maintainer", "role_member"]);
     const catalog = await a.request<unknown[]>({ method: "GET", path: "/api/v1/identity/permissions/catalog" });
-    expect(catalog).toHaveLength(102);
+    expect(catalog).toHaveLength(107);
   });
 
   it("① permission-matrix edit: PATCH a system role is rejected, a custom role persists", async () => {
@@ -936,9 +948,9 @@ describe("使うアプリ (per-event enabled apps) demo seed", () => {
 
   const toggles = (apps: string[]) => apps.filter((a) => evNs.isEventToggleableApp(a));
 
-  it("seeds one event with 運営メンバー on, one with the new-event default, one legacy (all on)", async () => {
-    expect(toggles((await get("evt_1")).enabledApps)).toEqual(["events", "gantt", "members", "admin"]);
-    expect(toggles((await get("evt_2")).enabledApps)).toEqual(["events", "gantt", "admin"]);
+  it("seeds one event with 運営メンバー・定例 Meeting on, one with the new-event default, one legacy (all on)", async () => {
+    expect(toggles((await get("evt_1")).enabledApps)).toEqual(["events", "tasks", "members", "admin", "teirei"]);
+    expect(toggles((await get("evt_2")).enabledApps)).toEqual(["events", "tasks", "admin"]);
     expect((await get("evt_2")).enabledApps).toContain("mail"); // org-wide: always on
     const legacy = await get("evt_3");
     expect(legacy.customized).toBe(false);
@@ -947,10 +959,10 @@ describe("使うアプリ (per-event enabled apps) demo seed", () => {
 
   it("PUT replaces the set and the event detail carries it; unknown ids are rejected", async () => {
     const a = api();
-    const saved = await a.request<Apps>({ method: "PUT", path: "/api/v1/events/evt_2/apps", body: { enabledApps: ["gantt", "members"] } });
-    expect(toggles(saved.enabledApps)).toEqual(["events", "gantt", "members"]);
+    const saved = await a.request<Apps>({ method: "PUT", path: "/api/v1/events/evt_2/apps", body: { enabledApps: ["tasks", "members"] } });
+    expect(toggles(saved.enabledApps)).toEqual(["events", "tasks", "members"]);
     const detail = await a.request<{ enabledApps: string[] }>({ method: "GET", path: "/api/v1/events/evt_2" });
-    expect(toggles(detail.enabledApps)).toEqual(["events", "gantt", "members"]);
+    expect(toggles(detail.enabledApps)).toEqual(["events", "tasks", "members"]);
     await expect(a.request({ method: "PUT", path: "/api/v1/events/evt_2/apps", body: { enabledApps: ["nope"] } })).rejects.toBeTruthy();
   });
 });

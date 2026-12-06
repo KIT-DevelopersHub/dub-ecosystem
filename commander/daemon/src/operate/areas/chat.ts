@@ -421,7 +421,16 @@ export const CHAT: AreaSpec = {
     },
     { service: S, route: "GET /chat/custom-emojis/:name/image", reason: "絵文字の画像そのもの（バイナリ）の配信で、データとして読むものではない" },
   ],
-  pending: [],
+  pending: [
+    // Slack bot アプリ (/chat/events/:eventId/slack-bots・イベントの中のアプリ) は新設したばかり。「今送る」は外部の Slack へ
+    // 実際に投稿するので、Commander から操作させるかは後で決める。
+    { service: S, route: "GET /chat/slack-bots/channels" },
+    { service: S, route: "GET /chat/events/:eventId/slack-bots" },
+    { service: S, route: "POST /chat/events/:eventId/slack-bots" },
+    { service: S, route: "PUT /chat/events/:eventId/slack-bots/:id" },
+    { service: S, route: "DELETE /chat/events/:eventId/slack-bots/:id" },
+    { service: S, route: "POST /chat/events/:eventId/slack-bots/:id/send" },
+  ],
   ownerOpenedIrreversible: {
     "chat.slackImport.jobs.start":
       "取り込みを止める・取り込んだチャンネルを消す API が無い。オーナーが「チャットの Slack 取り込みを操作する」を名指しで開放。確認フレーズ必須の高リスクで承認画面に出す",

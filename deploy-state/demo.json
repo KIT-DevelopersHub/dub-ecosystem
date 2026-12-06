@@ -1,12 +1,12 @@
 {
   "env": "demo",
   "url": "https://fe2-demo.developershub-site.workers.dev",
-  "deployedSha": "11dbfb06",
-  "branch": "commander/task-ctask_01M6RYG5MFPYN96W9FB3M87C4T",
+  "deployedSha": "5dc74b9e",
+  "branch": "feat/meeting-app",
   "actor": "ko-tarou",
-  "markers": ["-required-"],
+  "markers": ["fe2-teirei-screen", "fe2-teirei-dummy-preview"],
   "live": true,
-  "verifiedAt": "2026-11-06T17:57:03Z",
-  "updatedAt": "2026-11-06T17:57:03Z",
-  "note": "role save fix"
+  "verifiedAt": "2026-12-02T03:31:24Z",
+  "updatedAt": "2026-12-02T03:31:24Z",
+  "note": "feat/meeting-app (定例 Meeting: カレンダー × Drive)"
 }

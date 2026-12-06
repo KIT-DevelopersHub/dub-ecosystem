@@ -47,13 +47,13 @@ describe("per-event enabled apps", () => {
     expect(detail.json.enabledApps).toEqual([...appRegistry.APP_IDS]);
   });
 
-  it("a NEW event starts with イベント・ガントチャート・ロール管理", async () => {
+  it("a NEW event starts with イベント・タスク・ロール管理", async () => {
     const deps = makeDeps();
     const app = createApp(deps);
     const created = await call(app, "POST", "/events", { body: { title: "miniconference" } });
     expect(created.status).toBe(201);
     const got = await call(app, "GET", `/events/${created.json.id}/apps`);
-    expect(toggles(got.json.enabledApps)).toEqual(["events", "gantt", "admin"]);
+    expect(toggles(got.json.enabledApps)).toEqual(["events", "tasks", "admin"]);
     expect(got.json.enabledApps).toContain("mail");
     expect(got.json.customized).toBe(true);
   });
@@ -74,16 +74,16 @@ describe("per-event enabled apps", () => {
     const id = seedLegacyEvent(deps);
     const app = createApp(deps);
 
-    const saved = await call(app, "PUT", `/events/${id}/apps`, { body: { enabledApps: ["members", "gantt"] } });
+    const saved = await call(app, "PUT", `/events/${id}/apps`, { body: { enabledApps: ["members", "tasks"] } });
     expect(saved.status).toBe(200);
-    expect(toggles(saved.json.enabledApps)).toEqual(["events", "gantt", "members"]);
+    expect(toggles(saved.json.enabledApps)).toEqual(["events", "tasks", "members"]);
     expect(saved.json.customized).toBe(true);
-    expect(toggles((await call(app, "GET", `/events/${id}`)).json.enabledApps)).toEqual(["events", "gantt", "members"]);
+    expect(toggles((await call(app, "GET", `/events/${id}`)).json.enabledApps)).toEqual(["events", "tasks", "members"]);
 
     const rec = deps.audit.records.find((r) => r.action === "event.event.apps_updated");
     const details = rec?.details as { before: string[]; after: string[] };
     expect(details.before).toEqual([...appRegistry.APP_IDS]);
-    expect(toggles(details.after)).toEqual(["events", "gantt", "members"]);
+    expect(toggles(details.after)).toEqual(["events", "tasks", "members"]);
   });
 
   it("PUT rejects an unknown app id (400) and leaves the setting untouched", async () => {

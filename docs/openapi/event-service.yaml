@@ -214,10 +214,10 @@ paths:
         Requires app:events:view + event:read. Shape = @dub/types event.EventAppsResponse.
         An event that was never configured (customized=false; every event created before this
         feature) resolves to EVERY app enabled. New events start with EVENT_DEFAULT_ENABLED_APPS
-        (events, gantt, admin). The shell greys launcher tiles of apps not in enabledApps.
-        Only the event-scoped apps (event.EVENT_TOGGLEABLE_APPS: events, tasks, gantt, members,
+        (events, tasks, admin). The shell greys launcher tiles of apps not in enabledApps.
+        Only the event-scoped apps (event.EVENT_TOGGLEABLE_APPS: events, tasks, members,
         participation, lp, sponsor, admin) are per-event switches; every org-wide app (mail, chat,
-        notifications, calendar, ...) is ALWAYS in enabledApps.
+        notifications, calendar, ...) is ALWAYS in enabledApps. A legacy "gantt" (merged into tasks, #880) is read and accepted as tasks.
       parameters:
         - name: id
           in: path
@@ -739,7 +739,7 @@ components:
     AppId:
       type: string
       description: Canonical launcher app id (@dub/types appRegistry.APP_IDS).
-      enum: [events, tasks, gantt, calendar, notifications, chat, mail, usage, members, participation, driveshare, lp, admin, commander, hr, sponsor, goals, accounting]
+      enum: [events, tasks, calendar, notifications, chat, mail, usage, members, participation, driveshare, lp, admin, commander, hr, sponsor, goals, accounting, slackbot, teirei]
     EventAppsResponse:
       type: object
       required: [eventId, enabledApps, customized, updatedAt]
@@ -801,7 +801,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AppId'
-          description: Apps to enable. Omitted => events, gantt, admin.
+          description: Apps to enable. Omitted => events, tasks, admin.
     UpdateEventRequest:
       type: object
       description: version is the optimistic lock. phase is validated against EVENT_PHASE_TRANSITIONS.
