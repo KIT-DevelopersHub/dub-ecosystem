@@ -171,12 +171,11 @@ describe("assembleFeatureModules", () => {
     expect(navPaths).not.toContain("/participation");
     expect(navPaths).not.toContain("/participation/list");
     expect(navPaths).not.toContain("/admin/email-routing");
-    // 他アプリは絶対に減らさない
+    // 他アプリは絶対に減らさない（ガントは #880 でマイタスク・ガントのタイルに統合 = merged）
     expect(navPaths).toEqual(
       expect.arrayContaining([
         "/events",
         "/me/tasks",
-        "/gantt",
         "/notifications",
         "/chat",
         "/mail",
@@ -201,6 +200,25 @@ describe("assembleFeatureModules", () => {
       ]),
     );
     expect(routePaths).not.toContain("/admin/history");
+  });
+
+  it("#880: マイタスクとガントはランチャーで 1 タイル（ガントは merged、ルートと権限は残す）", () => {
+    const { api } = fakeApi();
+    const registry = buildRegistry(assembleFeatureModules(api));
+    const navPaths = registry.nav.map((n) => n.path);
+    expect(navPaths).toContain("/me/tasks");
+    expect(navPaths).not.toContain("/gantt");
+    const tile = registry.nav.find((n) => n.path === "/me/tasks");
+    expect(tile?.label).toBe("マイタスク・ガント");
+    expect(tile?.appId).toBe("tasks");
+    expect(tile?.requiredPermissions).toEqual(expect.arrayContaining(["app:tasks:view"]));
+    expect(tile?.merged?.path).toBe("/gantt");
+    expect(tile?.merged?.appId).toBe("gantt");
+    expect(tile?.merged?.requiredPermissions).toEqual(expect.arrayContaining(["app:gantt:view"]));
+    // 古い URL は残る（ブックマークを壊さない）
+    const routePaths = registry.routes.map((r) => r.path);
+    expect(routePaths).toEqual(expect.arrayContaining(["/me/tasks", "/gantt", "/events/:eventId/tasks/gantt"]));
+    expect(registry.routes.find((r) => r.path === "/gantt")?.requiredPermissions).toContain("app:gantt:view");
   });
 
   it("carries badge sources through for notifications and chat", () => {

@@ -160,12 +160,17 @@ function isPrefixAtBoundary(pathname: string, base: string): boolean {
  */
 export function resolveVisitApp(pathname: string, navEntries: NavEntry[]): VisitAppMeta | null {
   if (UNTRACKED_EXACT.has(pathname)) return null;
-  let best: NavEntry | null = null;
-  for (const entry of navEntries) {
-    if (!entry.path.startsWith("/")) continue;
-    if (!isPrefixAtBoundary(pathname, entry.path)) continue;
-    if (best === null || entry.path.length > best.path.length) best = entry;
+  let best: { path: string; tile: NavEntry } | null = null;
+  // A merged app (NavEntry.merged, e.g. /gantt in マイタスク・ガント) resolves to its tile.
+  const candidates = navEntries.flatMap((tile) => [
+    { path: tile.path, tile },
+    ...(tile.merged ? [{ path: tile.merged.path, tile }] : []),
+  ]);
+  for (const c of candidates) {
+    if (!c.path.startsWith("/")) continue;
+    if (!isPrefixAtBoundary(pathname, c.path)) continue;
+    if (best === null || c.path.length > best.path.length) best = c;
   }
   if (best === null) return null;
-  return { app: best.label, icon: best.icon };
+  return { app: best.tile.label, icon: best.tile.icon };
 }

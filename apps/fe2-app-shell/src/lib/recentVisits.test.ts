@@ -127,6 +127,11 @@ describe("resolveVisitApp", () => {
       { label: "マイタスク", path: "/me/tasks", icon: "check-square", order: 2 },
     ];
     expect(resolveVisitApp("/me/tasks/t1", nav)).toEqual({ app: "マイタスク", icon: "check-square" });
+    // #880: a merged app's path resolves to its tile.
+    const merged: NavEntry[] = [
+      { label: "マイタスク・ガント", path: "/me/tasks", icon: "check-square", order: 2, merged: { label: "ガントチャート", path: "/gantt", icon: "clock", order: 3 } },
+    ];
+    expect(resolveVisitApp("/gantt", merged)).toEqual({ app: "マイタスク・ガント", icon: "check-square" });
   });
 
   it("does not match on a partial segment (boundary-aware)", () => {

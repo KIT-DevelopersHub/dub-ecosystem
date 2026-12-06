@@ -1,6 +1,6 @@
-// #880: マイタスク and ガント are one app with two views (ガント / カンバン). Each launcher entry
-// keeps its own URL and default view (/me/tasks = カンバン, /events/:id/tasks = ガント); the tabs
-// at the top move between them. Pure helpers so the switch is unit-testable without a router.
+// #880: マイタスク and ガント are one app with two views (ガント / カンバン) and ONE launcher tile
+// (マイタスク・ガント, opens /me/tasks = カンバン). Each view keeps its URL (/me/tasks = カンバン,
+// /events/:id/tasks/gantt or /gantt = ガント); the tabs at the top move between them. Pure helpers so the switch is unit-testable without a router.
 import type { common, task } from "@dub/types";
 import { BOARD_COLUMNS, canTransition } from "./status-transitions";
 

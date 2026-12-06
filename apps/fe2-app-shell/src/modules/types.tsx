@@ -33,6 +33,12 @@ export interface NavEntry {
   // launcher by can() so e.g. the admin (ロール管理) tools appear for admins only,
   // matching each route's own requiredPermissions guard (defense in depth).
   requiredPermissions?: PermissionKey[];
+  // Another app folded into THIS launcher tile (one tile, two apps — e.g. マイタスク・ガント:
+  // the ガント app keeps its own route/permission but has no tile of its own). The tile is
+  // shown when the viewer can open EITHER app, and greyed for the current event only when
+  // BOTH are unused there; when the primary app can't be used the tile opens this path.
+  // The entry carries its own appId/requiredPermissions (set by composition).
+  merged?: NavEntry;
 }
 
 export interface FeatureModule {

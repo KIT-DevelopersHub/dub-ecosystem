@@ -15,8 +15,8 @@ export interface TaskViewTabsProps {
 }
 
 /**
- * #880: the ガント / カンバン switch at the top of the task app. Both launcher entries
- * (マイタスク / ガントチャート) land here; a tab moves to the other view's route.
+ * #880: the ガント / カンバン switch at the top of the task app. The launcher has ONE tile
+ * (マイタスク・ガント → カンバン); old URLs keep working. A tab moves to the other view's route.
  * A view whose app is 無効 for this role stays visible but disabled.
  */
 export function TaskViewTabs({ value, eventId = null }: TaskViewTabsProps) {

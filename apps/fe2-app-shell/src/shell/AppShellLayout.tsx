@@ -97,6 +97,21 @@ function canOpen(entry: NavEntry, can: Can): boolean {
   return entry.requiredPermissions === undefined || entry.requiredPermissions.every((p) => can(p));
 }
 
+// A tile that folds a second app in (NavEntry.merged, e.g. マイタスク・ガント) stands for
+// whichever of its apps the viewer can use: prefer the primary, fall back to the merged one
+// (no access to the primary, or the current event doesn't use it). null = neither can open.
+// `disabled` only when every openable app is unused by the current event.
+export function resolveTile(
+  entry: NavEntry,
+  can: Can,
+  eventEnabledApps: ReadonlySet<string> | null = null,
+): { path: string; disabled: boolean } | null {
+  const openable = [entry, ...(entry.merged ? [entry.merged] : [])].filter((e) => canOpen(e, can));
+  if (openable.length === 0) return null;
+  const usable = openable.find((e) => !isEventDisabled(e.appId, eventEnabledApps));
+  return usable ? { path: usable.path, disabled: false } : { path: openable[0]!.path, disabled: true };
+}
+
 // 使うアプリ: an app the CURRENT event does not use is greyed (disabled + reason), never
 // removed — the per-event choice made in イベント設定 (lib/eventApps). null = unknown.
 export function toLauncherItems(
@@ -110,15 +125,16 @@ export function toLauncherItems(
       // badgeSource is a React hook: call it for EVERY entry before filtering, so the
       // hook count stays stable when permissions resolve (else React #310).
       const badge = entry.badgeSource?.();
-      if (!canOpen(entry, can)) return [];
+      const tile = resolveTile(entry, can, eventEnabledApps);
+      if (!tile) return [];
       const item: AppLauncherItem = {
         id: entry.path,
         label: entry.label,
         icon: entry.icon,
-        href: entry.path,
+        href: tile.path,
       };
       if (typeof badge === "number" && badge > 0) item.badgeCount = badge;
-      if (isEventDisabled(entry.appId, eventEnabledApps)) {
+      if (tile.disabled) {
         item.disabled = true;
         item.disabledReason = EVENT_DISABLED_REASON;
       }
@@ -130,7 +146,8 @@ export function toLauncherItems(
 // found by typing its route/app id ("mail"). The palette matches label + these.
 function navKeywords(entry: NavEntry): string[] {
   const fromPath = entry.path.split("/").filter(Boolean);
-  return entry.appId ? [entry.appId, ...fromPath] : fromPath;
+  const own = entry.appId ? [entry.appId, ...fromPath] : fromPath;
+  return entry.merged ? [...own, ...navKeywords(entry.merged), entry.merged.label] : own;
 }
 
 // Build the palette command list: every app the viewer can open (filtered identically
@@ -145,19 +162,22 @@ export function buildPaletteCommands(
     onLogout?: () => void;
   },
 ): PaletteCommand[] {
-  const apps = navEntries
-    .filter((entry) => canOpen(entry, can))
+  const apps = [...navEntries]
     .sort((a, b) => a.order - b.order)
-    .map(
-      (entry): PaletteCommand => ({
-        id: `app:${entry.path}`,
-        label: entry.label,
-        group: "アプリ",
-        icon: entry.icon,
-        keywords: navKeywords(entry),
-        run: () => actions.onNavigate?.(entry.path),
-      }),
-    );
+    .flatMap((entry): PaletteCommand[] => {
+      const tile = resolveTile(entry, can);
+      if (!tile) return [];
+      return [
+        {
+          id: `app:${entry.path}`,
+          label: entry.label,
+          group: "アプリ",
+          icon: entry.icon,
+          keywords: navKeywords(entry),
+          run: () => actions.onNavigate?.(tile.path),
+        },
+      ];
+    });
 
   const actionCmds: PaletteCommand[] = [];
   if (actions.onNavigate) {

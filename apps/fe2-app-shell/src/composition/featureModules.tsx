@@ -200,12 +200,18 @@ function adaptEvents(api: ApiClient): FeatureModule {
 }
 
 // ── tasks (FE4 top-level /me/tasks) ───────────────────────────────────────────
+/** The one launcher tile for マイタスク (カンバン) + ガント (#880). */
+export const TASKS_TILE_LABEL = "マイタスク・ガント";
+
 function adaptTasks(api: ApiClient): FeatureModule {
   const wTask = providerWrapper(TaskProviders, api);
   const wrap: ElementWrapper = (node) => wTask(createElement(TaskNavigateBridge, { children: node }));
   const routes = (taskModule.routes as readonly SourceRoute[]).map((r) => wrapRoute(r, wrap));
+  // 統合タイル「マイタスク・ガント」(オーナー明示指示 2026-12-06: ランチャーでも 1 つのアプリに)。
+  // 入口は /me/tasks (カンバン)。ガントは同じアプリのタブで、ガント側の個別タイルは
+  // foldGanttIntoTasksTile が畳む (ルート・権限 app:gantt:* はそのまま)。
   const nav: NavEntry[] = (taskModule.nav as readonly SourceNav[]).map((n, i) => ({
-    label: n.label,
+    label: TASKS_TILE_LABEL,
     path: n.path,
     icon: n.icon as IconName,
     order: 20 + i,
@@ -288,10 +294,10 @@ function adaptUsage(api: ApiClient): FeatureModule {
 // The task Gantt is event-scoped (`/events/:eventId/tasks/gantt`, owned by FE4),
 // so there is no top-level Gantt route to point a launcher tile at. This shell-local
 // feature adds a "ガントチャート" landing (`/gantt`) that lists the user's events and
-// opens the chosen event's Gantt — a proper Gantt entry point in the 9-dot launcher
-// without hiding or removing any existing app. nav sits right after マイタスク
-// (order 21) and carries task:read so the tile shows only for users who can open a
-// Gantt (matching FE4's event-scoped Gantt route gate).
+// opens the chosen event's Gantt. Since #880 the launcher shows ONE tile for マイタスク +
+// ガント (オーナー指示): this nav entry is folded into the マイタスク・ガント tile by
+// foldGanttIntoTasksTile (used when マイタスク can't be opened), and is not a tile itself.
+// It carries task:read, matching FE4's event-scoped Gantt route gate.
 function adaptGantt(api: ApiClient): FeatureModule {
   const wrap = providerWrapper(GanttProvider, api);
   const routes = (ganttRoutes as readonly SourceRoute[]).map((r) => wrapRoute(r, wrap));
@@ -515,7 +521,7 @@ function withAppAccessGate(module: FeatureModule): FeatureModule {
  * registerFeatureModules() in main.tsx.
  */
 export function assembleFeatureModules(api: ApiClient): FeatureModule[] {
-  return [
+  const modules = [
     adaptEvents(api),
     adaptTasks(api),
     adaptGantt(api),
@@ -536,6 +542,24 @@ export function assembleFeatureModules(api: ApiClient): FeatureModule[] {
     adaptAdmin(api),
     adaptCommander(api),
   ].map(withNavAppId).map(withAppAccessGate);
+  return foldGanttIntoTasksTile(modules);
+}
+
+/**
+ * #880: マイタスク and ガント are ONE app (タブで ガント / カンバン). The gantt module keeps its
+ * /gantt route, header イベント switcher and its own app:gantt:* gate (= the ガント tab), but
+ * its launcher tile is folded into the マイタスク・ガント tile as `merged` — so a role that
+ * can only open ガント (or an event that only uses ガント) still reaches it from that tile.
+ * Runs after the gates so the merged entry already carries appId + app:gantt:view.
+ */
+function foldGanttIntoTasksTile(modules: FeatureModule[]): FeatureModule[] {
+  const tasks = modules.find((m) => m.id === "tasks");
+  const gantt = modules.find((m) => m.id === "gantt");
+  const ganttTile = gantt?.nav[0];
+  if (!tasks || !gantt || !ganttTile || tasks.nav.length === 0) return modules;
+  tasks.nav = tasks.nav.map((n, i) => (i === 0 ? { ...n, merged: ganttTile } : n));
+  gantt.nav = [];
+  return modules;
 }
 
 export { adaptEvents, adaptTasks, adaptGantt, adaptCalendar, adaptNotifications, adaptChat, adaptMail, adaptUsage, adaptMembers, adaptParticipation, adaptDriveShare, adaptLp, adaptHr, adaptSponsor, adaptGoals, adaptAccounting, adaptSlackBot, adaptAdmin, adaptCommander, toIcon };
