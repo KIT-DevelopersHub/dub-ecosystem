@@ -18,6 +18,7 @@ import type { common, event } from "@dub/types";
 import { Icon, Button, SkeletonList } from "@dub/ui";
 import { ActionCard } from "./ActionCard";
 import { ActionCreateModal } from "./ActionCreateModal";
+import { useActionRegistry } from "../context/ApiContext";
 import { useActionsQuery } from "../hooks/useEventQueries";
 import { useUpdateAction } from "../hooks/useEventMutations";
 import { computeReorder } from "../lib/sortOrder";
@@ -67,13 +68,28 @@ export function ActionBoard({
   onOpenAction?: (actionId: string) => void;
 }) {
   const [kindFilter, setKindFilter] = useState<string>("");
-  const query = useActionsQuery(eventId, kindFilter ? { kind: kindFilter } : undefined);
+  // Always load the whole list and filter here, so the kind options come from every
+  // action (#934) and the cache key matches the optimistic update's key.
+  const query = useActionsQuery(eventId);
   const update = useUpdateAction(eventId);
   const [createOpen, setCreateOpen] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
-  const items = query.data?.items ?? [];
-  const kinds = useMemo(() => [...new Set(items.map((a) => a.kind))], [items]);
+  const allItems = useMemo(() => query.data?.items ?? [], [query.data]);
+  const kinds = useMemo(() => [...new Set(allItems.map((a) => a.kind))], [allItems]);
+  const items = useMemo(
+    () => (kindFilter ? allItems.filter((a) => a.kind === kindFilter) : allItems),
+    [allItems, kindFilter],
+  );
+  const registry = useActionRegistry();
+  const kindOptions = useMemo(() => {
+    const labelled = kinds.map((kind) => ({ kind, label: registry.resolve(kind).label }));
+    // Unknown kinds share the generic label; add the kind so the options stay distinct.
+    return labelled.map(({ kind, label }) => ({
+      kind,
+      label: labelled.filter((o) => o.label === label).length > 1 ? `${label}（${kind}）` : label,
+    }));
+  }, [kinds, registry]);
 
   const onDragEnd = (e: DragEndEvent) => {
     const overId = e.over?.id;
@@ -107,9 +123,9 @@ export function ActionBoard({
           data-testid="fe3-actionboard-kind-filter"
         >
           <option value="">すべての種別</option>
-          {kinds.map((k) => (
-            <option key={k} value={k}>
-              {k}
+          {kindOptions.map((o) => (
+            <option key={o.kind} value={o.kind}>
+              {o.label}
             </option>
           ))}
         </select>

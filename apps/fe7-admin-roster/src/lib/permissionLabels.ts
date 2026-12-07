@@ -70,6 +70,7 @@ const PERMISSION_LABELS: Record<string, { label: string; description: string }> 
   "task:read": { label: "タスクの閲覧", description: "タスクの一覧・詳細を閲覧できるようになります。" },
   "task:write": { label: "タスクの作成・編集", description: "タスクの作成・編集や、タスク間の依存関係の設定ができるようになります。" },
   "task:delete": { label: "タスクの削除", description: "タスクを削除（論理削除・あとから復元可能）できるようになります。" },
+  "task:edit_all": { label: "すべてのタスクを編集", description: "オンにすると、担当でないタスクも編集できます（ガントのバー移動・内容・依存関係・添付）。オフのときは、自分が担当か依頼者のタスク・自分のチームが担当のタスク・担当がいない自分が作成したタスクだけ編集できます。" },
   "file:read": { label: "ファイルの閲覧・DL", description: "ファイル情報の閲覧・検索と、ファイルのダウンロードができるようになります。" },
   "file:write": { label: "ファイルの登録・更新", description: "ファイルのアップロード・更新や、他リソースへの紐付けができるようになります。" },
   "file:admin": { label: "ファイルの管理", description: "他人のファイルも含め、公開範囲や所有者の変更・削除ファイルの復元ができるようになります。" },
@@ -126,10 +127,13 @@ const PERMISSION_LABELS: Record<string, { label: string; description: string }> 
   "drive:write": { label: "Drive の更新", description: "Google Drive へのファイルのアップロード・更新ができるようになります。" },
   "drive:settings_view": { label: "Drive共有の設定の閲覧", description: "Drive共有の「設定」を開き、使っている Google アカウントを確認できるようになります。" },
   "drive:settings_edit": { label: "Drive共有の設定の変更", description: "Drive共有が使う Google アカウントの追加・切り替え・削除ができるようになります（保存すると閲覧も ON になります）。" },
-  "calendar:schedule_edit": { label: "予定を登録", description: "カレンダーで予定（休暇・ラベル付きの予定など）を追加・変更・削除できるようになります。カレンダーの「編集」と、予定の保存先であるマイタスクの「編集」も必要です。" },
+  "calendar:schedule_edit": { label: "予定を登録", description: "カレンダーで予定（休暇・ラベル付きの予定など）を追加・変更・削除できるようになります。カレンダーの「編集」と、予定の保存先であるタスクの「編集」も必要です。" },
   "calendar:meetings_view": { label: "ミーティングを見る", description: "カレンダーの「ミーティング」で、共有 Google アカウントに設定した定例・会議の一覧を見られるようになります。" },
   "calendar:meetings_edit": { label: "ミーティングを設定", description: "共有 Google アカウントで Meet 付きのミーティングを作成・変更・削除し、ロールのメンバーを自動で招待できるようになります（保存すると「見る」も ON になります）。" },
   "webhook:read": { label: "Webhook の閲覧", description: "Webhook の配信履歴を検索・確認できるようになります。" },
+  // 引退した鍵（policy.RETIRED_APP_ACCESS_KEYS）。ロール管理には出さない。#880 でガントはタスクのタブになった。
+  "app:gantt:view": { label: "ガント：有効化（廃止・タスクに統合）", description: "使われていません。ガントはタスクのアプリの中のタブになり、タスクの「閲覧」で開けます。" },
+  "app:gantt:edit": { label: "ガント：編集・作成まで（廃止・タスクに統合）", description: "使われていません。ガントはタスクのアプリの中のタブになり、タスクの「編集」で編集できます。" },
   ...Object.fromEntries(
     APP_LABELS.flatMap((a) => [
       [`app:${a.id}:view`, { label: `${a.name}：有効化（閲覧まで）`, description: `${a.name} アプリを開いて閲覧できるようになります。` }],

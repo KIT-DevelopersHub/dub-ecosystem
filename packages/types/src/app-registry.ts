@@ -46,7 +46,7 @@ export interface AppManifestEntry {
    * `view` = 有効化 (the app can be opened/viewed) — the actual launcher-grey + route-guard
    * gate; `edit` implies view and additionally allows create/edit inside the app (write
    * UIs gate on it). Every app has its OWN pair (unlike `permissions` above, which for
-   * gantt/participation is a SHARED domain key), so an admin can turn each app on/off per
+   * calendar/participation is a SHARED domain key), so an admin can turn each app on/off per
    * role without collateral. Both keys are `PermissionKey` (closed union) so a typo is a
    * compile error; the CI test asserts they exist in PERMISSION_CATALOG under domain "app".
    */
@@ -55,11 +55,11 @@ export interface AppManifestEntry {
    * The FINE-GRAINED (non per-app) catalog keys this app owns — what ロール管理 shows in the
    * app's 詳細設定 dialog once the 3-tier level is set. REQUIRED (not optional) so adding an
    * app forces the author to declare its detailed scope; `[]` is a legitimate, explicit
-   * answer for an app that has no knob beyond 無効/閲覧/編集 (gantt, 参加届).
+   * answer for an app that has no knob beyond 無効/閲覧/編集 (ロール管理, 参加届).
    *
    * INVARIANT (CI: app-registry.test.ts): a non-`app` catalog key is claimed by AT MOST one
-   * app — so 詳細 dialogs never double-show a key, and gantt/参加届 (which SHARE another app's
-   * domain key) declare `[]` rather than re-claiming the task / identity keys. Every key NOT
+   * app — so 詳細 dialogs never double-show a key, and カレンダー/参加届 (which SHARE another app's
+   * domain key) never re-claim the task / identity keys. Every key NOT
    * claimed here is, by construction, an 「その他」 key (policy.otherPermissions()), so a newly
    * added catalog key can never fall out of the ロール管理 UI — it just lands in その他 until an
    * app claims it. Never `app:*` keys (those are the graded tier in `access`).
@@ -79,14 +79,13 @@ export interface AppManifestEntry {
 export const APP_MANIFEST = [
   { id: "events", label: "イベント", navPath: "/events", domain: "event", permissions: ["event:read"], access: { view: "app:events:view", edit: "app:events:edit" },
     detailPermissions: ["event:read", "event:write", "event:admin"] },
-  { id: "tasks", label: "マイタスク", navPath: "/me/tasks", domain: "task", permissions: ["task:read"], access: { view: "app:tasks:view", edit: "app:tasks:edit" },
-    detailPermissions: ["task:read", "task:write", "task:delete"] },
-  // gantt reads the SAME task:* domain keys as マイタスク. Claiming them here too would show
-  // one key in two 詳細 dialogs, so ガント owns no fine-grained key: 無効/閲覧/編集 is its whole
-  // surface (its own app:gantt:* pair still toggles it independently of マイタスク).
-  { id: "gantt", label: "ガントチャート", navPath: "/gantt", domain: "task", permissions: ["task:read"], access: { view: "app:gantt:view", edit: "app:gantt:edit" },
-    detailPermissions: [] },
-  // カレンダー rides マイタスク's task:* keys (see gantt); its own 詳細 knobs are the ミーティング
+  // タスク = カンバン (/me/tasks) + ガント (/gantt, /events/:id/tasks/gantt) — ONE app since #880
+  // (オーナー指示 2026-12-06): one launcher tile, one ロール管理 row, one app:tasks:* pair. ガント used to
+  // be its own app with app:gantt:*; those keys are retired (policy.RETIRED_APP_ACCESS_KEYS) and
+  // folded into app:tasks:* by identity/0043. navPath /tasks reopens the tab used last.
+  { id: "tasks", label: "タスク", navPath: "/tasks", domain: "task", permissions: ["task:read"], access: { view: "app:tasks:view", edit: "app:tasks:edit" },
+    detailPermissions: ["task:read", "task:write", "task:delete", "task:edit_all"] },
+  // カレンダー rides タスク's task:* keys (so it claims none of them); its own 詳細 knobs are the ミーティング
   // pair (meetings on the shared Google account, drive-share-service /meetings).
   { id: "calendar", label: "カレンダー", navPath: "/calendar", domain: "task", permissions: ["task:read"], access: { view: "app:calendar:view", edit: "app:calendar:edit" },
     detailPermissions: ["calendar:schedule_edit", "calendar:meetings_view", "calendar:meetings_edit"] },
@@ -109,7 +108,7 @@ export const APP_MANIFEST = [
   // 詳細設定 rather than ロール管理's.
   { id: "members", label: "運営メンバー", navPath: "/members", domain: "identity", permissions: ["identity:read"], access: { view: "app:members:view", edit: "app:members:edit" },
     detailPermissions: ["identity:read", "identity:admin", "members:onboard_mail"] },
-  // 参加届 rides 運営メンバー's identity:* keys (see gantt above) → no own fine-grained key.
+  // 参加届 rides 運営メンバー's identity:* keys → no own fine-grained key.
   { id: "participation", label: "参加届", navPath: "/participation", domain: "identity", permissions: ["identity:read"], access: { view: "app:participation:view", edit: "app:participation:edit" }, openToAllAuthenticated: true,
     detailPermissions: [] },
   // Drive共有 is the ecosystem's file surface: the Google Drive keys AND the R2 file:* keys
@@ -151,6 +150,15 @@ export const APP_MANIFEST = [
   // (member-service /members/accounting/issuer)。未公開アプリなので identity/0036 で admin のみ付与。
   { id: "accounting", label: "会計", navPath: "/accounting", domain: "accounting", permissions: ["accounting:read"], access: { view: "app:accounting:view", edit: "app:accounting:edit" },
     detailPermissions: ["accounting:read"] },
+  // Slack bot: Dub の Slack ボット (chat-service の SLACK_BOT_TOKEN) で、決まったチャンネルに定型メッセージを送る
+  // ボットを作る・今送る (chat-service /chat/slack-bots)。無効/閲覧/編集 がそのまま全部の設定。
+  // 未公開アプリなので identity/0041 で admin のみ付与。
+  { id: "slackbot", label: "Slack bot", navPath: "/slack-bot", domain: "app", permissions: ["app:slackbot:view"], access: { view: "app:slackbot:view", edit: "app:slackbot:edit" },
+    detailPermissions: [] },
+  // 定例 Meeting: カレンダーの繰り返しミーティングの回ごとに、Drive の議事録 (ドキュメント)・資料 (スライド) を
+  // 作る・紐付けて埋め込み表示する (drive-share-service /meetings/teirei)。無効/閲覧/編集 がそのまま全部の設定。未公開アプリなので identity/0042 で admin のみ付与。
+  { id: "teirei", label: "定例 Meeting", navPath: "/teirei", domain: "app", permissions: ["app:teirei:view"], access: { view: "app:teirei:view", edit: "app:teirei:edit" },
+    detailPermissions: [] },
 ] as const satisfies readonly AppManifestEntry[];
 
 /** Canonical app id union (derived from the manifest). */

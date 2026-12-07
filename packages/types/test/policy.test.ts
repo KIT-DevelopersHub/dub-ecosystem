@@ -84,12 +84,25 @@ describe("level ⇄ permission keys", () => {
   });
 
   it("normalizeAppAccessKeys repairs edit-without-view by ADDING view (never downgrading)", () => {
-    const fixed = policy.normalizeAppAccessKeys(["app:gantt:edit", "task:write"]);
-    expect(fixed).toContain("app:gantt:view");
-    expect(fixed).toContain("app:gantt:edit");
+    const fixed = policy.normalizeAppAccessKeys(["app:mail:edit", "task:write"]);
+    expect(fixed).toContain("app:mail:view");
+    expect(fixed).toContain("app:mail:edit");
     expect(fixed).toContain("task:write");
     // idempotent
     expect(policy.normalizeAppAccessKeys(fixed)).toEqual(fixed);
+  });
+
+  it("#880: the retired ガント keys fold into タスク — the higher level wins, never a downgrade", () => {
+    // ガントだけ有効 (閲覧) → タスク 閲覧
+    expect(policy.normalizeAppAccessKeys(["app:gantt:view", "task:read"])).toEqual(["app:tasks:view", "task:read"]);
+    // ガント 編集 + マイタスク 閲覧 → タスク 編集
+    expect(policy.normalizeAppAccessKeys(["app:gantt:edit", "app:gantt:view", "app:tasks:view"])).toEqual([
+      "app:tasks:edit",
+      "app:tasks:view",
+    ]);
+    // マイタスク 編集 + ガント 無効 → タスク 編集 (unchanged)
+    expect(policy.normalizeAppAccessKeys(["app:tasks:edit", "app:tasks:view"])).toEqual(["app:tasks:edit", "app:tasks:view"]);
+    expect(policy.appAccessLevelOf(policy.normalizeAppAccessKeys(["app:gantt:edit"]), "tasks")).toBe("edit");
   });
 });
 
@@ -137,7 +150,7 @@ describe("capability flags — 閲覧 means buttons are dead", () => {
   });
 
   it("carries the app's Japanese label for UI copy", () => {
-    expect(policy.appCapability([], "gantt").label).toBe("ガントチャート");
+    expect(policy.appCapability([], "tasks").label).toBe("タスク");
   });
 });
 
@@ -240,7 +253,7 @@ describe("catalog partition — 詳細設定 vs その他", () => {
   });
 
   it("an app with no fine-grained knob returns [] (not a crash)", () => {
-    expect(policy.appDetailPermissions("gantt")).toEqual([]);
+    expect(policy.appDetailPermissions("participation")).toEqual([]);
     expect(policy.appDetailPermissions("not-an-app")).toEqual([]);
   });
 
