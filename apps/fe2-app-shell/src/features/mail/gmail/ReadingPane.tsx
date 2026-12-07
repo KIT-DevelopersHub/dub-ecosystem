@@ -43,7 +43,7 @@ import { deliver } from "./sendMail.ts";
 import { AttachmentErrors, AttachmentTray } from "../AttachmentTray.tsx";
 import { AttachmentPreview } from "../AttachmentPreview.tsx";
 import { useComposeAttachments } from "../useComposeAttachments.tsx";
-import { useCanCompose, useMailApi } from "../MailProvider.tsx";
+import { useCanCompose, useMailApi, useMailViewing } from "../MailProvider.tsx";
 import { LinkifiedText } from "../MailBody.tsx";
 import { SponsorMailLink } from "../../sponsor/SponsorMailLink.tsx";
 import { formatBytes, newIdempotencyKey, parseRecipients, saveBlob } from "../mailApi.tsx";
@@ -356,6 +356,8 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
   const mailApi = useMailApi();
   const setRead = useReadState();
   const canCompose = useCanCompose();
+  // #942: another member's mailbox is read-only — no archive / delete / read / star / block controls.
+  const viewingOther = useMailViewing() !== null;
   const [reply, setReply] = useState("");
   const [replyCc, setReplyCc] = useState("");
   const [replyBcc, setReplyBcc] = useState("");
@@ -575,7 +577,7 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
       <div style={{ display: "flex", alignItems: "center", gap: 8, height: 44, padding: "0 12px", borderBottom: "1px solid var(--dub-color-border-default)" }}>
         <HeaderButton label="一覧に戻る" icon="reply" onClick={() => dispatch({ type: "CLOSE_THREAD" })} testId="fe2-mail-thread-back" />
         <div style={{ width: 1, height: 20, background: "var(--dub-color-border-default)" }} />
-        {state.folder === "trash" ? (
+        {viewingOther ? null : state.folder === "trash" ? (
           <>
             <HeaderButton label="受信トレイに戻す" icon="inbox" onClick={() => dispatch({ type: "RESTORE", ids: [thread.id] })} testId="fe2-mail-restore" />
             <HeaderButton
@@ -600,7 +602,7 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
             <HeaderButton label="削除" icon="trash" onClick={() => dispatch({ type: "TRASH", ids: [thread.id] })} />
           </>
         )}
-        {threadMine(thread) ? (
+        {!viewingOther && threadMine(thread) ? (
           <HeaderButton
             label={threadUnread(thread) ? "既読にする" : "未読にする"}
             icon="mail-open"
@@ -608,7 +610,7 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
           />
         ) : null}
         <span style={{ flex: 1 }} />
-        <BlockSenderMenu thread={thread} />
+        {viewingOther ? null : <BlockSenderMenu thread={thread} />}
       </div>
 
       <div style={{ flex: 1, overflowY: "auto" }}>
@@ -621,14 +623,16 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
               <Badge tone="info" testId="fe2-mail-shared-chip-pane">{sharedRecipientLabel(thread)}</Badge>
             </span>
           )}
-          <button
-            type="button"
-            aria-label={thread.starred ? "スターを外す" : "スターを付ける"}
-            onClick={() => dispatch({ type: "TOGGLE_STAR", id: thread.id })}
-            style={{ all: "unset", cursor: "pointer", padding: 4 }}
-          >
-            <MailIcon name={thread.starred ? "star-filled" : "star"} size={20} style={{ color: thread.starred ? "#f4b400" : "var(--dub-color-text-muted)" }} />
-          </button>
+          {viewingOther ? null : (
+            <button
+              type="button"
+              aria-label={thread.starred ? "スターを外す" : "スターを付ける"}
+              onClick={() => dispatch({ type: "TOGGLE_STAR", id: thread.id })}
+              style={{ all: "unset", cursor: "pointer", padding: 4 }}
+            >
+              <MailIcon name={thread.starred ? "star-filled" : "star"} size={20} style={{ color: thread.starred ? "#f4b400" : "var(--dub-color-text-muted)" }} />
+            </button>
+          )}
         </div>
         {chips.length > 0 ? (
           <div style={{ padding: "0 24px 8px", display: "flex", gap: 6 }}>
@@ -648,7 +652,7 @@ export function ReadingPane({ thread, labels }: { thread: MailThreadModel; label
 
         <BlockedBanner thread={thread} />
 
-        {nudge ? (
+        {nudge && !viewingOther ? (
           <div className={styles.banner} data-reply-nudge="fe2-mail-reply-nudge" data-testid="fe2-mail-reply-nudge-banner">
             <span className={styles.text}>{nudge.days}日前に受信したメールにまだ返信していません</span>
             <span className={styles.actions}>

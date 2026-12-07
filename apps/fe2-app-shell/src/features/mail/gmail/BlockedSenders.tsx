@@ -8,6 +8,7 @@ import { MailIcon } from "./icons.tsx";
 import { ORG_MAIL_DOMAIN, blockTarget, displayName, domainOf, fullDate, matchingBlock, type BlockKind, type MailThreadModel } from "./mailModel.ts";
 import { useMailStore } from "./useMailStore.tsx";
 import { useSenderBlocks } from "./useSenderBlocks.tsx";
+import { useMailViewing } from "../MailProvider.tsx";
 import styles from "./blocks.module.css";
 
 interface PendingBlock {
@@ -82,6 +83,7 @@ export function BlockSenderMenu({ thread }: { thread: MailThreadModel }): JSX.El
 export function BlockedBanner({ thread }: { thread: MailThreadModel }): JSX.Element | null {
   const { state } = useMailStore();
   const { unblock } = useSenderBlocks();
+  const viewingOther = useMailViewing() !== null;
   const sender = blockTarget(thread);
   if (!thread.blocked || !sender) return null;
   const entry = matchingBlock(sender.email, state.blocks);
@@ -90,7 +92,7 @@ export function BlockedBanner({ thread }: { thread: MailThreadModel }): JSX.Elem
     <div className={styles.banner} role="status" data-testid="fe2-mail-blocked-banner">
       <MailIcon name="block" size={18} style={{ color: "var(--dub-color-danger-500)" }} />
       <span className={styles.bannerText}>{what} をブロック中です。このスレッドは受信トレイに表示されません。</span>
-      {entry ? (
+      {entry && !viewingOther ? (
         <Button variant="secondary" size="sm" onClick={() => unblock(entry.value)} testId="fe2-mail-blocked-banner-unblock">
           ブロックを解除
         </Button>
@@ -104,6 +106,7 @@ export function BlockedBanner({ thread }: { thread: MailThreadModel }): JSX.Elem
 export function BlockedSendersPanel(): JSX.Element {
   const { state } = useMailStore();
   const { unblock } = useSenderBlocks();
+  const viewingOther = useMailViewing() !== null;
   const { blocks, blocksStatus } = state;
   return (
     <section className={styles.panel} data-testid="fe2-mail-blocked-senders" aria-label="ブロック中のアドレス">
@@ -130,9 +133,11 @@ export function BlockedSendersPanel(): JSX.Element {
                 <MailIcon name={b.kind === "domain" ? "people" : "person"} size={16} style={{ color: "var(--dub-color-text-muted)" }} />
                 <span className={styles.rowValue}>{b.kind === "domain" ? `@${b.value}（ドメイン全体）` : b.value}</span>
                 <span className={styles.rowMeta}>{fullDate(b.createdAt)}</span>
-                <Button variant="ghost" size="sm" onClick={() => unblock(b.value)} testId="fe2-mail-blocked-sender-unblock">
-                  ブロックを解除
-                </Button>
+                {viewingOther ? null : (
+                  <Button variant="ghost" size="sm" onClick={() => unblock(b.value)} testId="fe2-mail-blocked-sender-unblock">
+                    ブロックを解除
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
