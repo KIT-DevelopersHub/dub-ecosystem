@@ -87,7 +87,7 @@ export interface UsageSummary {
   services: ServiceUsage[];
 }
 
-/** An open escalation Issue on GitHub (title prefix `[usage:<metricKey>]`). */
+/** An open escalation Issue on GitHub (title prefix `[usage]`; one Issue for all items). */
 export interface UsageIssue {
   metricKey: string;
   number: number;

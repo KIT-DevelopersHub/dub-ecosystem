@@ -18,8 +18,8 @@ export function buildMockUsageSummary(now: Date = new Date(), opts: { stale?: bo
   const HOUR = 3_600_000;
   const DAY = 24 * HOUR;
   const RUNBOOK = "https://github.com/KIT-DevelopersHub/dub-ecosystem/blob/main/docs/runbooks/11-usage-free-tier";
-  const search = (key: string): string =>
-    `https://github.com/KIT-DevelopersHub/dub-docs/issues?q=${encodeURIComponent(`is:issue is:open label:area:usage in:title "[usage:${key}]"`)}`;
+  const search = (_key: string): string =>
+    `https://github.com/KIT-DevelopersHub/dub-docs/issues?q=${encodeURIComponent(`is:issue is:open label:area:usage in:title "[usage]"`)}`;
   const workersPaid = (price: string) => ({ name: "Workers Paid", price });
 
   return {

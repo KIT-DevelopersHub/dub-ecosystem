@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import { runEscalation, summaryFromHistory, type HistoryRow, type IssuesPort, type OpenIssue } from "../src/escalate";
-import { fetchTopConsumers, topLines } from "../src/consumers";
-import { marker, postedLevelOn } from "../src/issue";
+import { buildIssue, ISSUE_TITLE } from "../src/issue";
+import { LEVEL_LABEL, LEVEL_PCT } from "../src/escalation";
+import { MASTER } from "../src/limits";
 import { DEFAULT_ALERT_REPO, resolveAlertRepo } from "../src/playbook";
 import { issueSearchUrl } from "../src/summary";
 
@@ -15,21 +17,16 @@ function rows(pctRead: number): HistoryRow[] {
   ];
 }
 
-function fakeIssues(open: OpenIssue[] = [], comments: Record<number, string[]> = {}) {
+function fakeIssues(open: OpenIssue[] = []) {
   const log: string[] = [];
+  const posts: { title: string; body: string; labels: string[] }[] = [];
   const port: IssuesPort = {
     async ensureLabel(n) { log.push(`label ${n}`); },
     async listOpen() { return open; },
-    async listCommentBodies(n) { return comments[n] ?? []; },
-    async create(title, body, labels) { log.push(`create ${title} [${labels.join(",")}]`); open.push({ number: 99, title, body, labels, url: "u" }); return { number: 99, url: "u" }; },
-    async comment(n, body) { log.push(`comment ${n}`); (comments[n] ??= []).push(body); },
-    async addLabels(n, l) { log.push(`add ${n} ${l.join(",")}`); },
-    async removeLabel(n, l) { log.push(`remove ${n} ${l}`); },
+    async create(title, body, labels) { log.push(`create ${title} [${labels.join(",")}]`); posts.push({ title, body, labels }); open.push({ number: 99, title, body, labels, url: "u" }); return { number: 99, url: "u" }; },
   };
-  return { port, log };
+  return { port, log, posts };
 }
-
-const noConsumers = async () => ({ lines: [{ name: "`SELECT 1`", value: 10, share: 100 }] });
 
 describe("summaryFromHistory", () => {
   it("takes the latest reading per metric and ignores unknown metric keys", () => {
@@ -42,71 +39,77 @@ describe("summaryFromHistory", () => {
 });
 
 describe("runEscalation", () => {
-  it("creates one Issue per escalated metric with area:usage + P1, then skips the same day", async () => {
+  it("opens ONE Issue (area:usage + P1) however many items are near their ceiling, then skips while it is open", async () => {
+    const { port, log, posts } = fakeIssues();
+    const many = [...rows(96), { provider: "cloudflare", metric_key: "workers_requests_day", capture_day: "2026-11-27", captured_at: "2026-11-27T11:30:00Z", used: 90_000, pct: 90, status: "warn" }];
+    const summary = summaryFromHistory(many, NOW);
+    expect(await runEscalation(summary, { issues: port })).toMatchObject({ action: "created", number: 99 });
+    expect(log).toContain(`create ${ISSUE_TITLE} [area:usage,P1]`);
+    expect(posts).toHaveLength(1);
+    expect(await runEscalation(summary, { issues: port })).toMatchObject({ action: "skipped", number: 99 });
+    expect(posts).toHaveLength(1);
+  });
+
+  it("does nothing when no item is near its ceiling", async () => {
     const { port, log } = fakeIssues();
-    const summary = summaryFromHistory(rows(88), NOW);
-    const first = await runEscalation(summary, { now: NOW, issues: port, consumers: { token: null, accountId: null }, topConsumers: noConsumers });
-    expect(first).toHaveLength(1);
-    expect(first[0]).toMatchObject({ metricKey: "d1_rows_read_day", action: "created", level: "act" });
-    expect(log).toContain("create [usage:d1_rows_read_day] D1 行読み取り(日) が無料枠の 88%（対策） [area:usage,P1]");
-    const again = await runEscalation(summary, { now: NOW, issues: port, consumers: { token: null, accountId: null }, topConsumers: noConsumers });
-    expect(again[0]).toMatchObject({ action: "skipped" });
+    expect(await runEscalation(summaryFromHistory(rows(20), NOW), { issues: port })).toEqual({ action: "none" });
+    expect(log).toEqual([]);
   });
 
-  it("comments and moves to P0 when the level rises the same day", async () => {
-    const open: OpenIssue[] = [{ number: 5, title: "[usage:d1_rows_read_day] old", body: marker("d1_rows_read_day", "2026-11-27", "act"), labels: ["area:usage", "P1"], url: "u" }];
-    const { port, log } = fakeIssues(open);
-    const out = await runEscalation(summaryFromHistory(rows(96), NOW), { now: NOW, issues: port, consumers: { token: null, accountId: null }, topConsumers: noConsumers });
-    expect(out[0]).toMatchObject({ action: "commented", level: "critical", number: 5 });
-    expect(log).toEqual(expect.arrayContaining(["comment 5", "add 5 P0", "remove 5 P1"]));
-  });
-
-  it("renders the Issue sections in a dry run without touching GitHub", async () => {
-    const out = await runEscalation(summaryFromHistory(rows(88), NOW), { now: NOW, issues: null, consumers: { token: null, accountId: null }, topConsumers: noConsumers });
-    expect(out[0]?.action).toBe("planned");
-    if (out[0]?.action !== "planned") return;
-    for (const h of ["## 状況", "## 何が使っているか", "## 対策（手順書から）", "## 課金するか", "Workers Paid", "d1-rows-read.md", "SELECT 1"]) {
-      expect(out[0].body).toContain(h);
-    }
-    expect(out[0].labels).toEqual(["area:usage", "P1"]);
+  it("renders the Issue in a dry run without touching GitHub", async () => {
+    const out = await runEscalation(summaryFromHistory(rows(88), NOW), { issues: null });
+    expect(out.action).toBe("planned");
+    if (out.action !== "planned") return;
+    expect(out.title).toBe(ISSUE_TITLE);
+    expect(out.body).toContain("無料枠の上限に近い項目があります");
+    expect(out.body).toContain("/usage");
+    expect(out.labels).toEqual(["area:usage", "P1"]);
   });
 
   it("never opens Issues from stale numbers", async () => {
     const old = rows(96).map((r) => ({ ...r, captured_at: "2026-11-20T11:00:00Z" }));
     const { port, log } = fakeIssues();
-    expect(await runEscalation(summaryFromHistory(old, NOW), { now: NOW, issues: port, consumers: { token: null, accountId: null }, topConsumers: noConsumers })).toEqual([]);
+    expect(await runEscalation(summaryFromHistory(old, NOW), { issues: port })).toEqual({ action: "none" });
     expect(log).toEqual([]);
   });
 });
 
-describe("postedLevelOn", () => {
-  it("returns the highest level posted for that metric on that day", () => {
-    const texts = [marker("a", "2026-11-27", "warn"), `x ${marker("a", "2026-11-27", "act")}`, marker("a", "2026-11-26", "critical"), marker("b", "2026-11-27", "critical")];
-    expect(postedLevelOn(texts, "a", "2026-11-27")).toBe("act");
-    expect(postedLevelOn(texts, "c", "2026-11-27")).toBeNull();
-  });
-});
+// PUBLIC TEXT RULE: dub-ecosystem is public. Whatever is posted must not reveal usage numbers,
+// limits, percentages, item names or level names — whichever item / level triggered it.
+describe("public text carries no numbers or item names", () => {
+  const names = [...MASTER.flatMap((m) => [m.label, m.metricKey]), ...Object.values(LEVEL_LABEL).filter((l) => l && l !== "対策")]; // "対策で乗り切る" is a choice, not the level name
 
-describe("top consumers", () => {
-  it("merges, ranks and shares", () => {
-    expect(topLines([{ name: "a", value: 1 }, { name: "b", value: 3 }, { name: "a", value: 1 }])).toEqual([
-      { name: "b", value: 3, share: 60 },
-      { name: "a", value: 2, share: 40 },
-    ]);
+  it("the Issue title, body, labels and hidden marker are identical whatever the readings are", async () => {
+    const texts: string[] = [];
+    for (const pct of [72, 88, 96, 130]) {
+      const { port, posts } = fakeIssues();
+      await runEscalation(summaryFromHistory(rows(pct), NOW), { issues: port });
+      texts.push(JSON.stringify(posts));
+    }
+    expect(new Set(texts).size).toBe(1);
   });
-  it("reads d1QueriesAdaptiveGroups and degrades to an error on GraphQL errors", async () => {
-    let sent = "";
-    const ok = (async (_u: unknown, init?: RequestInit) => {
-      sent = String(init?.body);
-      return new Response(JSON.stringify({ data: { viewer: { accounts: [{ d1QueriesAdaptiveGroups: [{ sum: { rowsRead: 900 }, dimensions: { query: "SELECT  *\n FROM t" } }] }] } } }));
-    }) as typeof fetch;
-    const r = await fetchTopConsumers("d1_rows_read", { token: "t", accountId: "acc", now: NOW, fetch: ok });
-    expect(sent).toContain("orderBy:[sum_rowsRead_DESC]");
-    expect(r).toEqual({ lines: [{ name: "`SELECT * FROM t`", value: 900, share: 100 }] });
-    const bad = (async () => new Response(JSON.stringify({ data: null, errors: [{ message: "boom" }] }))) as typeof fetch;
-    expect(await fetchTopConsumers("kv", { token: "t", accountId: "acc", now: NOW, fetch: bad })).toEqual({ error: "GraphQL: boom" });
-    expect(await fetchTopConsumers("workers", { token: null, accountId: "acc", now: NOW })).toHaveProperty("error");
-    expect(await fetchTopConsumers("email", { token: null, accountId: null, now: NOW })).toHaveProperty("note");
+
+  it("matches none of the forbidden patterns, item names or level cutoffs", () => {
+    const post = buildIssue();
+    const all = [post.title, post.body, ...post.labels].join("\n");
+    // The only digit allowed is the fixed priority label "P1" (same for every level).
+    const noLabel = all.replace(/\bP1\b/g, "");
+    expect(noLabel).not.toMatch(/\d/); // no usage / limit / count / date
+    expect(all).not.toMatch(/%|％/);
+    expect(all).not.toMatch(/warn|critical|\bact\b|\bP0\b/i);
+    expect(all).not.toMatch(/注意|危険|余裕あり|対策の線/);
+    expect(all).not.toMatch(/metric=|level=|day=/);
+    for (const n of names) expect(all).not.toContain(n);
+    for (const pct of Object.values(LEVEL_PCT)) expect(all).not.toContain(String(pct));
+    expect(all.match(/<!--[\s\S]*?-->/g)).toEqual(["<!-- usage-escalation -->"]); // fixed hidden marker
+  });
+
+  it("the script and workflow print only fixed phrases (no counts, rows, bodies of readings)", () => {
+    const script = readFileSync(new URL("../scripts/usage-escalation.ts", import.meta.url), "utf8");
+    const logged = script.match(/console\.(log|error)\([^\n]*/g) ?? [];
+    for (const l of logged) expect(l).not.toMatch(/summary|rows|\.pct|\.used|level|metric|escalated|stale=/);
+    const wf = readFileSync(new URL("../../../.github/workflows/usage-escalation.yml", import.meta.url), "utf8");
+    expect(wf).not.toMatch(/upload-artifact|GITHUB_STEP_SUMMARY|\brows: \$\(/);
   });
 });
 

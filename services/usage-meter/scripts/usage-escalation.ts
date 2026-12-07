@@ -4,13 +4,13 @@
 // --rows: `wrangler d1 execute dub-core --remote --json --command "<SNAPSHOT_SQL>"` output
 //         (or a plain array of rows). --dry-run prints the Issues instead of posting.
 // env: USAGE_ALERT_GH_TOKEN (fine-grained PAT, Issues: write on the alert repo only),
-//      USAGE_ALERT_REPO (owner/name, default KIT-DevelopersHub/dub-docs — private; the public
-//      dub-ecosystem is refused), CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (top consumers;
-//      optional — the Issue then says to run the runbook query by hand).
+//      USAGE_ALERT_REPO (owner/name, default KIT-DevelopersHub/dub-docs; the public
+//      dub-ecosystem is refused).
 // No token => exit 0 without filing: admins still get the Worker's in-app notice + mail.
-// The CI log is public (dub-ecosystem), so it never prints usage numbers or Issue bodies.
+// PUBLIC LOG RULE: dub-ecosystem is public, so stdout/stderr, the Job summary and artifacts
+// never carry usage numbers, limits, percentages, item names or level names. The only things
+// printed are fixed phrases (see issue.ts for the Issue text itself).
 import { readFileSync } from "node:fs";
-import { isEscalated } from "../src/escalation";
 import { githubRest, runEscalation, SNAPSHOT_SQL, summaryFromHistory, type HistoryRow } from "../src/escalate";
 import { resolveAlertRepo } from "../src/playbook";
 
@@ -39,10 +39,6 @@ async function main(): Promise<void> {
   const now = arg("--now") ? new Date(arg("--now")!) : new Date();
 
   const summary = summaryFromHistory(parseRows(readFileSync(rowsPath, "utf8")), now);
-  // Public Actions log: counts only. Bodies are printed only for a local --dry-run.
-  const quiet = process.env.GITHUB_ACTIONS === "true";
-  const escalated = summary.services.filter((s) => isEscalated(s.level)).length;
-  console.log(`stale=${summary.stale} escalated=${escalated}`);
 
   const token = process.env.USAGE_ALERT_GH_TOKEN?.trim() || null;
   const repo = resolveAlertRepo(process.env.USAGE_ALERT_REPO);
@@ -55,23 +51,14 @@ async function main(): Promise<void> {
     return;
   }
 
-  const actions = await runEscalation(summary, {
-    now,
-    issues: dryRun ? null : githubRest({ token: token!, repo: repo! }),
-    consumers: {
-      token: process.env.CLOUDFLARE_API_TOKEN ?? null,
-      accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? null,
-    },
-  });
-  const counts: Record<string, number> = {};
-  for (const a of actions) {
-    counts[a.action] = (counts[a.action] ?? 0) + 1;
-    if (a.action === "planned" && !quiet) console.log(`\n===== ${a.title}\nlabels: ${a.labels.join(", ")}\n\n${a.body}\n`);
-  }
-  console.log(`actions: ${JSON.stringify(counts)}`);
+  const result = await runEscalation(summary, { issues: dryRun ? null : githubRest({ token: token!, repo: repo! }) });
+  // The Issue text has no numbers/item names, so a dry run may print it; the result line is a fixed word.
+  if (result.action === "planned") console.log(`\n===== ${result.title}\nlabels: ${result.labels.join(", ")}\n\n${result.body}\n`);
+  console.log(`result: ${result.action}`);
 }
 
 main().catch((err: unknown) => {
-  console.error(err instanceof Error ? err.message : err);
+  // Never echo the API response body into the public log (it can repeat what we sent).
+  console.error(err instanceof Error ? (err.message.split("\n")[0] ?? "failed").slice(0, 200) : "failed");
   process.exit(1);
 });

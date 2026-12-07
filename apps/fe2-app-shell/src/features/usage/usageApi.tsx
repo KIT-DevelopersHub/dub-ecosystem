@@ -32,7 +32,7 @@ function demoIssues(): UsageIssuesResult {
         metricKey: "kv_reads_day",
         number: 1,
         url: `${USAGE_ALERT_REPO_URL}/issues/1`,
-        title: "[usage:kv_reads_day] KV 読み取り(日)（危険・サンプル）",
+        title: "[usage] 無料枠の上限に近い項目があります（サンプル）",
       },
     },
   };

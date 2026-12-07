@@ -6,18 +6,16 @@
 import { isEscalated, levelFor, levelRank, projectUsage, type EscalationLevel, type HistoryPoint } from "./escalation";
 import { isStale } from "./freshness";
 import { MASTER, MASTER_BY_KEY, resetAt } from "./limits";
+import { ISSUE_TITLE_PREFIX } from "./issue";
 import { DEFAULT_ALERT_REPO, playbookFor, playbookUrl, resolveAlertRepo } from "./playbook";
 import { worstStatus } from "./thresholds";
 import type { SnapshotRow, UsageServiceSummary, UsageStatus, UsageSummary } from "./types";
 
-/** Stable title prefix of a metric's escalation Issue (the dedup key on GitHub). */
-export function issueTitlePrefix(metricKey: string): string {
-  return `[usage:${metricKey}]`;
-}
 
-/** Search link in the (private) alert repo; `repo` is USAGE_ALERT_REPO (refused -> default). */
-export function issueSearchUrl(metricKey: string, repo?: string | null): string {
-  const q = `is:issue is:open label:area:usage in:title "${issueTitlePrefix(metricKey)}"`;
+/** Search link for the (single, item-less) escalation Issue; `repo` is USAGE_ALERT_REPO
+ *  (refused -> default). `metricKey` is unused: the Issue does not name an item. */
+export function issueSearchUrl(_metricKey: string, repo?: string | null): string {
+  const q = `is:issue is:open label:area:usage in:title "${ISSUE_TITLE_PREFIX}"`;
   return `https://github.com/${resolveAlertRepo(repo) ?? DEFAULT_ALERT_REPO}/issues?q=${encodeURIComponent(q)}`;
 }
 

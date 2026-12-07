@@ -75,7 +75,7 @@ describe("buildSummary escalation fields", () => {
     expect(s.projection?.basis).toBe("window");
     expect(s.playbookUrl).toMatch(/11-usage-free-tier\/d1-rows-read\.md$/);
     expect(s.paidPlan.name).toBe("Workers Paid");
-    expect(decodeURIComponent(s.issueSearchUrl)).toContain('"[usage:d1_rows_read_day]"');
+    expect(decodeURIComponent(s.issueSearchUrl)).toContain('"[usage]"');
     expect(summary.worstLevel).toBe("act");
   });
 });

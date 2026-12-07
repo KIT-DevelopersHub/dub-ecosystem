@@ -138,7 +138,7 @@ export function UsageDashboard(): JSX.Element {
           </li>
         </ul>
         <p style={noteStyle}>
-          注意以上の項目は、非公開の dub-docs リポジトリに GitHub Issue（ラベル area:usage）が自動で作られ、何が使っているか・対策・課金した場合の値段がまとまります（見るには dub-docs の閲覧権限が要ります）。
+          注意以上の項目が出ると、GitHub に「無料枠の上限に近い項目があります」という Issue（ラベル area:usage）がひとつ自動で作られます。数値と項目名は Issue には書かず、この画面で見ます。
           課金は人が決めます（自動では上げません）。
         </p>
         <a href={USAGE_RUNBOOK_URL} target="_blank" rel="noopener noreferrer" style={guideLinkStyle} data-testid="fe2-usage-runbook">

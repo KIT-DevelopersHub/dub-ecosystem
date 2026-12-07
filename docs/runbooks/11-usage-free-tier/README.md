@@ -18,16 +18,15 @@
    線の値は `escalation.ts` の `LEVEL_PCT`（画面の説明カードにも出る）。ストレージ（D1 / R2）は直近の増え方から満杯になる日を見積もる。
    1 日の枠は UTC 0 時（日本時間 9 時）の直後は見積もらない（数字が荒れるため）。
 3. **知らせる**: usage-meter が管理者にメールとアプリ内通知を送る（同じ項目・同じ段階は 1 日 1 回）。
-4. **Issue にする**: GitHub Actions の `usage-escalation`（6 時間ごと）が、注意以上の項目ごとに Issue を作る。
-   - 起票先は**非公開の `KIT-DevelopersHub/dub-docs`**（実際の使用量とどこが上限に近いかが書かれるため。公開の dub-ecosystem には作らない）。
-     変える時は repo variable `USAGE_ALERT_REPO`（`owner/name`）。dub-ecosystem を指定しても拒否して起票しない。
+4. **Issue にする**: GitHub Actions の `usage-escalation`（6 時間ごと）が、注意以上の項目が**ひとつでもあれば** Issue を**ひとつだけ**作る。
+   - **数値も項目名も段階名も書かない**（dub-ecosystem は公開で、Actions のログ・Job summary・artifact も誰でも見られるため）。
+     Issue は「無料枠の上限に近い項目があります。詳しくは Dub アプリの使用量の画面で」とだけ書く。どの項目か・数値・内訳・値段はログイン後の `/usage` で見る。
+   - タイトルは `[usage] 無料枠の上限に近い項目があります`、ラベルは `area:usage` と `P1`（段階でラベルを変えない）。開いている間は新しく作らない。落ち着いたら閉じる。
+   - 起票先は repo variable `USAGE_ALERT_REPO`（`owner/name`）。既定は `KIT-DevelopersHub/dub-docs`。dub-ecosystem を指定しても拒否して起票しない。
    - 起票には repo secret `USAGE_ALERT_GH_TOKEN` が要る（下の「起票用トークン」）。**未設定ならワークフローは何もせず成功で終わり**、
-     管理者へのアプリ内通知とメール（usage-meter Worker）はそのまま続く。
-   - dub-ecosystem は公開なので、Actions のログには件数しか出さない（本文・使用率は出さない）。
-   - タイトルは `[usage:<metricKey>] …`。**項目ごとに開いている Issue は 1 つ**で、2 回目以降はコメントで追記する。
-   - 同じ日に同じ段階なら何もしない。段階が上がった時だけ追記し、危険になったら P1 を外して P0 を付ける。
-   - 本文: 状況（使用量・見込み・リセット）／何が使っているか（GraphQL の上位 5 件）／対策（手順書から）／課金するか（値段と選択肢）。
-5. **決める**: Issue の「課金するか」で 1 つ選び、理由をコメントに残す。
+     管理者へのアプリ内通知とメール（usage-meter Worker。管理者だけに届く）はそのまま続く。
+   - Actions のログは固定の言葉（`result: created` など）だけで、件数も数値も出さない。
+5. **決める**: Issue の「課金するか」でひとつ選び、理由をコメントに残す。
    - 対策 → 手順書の対策を PR にする。落ち着いたら Issue を閉じる。
    - 課金 → 契約は人が行う。契約したら Issue に日付と金額を書き、`services/usage-meter/src/limits.ts` の該当項目の
      `overflowBehavior` を `"bill"` にする（止まらなくなった代わりに請求が出ることを画面に出すため）。
@@ -86,14 +85,14 @@ Actions の `GITHUB_TOKEN` は自分の repo（dub-ecosystem）にしか書け�
    - 有効期限: 1 年以内。切れたら同じ手順で作り直す
 2. dub-ecosystem → Settings → Secrets and variables → Actions → New repository secret
    - 名前 `USAGE_ALERT_GH_TOKEN`、値に上のトークン
-3. Actions → `usage escalation` → Run workflow で 1 回流し、ログが `actions: {...}` で終わることを確かめる
+3. Actions → `usage escalation` → Run workflow で 1 回流し、ログが `result: ...` で終わることを確かめる
    （`USAGE_ALERT_GH_TOKEN is not set` の notice なら secret が入っていない）
 
-ラベル `area:usage` / `P1` / `P0` は dub-docs に無ければワークフローが作る（Issues: write で作れる）。
+ラベル `area:usage` / `P1` は起票先に無ければワークフローが作る（Issues: write で作れる）。
 
 ## Issue の手動実行
 
-- GitHub → Actions → `usage escalation` → Run workflow（`dry_run` にすると投稿しない。公開ログなので件数だけ出る）
+- GitHub → Actions → `usage escalation` → Run workflow（`dry_run` にすると投稿しない。公開ログなので固定の言葉だけ出る）
 - 手元で本文だけ見る: `pnpm --filter @dub/usage-meter exec tsx scripts/usage-escalation.ts --rows rows.json --dry-run`
   （`rows.json` は `--print-sql` の SELECT の結果。本番 D1 を読むので、手元では staging の D1 か作った例で試す）
 

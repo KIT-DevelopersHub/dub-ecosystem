@@ -1,18 +1,14 @@
 // The escalation flow (#902), run by .github/workflows/usage-escalation.yml:
 //   usage_snapshot rows (read-only, ~150 rows) -> summary with levels/projection
-//   -> for each warn/act/critical metric: top consumers -> open or update ITS GitHub Issue.
-// One open Issue per metric (title prefix `[usage:<key>]`), at most one post per metric per
-// UTC day unless the level rises (then a comment + the P0 label for critical).
+//   -> if ANY item is at warn/act/critical: open ONE GitHub Issue saying only that some item
+//   is near its ceiling (no numbers, no item names: see issue.ts). While it is open, nothing more.
 // The GitHub side is a small port so tests run without the network; the real adapter uses
-// USAGE_ALERT_GH_TOKEN against the private USAGE_ALERT_REPO (see scripts/usage-escalation.ts).
-import { isEscalated, levelRank, type HistoryPoint } from "./escalation";
-import { fetchTopConsumers, type ConsumerOptions, type ConsumerResult } from "./consumers";
-import { AREA_LABEL, buildComment, buildIssue, postedLevelOn, priorityLabel } from "./issue";
+// USAGE_ALERT_GH_TOKEN against the USAGE_ALERT_REPO (see scripts/usage-escalation.ts).
+import { isEscalated, type HistoryPoint } from "./escalation";
+import { AREA_LABEL, buildIssue, ISSUE_TITLE_PREFIX } from "./issue";
 import { MASTER_BY_KEY } from "./limits";
-import { playbookFor } from "./playbook";
-import { buildSummary, issueTitlePrefix } from "./summary";
-import { utcDayString } from "./time";
-import type { SnapshotRow, UsageServiceSummary, UsageSummary } from "./types";
+import { buildSummary } from "./summary";
+import type { SnapshotRow, UsageSummary } from "./types";
 
 // ---------------------------------------------------------------------------
 // usage_snapshot rows -> summary
@@ -83,11 +79,7 @@ export interface OpenIssue {
 export interface IssuesPort {
   ensureLabel(name: string, color: string, description: string): Promise<void>;
   listOpen(label: string): Promise<OpenIssue[]>;
-  listCommentBodies(number: number): Promise<string[]>;
   create(title: string, body: string, labels: string[]): Promise<{ number: number; url: string }>;
-  comment(number: number, body: string): Promise<void>;
-  addLabels(number: number, labels: string[]): Promise<void>;
-  removeLabel(number: number, label: string): Promise<void>;
 }
 
 export interface GithubRestOptions {
@@ -131,22 +123,9 @@ export function githubRest(opts: GithubRestOptions): IssuesPort {
         .filter((r) => !r.pull_request)
         .map((r) => ({ number: r.number, title: r.title, body: r.body ?? "", labels: r.labels.map((l) => l.name), url: r.html_url }));
     },
-    async listCommentBodies(number) {
-      const rows = (await call<{ body: string }[]>("GET", `/issues/${number}/comments?per_page=100`)) ?? [];
-      return rows.map((r) => r.body);
-    },
     async create(title, body, labels) {
       const r = await call<{ number: number; html_url: string }>("POST", "/issues", { title, body, labels });
       return { number: r!.number, url: r!.html_url };
-    },
-    async comment(number, body) {
-      await call("POST", `/issues/${number}/comments`, { body });
-    },
-    async addLabels(number, labels) {
-      await call("POST", `/issues/${number}/labels`, { labels });
-    },
-    async removeLabel(number, label) {
-      await call("DELETE", `/issues/${number}/labels/${encodeURIComponent(label)}`, undefined, [404]);
     },
   };
 }
@@ -155,67 +134,29 @@ export function githubRest(opts: GithubRestOptions): IssuesPort {
 // Orchestration
 // ---------------------------------------------------------------------------
 
+/** What the run did. Deliberately carries nothing about which item or how close. */
 export type EscalationAction =
-  | { metricKey: string; action: "created"; level: string; number: number; url: string }
-  | { metricKey: string; action: "commented"; level: string; number: number }
-  | { metricKey: string; action: "skipped"; level: string; number: number; reason: string }
-  | { metricKey: string; action: "planned"; level: string; title: string; body: string; labels: string[] };
+  | { action: "none" }
+  | { action: "created"; number: number; url: string }
+  | { action: "skipped"; number: number; reason: string }
+  | { action: "planned"; title: string; body: string; labels: string[] };
 
 export interface RunEscalationOptions {
-  now: Date;
   /** null = dry run: render what would be posted, call nothing on GitHub. */
   issues: IssuesPort | null;
-  consumers: Omit<ConsumerOptions, "now">;
-  /** Injectable for tests. */
-  topConsumers?: (s: UsageServiceSummary) => Promise<ConsumerResult>;
 }
 
-export async function runEscalation(summary: UsageSummary, opts: RunEscalationOptions): Promise<EscalationAction[]> {
-  const day = utcDayString(opts.now);
-  const targets = summary.services.filter((s) => isEscalated(s.level));
-  const top =
-    opts.topConsumers ??
-    ((s: UsageServiceSummary) => fetchTopConsumers(playbookFor(s.metricKey).consumers, { ...opts.consumers, now: opts.now }));
-  const out: EscalationAction[] = [];
-  if (targets.length === 0) return out;
+export async function runEscalation(summary: UsageSummary, opts: RunEscalationOptions): Promise<EscalationAction> {
+  // Old numbers must not open Issues; the Worker already mails "collection stopped".
+  if (summary.stale || !summary.services.some((s) => isEscalated(s.level))) return { action: "none" };
 
-  if (summary.stale) {
-    // Old numbers must not open Issues; the Worker already mails "collection stopped".
-    return out;
-  }
+  const post = buildIssue();
+  if (!opts.issues) return { action: "planned", ...post };
 
-  const open = opts.issues ? await opts.issues.listOpen(AREA_LABEL) : [];
-  if (opts.issues) {
-    // The alert repo (dub-docs) may not have these yet; 422 = already there.
-    await opts.issues.ensureLabel(AREA_LABEL, "c2e0c6", "無料枠の使用量（usage-escalation）");
-    await opts.issues.ensureLabel("P1", "fbca04", "優先度: 高");
-    await opts.issues.ensureLabel("P0", "b60205", "優先度: 最優先");
-  }
-
-  for (const s of targets) {
-    const existing = open.find((i) => i.title.startsWith(issueTitlePrefix(s.metricKey)));
-    if (existing && opts.issues) {
-      const posted = postedLevelOn([existing.body, ...(await opts.issues.listCommentBodies(existing.number))], s.metricKey, day);
-      if (posted !== null && levelRank(posted) >= levelRank(s.level)) {
-        out.push({ metricKey: s.metricKey, action: "skipped", level: s.level, number: existing.number, reason: `already posted ${posted} today` });
-        continue;
-      }
-      await opts.issues.comment(existing.number, buildComment(s, day, summary.capturedAt, await top(s)));
-      const want = priorityLabel(s.level);
-      if (!existing.labels.includes(want)) {
-        await opts.issues.addLabels(existing.number, [want]);
-        if (want === "P0") await opts.issues.removeLabel(existing.number, "P1");
-      }
-      out.push({ metricKey: s.metricKey, action: "commented", level: s.level, number: existing.number });
-      continue;
-    }
-    const post = buildIssue(s, day, summary.capturedAt, await top(s));
-    if (!opts.issues) {
-      out.push({ metricKey: s.metricKey, action: "planned", level: s.level, ...post });
-      continue;
-    }
-    const created = await opts.issues.create(post.title, post.body, post.labels);
-    out.push({ metricKey: s.metricKey, action: "created", level: s.level, ...created });
-  }
-  return out;
+  await opts.issues.ensureLabel(AREA_LABEL, "c2e0c6", "無料枠の使用量（usage-escalation）");
+  await opts.issues.ensureLabel("P1", "fbca04", "優先度: 高");
+  const existing = (await opts.issues.listOpen(AREA_LABEL)).find((i) => i.title.startsWith(ISSUE_TITLE_PREFIX));
+  if (existing) return { action: "skipped", number: existing.number, reason: "an escalation Issue is already open" };
+  const created = await opts.issues.create(post.title, post.body, post.labels);
+  return { action: "created", ...created };
 }
