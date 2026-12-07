@@ -46,20 +46,20 @@ describe("escalation helpers", () => {
 });
 
 describe("open Issues lookup", () => {
-  it("never calls GitHub from the browser: the Issues are in a private repo", async () => {
+  it("never calls GitHub from the browser: live cards use the search link only", async () => {
     const spy = vi.spyOn(globalThis, "fetch");
     const live = createUsageApi({} as ApiClient, {});
     expect(await live.getOpenIssues!()).toEqual({ available: false, byMetric: {} });
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
-  it("demo shows a sample Issue in the private alert repo", async () => {
+  it("demo shows a sample Issue in dub-ecosystem", async () => {
     const demo = createUsageApi({} as ApiClient, { VITE_DEMO: "1" });
     expect((await demo.getOpenIssues!()).byMetric.kv_reads_day?.url).toContain(USAGE_ALERT_REPO_URL);
   });
-  it("the search link points at the private alert repo, not dub-ecosystem", () => {
+  it("the search link points at the dub-ecosystem Issues", () => {
     const kv = buildMockUsageSummary(NOW).services.find((s) => s.metricKey === "kv_reads_day")!;
-    expect(kv.issueSearchUrl).toContain("/KIT-DevelopersHub/dub-docs/issues?q=");
+    expect(kv.issueSearchUrl).toContain("/KIT-DevelopersHub/dub-ecosystem/issues?q=");
   });
 });
 

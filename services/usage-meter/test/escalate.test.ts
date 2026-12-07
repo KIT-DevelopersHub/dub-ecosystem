@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { runEscalation, summaryFromHistory, type HistoryRow, type IssuesPort, type OpenIssue } from "../src/escalate";
-import { buildIssue, ISSUE_TITLE } from "../src/issue";
+import { BOT_LOGIN, githubRest, runEscalation, summaryFromHistory, type HistoryRow, type IssuesPort, type OpenIssue } from "../src/escalate";
+import { buildIssue, ISSUE_MARKER, ISSUE_TITLE } from "../src/issue";
 import { LEVEL_LABEL, LEVEL_PCT } from "../src/escalation";
 import { MASTER } from "../src/limits";
-import { DEFAULT_ALERT_REPO, resolveAlertRepo } from "../src/playbook";
+import { ALERT_REPO } from "../src/playbook";
 import { issueSearchUrl } from "../src/summary";
 
 const NOW = new Date("2026-11-27T12:00:00Z");
@@ -17,13 +17,13 @@ function rows(pctRead: number): HistoryRow[] {
   ];
 }
 
-function fakeIssues(open: OpenIssue[] = []) {
+function fakeIssues(open: OpenIssue[] = [], labels: string[] = ["area:usage", "P1"]) {
   const log: string[] = [];
   const posts: { title: string; body: string; labels: string[] }[] = [];
   const port: IssuesPort = {
-    async ensureLabel(n) { log.push(`label ${n}`); },
+    async listLabels() { return labels; },
     async listOpen() { return open; },
-    async create(title, body, labels) { log.push(`create ${title} [${labels.join(",")}]`); posts.push({ title, body, labels }); open.push({ number: 99, title, body, labels, url: "u" }); return { number: 99, url: "u" }; },
+    async create(title, body, lbls) { log.push(`create ${title} [${lbls.join(",")}]`); posts.push({ title, body, labels: lbls }); open.push({ number: 99, title, body, author: BOT_LOGIN, url: "u" }); return { number: 99, url: "u" }; },
   };
   return { port, log, posts };
 }
@@ -48,6 +48,26 @@ describe("runEscalation", () => {
     expect(posts).toHaveLength(1);
     expect(await runEscalation(summary, { issues: port })).toMatchObject({ action: "skipped", number: 99 });
     expect(posts).toHaveLength(1);
+  });
+
+  it("files without the labels that do not exist (never creates a label, never fails for it)", async () => {
+    const { port, posts } = fakeIssues([], ["P1"]);
+    expect(await runEscalation(summaryFromHistory(rows(96), NOW), { issues: port })).toMatchObject({ action: "created" });
+    expect(posts[0]!.labels).toEqual(["P1"]);
+    const none = fakeIssues([], []);
+    await runEscalation(summaryFromHistory(rows(96), NOW), { issues: none.port });
+    expect(none.posts[0]!.labels).toEqual([]);
+  });
+
+  it("an outsider's Issue with the same title and hidden mark does not stop filing; only the bot's counts", async () => {
+    const post = buildIssue();
+    const fake: OpenIssue = { number: 7, title: post.title, body: post.body, author: "someone-else", url: "x" };
+    const { port, posts } = fakeIssues([fake]);
+    expect(await runEscalation(summaryFromHistory(rows(96), NOW), { issues: port })).toMatchObject({ action: "created" });
+    expect(posts).toHaveLength(1);
+    // the bot's own Issue without our mark / title is not ours either
+    const other = fakeIssues([{ number: 8, title: "something else", body: ISSUE_MARKER, author: BOT_LOGIN, url: "y" }]);
+    expect(await runEscalation(summaryFromHistory(rows(96), NOW), { issues: other.port })).toMatchObject({ action: "created" });
   });
 
   it("does nothing when no item is near its ceiling", async () => {
@@ -113,18 +133,34 @@ describe("public text carries no numbers or item names", () => {
   });
 });
 
-describe("alert repo (Issues go to a private repo)", () => {
-  it("defaults to dub-docs and refuses the public dub-ecosystem or a malformed value", () => {
-    expect(resolveAlertRepo(undefined)).toBe(DEFAULT_ALERT_REPO);
-    expect(resolveAlertRepo("  ")).toBe("KIT-DevelopersHub/dub-docs");
-    expect(resolveAlertRepo("acme/private-ops")).toBe("acme/private-ops");
-    expect(resolveAlertRepo("KIT-DevelopersHub/dub-ecosystem")).toBeNull();
-    expect(resolveAlertRepo("kit-developershub/DUB-ECOSYSTEM")).toBeNull();
-    expect(resolveAlertRepo("https://github.com/x/y")).toBeNull();
+describe("alert repo (this public repo itself, workflow GITHUB_TOKEN)", () => {
+  it("the dashboard search link points at dub-ecosystem", () => {
+    expect(ALERT_REPO).toBe("KIT-DevelopersHub/dub-ecosystem");
+    expect(issueSearchUrl("kv_reads_day")).toMatch(/^https:\/\/github\.com\/KIT-DevelopersHub\/dub-ecosystem\/issues\?q=/);
   });
-  it("the dashboard search link follows USAGE_ALERT_REPO and never points at dub-ecosystem", () => {
-    expect(issueSearchUrl("kv_reads_day")).toMatch(/^https:\/\/github\.com\/KIT-DevelopersHub\/dub-docs\/issues\?q=/);
-    expect(issueSearchUrl("kv_reads_day", "acme/ops")).toMatch(/^https:\/\/github\.com\/acme\/ops\/issues/);
-    expect(issueSearchUrl("kv_reads_day", "KIT-DevelopersHub/dub-ecosystem")).toContain("/dub-docs/");
+  it("the workflow uses only its own token: no PAT / repo variable, minimal permissions, wrangler output withheld", () => {
+    const wf = readFileSync(new URL("../../../.github/workflows/usage-escalation.yml", import.meta.url), "utf8");
+    expect(wf).not.toMatch(/USAGE_ALERT_GH_TOKEN|USAGE_ALERT_REPO|dub-docs/);
+    expect(wf).toMatch(/permissions:\n {6}contents: read\n {6}issues: write\n/);
+    const code = wf.split("\n").filter((l) => !l.trimStart().startsWith("#")).join("\n");
+    expect(code.match(/issues: write/g)).toHaveLength(1);
+    expect(code).not.toMatch(/write-all|pull-requests|actions: write|id-token/);
+    // the Cloudflare key reaches only the wrangler step; both its stdout and stderr go to files
+    expect(wf.match(/secrets\.CLOUDFLARE_API_TOKEN/g)).toHaveLength(1);
+    expect(wf).toMatch(/usage-rows\.json" 2> "\$RUNNER_TEMP\/usage-rows\.err"/);
+  });
+  it("the REST adapter reads labels and open Issues (with author) and never creates a label; errors carry the status only", async () => {
+    const calls: string[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method} ${url.replace("https://api.github.com/repos/o/r", "")}`);
+      if (url.includes("/labels")) return new Response(JSON.stringify([{ name: "P1" }]), { status: 200 });
+      if (url.includes("/issues?")) return new Response(JSON.stringify([{ number: 1, title: "t", body: null, html_url: "u", user: { login: BOT_LOGIN } }, { number: 2, title: "pr", body: "", html_url: "u", user: null, pull_request: {} }]), { status: 200 });
+      return new Response("secret detail 88%", { status: 403 });
+    }) as unknown as typeof fetch;
+    const api = githubRest({ token: "t", repo: "o/r", fetch: f });
+    expect(await api.listLabels()).toEqual(["P1"]);
+    expect(await api.listOpen()).toEqual([{ number: 1, title: "t", body: "", author: BOT_LOGIN, url: "u" }]);
+    await expect(api.create("a", "b", [])).rejects.toThrow(/^GitHub POST \/issues: 403$/);
+    expect(calls.some((c) => c.startsWith("POST /labels"))).toBe(false);
   });
 });

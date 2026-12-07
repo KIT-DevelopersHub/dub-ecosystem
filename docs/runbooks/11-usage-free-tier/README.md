@@ -22,9 +22,13 @@
    - **数値も項目名も段階名も書かない**（dub-ecosystem は公開で、Actions のログ・Job summary・artifact も誰でも見られるため）。
      Issue は「無料枠の上限に近い項目があります。詳しくは Dub アプリの使用量の画面で」とだけ書く。どの項目か・数値・内訳・値段はログイン後の `/usage` で見る。
    - タイトルは `[usage] 無料枠の上限に近い項目があります`、ラベルは `area:usage` と `P1`（段階でラベルを変えない）。開いている間は新しく作らない。落ち着いたら閉じる。
-   - 起票先は repo variable `USAGE_ALERT_REPO`（`owner/name`）。既定は `KIT-DevelopersHub/dub-docs`。dub-ecosystem を指定しても拒否して起票しない。
-   - 起票には repo secret `USAGE_ALERT_GH_TOKEN` が要る（下の「起票用トークン」）。**未設定ならワークフローは何もせず成功で終わり**、
-     管理者へのアプリ内通知とメール（usage-meter Worker。管理者だけに届く）はそのまま続く。
+   - 起票先はこの repo（dub-ecosystem）自身。ワークフローの組み込みの `GITHUB_TOKEN`（`issues: write` と `contents: read` だけ）で起票する。
+     専用のトークンも repo variable も要らない。
+   - ラベル `area:usage` / `P1` は**ワークフローは作らない**。起票先にあるものだけ付ける（無ければ付けずに起票する）。
+     ラベルで探したい時は、人が先にラベルを作っておく。
+   - 「もう開いている」と見なすのは、作者が `github-actions[bot]` で、題名の頭と隠しの印が合う Issue だけ。
+     公開 repo なので、外の人が同じ題名・印の Issue を開いても起票は止まらない。
+   - 管理者へのアプリ内通知とメール（usage-meter Worker。管理者だけに届く）はこれとは別に続く。
    - Actions のログは固定の言葉（`result: created` など）だけで、件数も数値も出さない。
 5. **決める**: Issue の「課金するか」でひとつ選び、理由をコメントに残す。
    - 対策 → 手順書の対策を PR にする。落ち着いたら Issue を閉じる。
@@ -74,21 +78,13 @@ curl -s https://api.cloudflare.com/client/v4/graphql \
 日付で絞るデータセット（`date_geq`）は `s` / `e` を `2026-11-26` の形にする。
 `orderBy` を受け付けないデータセットがあり、その時は応答全体が null になる。手順書に書いたクエリはそのまま使える。
 
-## 起票用トークン（`USAGE_ALERT_GH_TOKEN`）
+## 起票の権限
 
-Actions の `GITHUB_TOKEN` は自分の repo（dub-ecosystem）にしか書けないので、dub-docs 用に別のトークンを使う。
+起票用の鍵は要らない。ワークフローは job の権限に `issues: write` と `contents: read` だけを持ち、組み込みの `GITHUB_TOKEN` で
+この repo に起票する。Cloudflare の鍵（`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`）は D1 を読む手順だけに渡す。
+その手順（wrangler）の出力は標準出力も標準エラーも runner の一時ファイルにだけ書き、公開ログには出さない（失敗した時は固定の 1 行だけ）。
 
-1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token
-   - Resource owner: `KIT-DevelopersHub`（Organization が fine-grained token を承認制にしている時は管理者の承認が要る）
-   - Repository access: **Only select repositories** → `KIT-DevelopersHub/dub-docs` だけ
-   - Repository permissions: **Issues: Read and write** だけ（Metadata: Read は自動で付く）。ほかは付けない
-   - 有効期限: 1 年以内。切れたら同じ手順で作り直す
-2. dub-ecosystem → Settings → Secrets and variables → Actions → New repository secret
-   - 名前 `USAGE_ALERT_GH_TOKEN`、値に上のトークン
-3. Actions → `usage escalation` → Run workflow で 1 回流し、ログが `result: ...` で終わることを確かめる
-   （`USAGE_ALERT_GH_TOKEN is not set` の notice なら secret が入っていない）
-
-ラベル `area:usage` / `P1` は起票先に無ければワークフローが作る（Issues: write で作れる）。
+マージ後は、Actions → `usage escalation` → Run workflow で `dry_run` を付けて 1 回流し、ログが固定の言葉だけで終わることを確かめる。
 
 ## Issue の手動実行
 

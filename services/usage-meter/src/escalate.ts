@@ -3,9 +3,9 @@
 //   -> if ANY item is at warn/act/critical: open ONE GitHub Issue saying only that some item
 //   is near its ceiling (no numbers, no item names: see issue.ts). While it is open, nothing more.
 // The GitHub side is a small port so tests run without the network; the real adapter uses
-// USAGE_ALERT_GH_TOKEN against the USAGE_ALERT_REPO (see scripts/usage-escalation.ts).
+// workflow's own GITHUB_TOKEN against this repo (see scripts/usage-escalation.ts).
 import { isEscalated, type HistoryPoint } from "./escalation";
-import { AREA_LABEL, buildIssue, ISSUE_TITLE_PREFIX } from "./issue";
+import { buildIssue, ISSUE_MARKER, ISSUE_TITLE_PREFIX } from "./issue";
 import { MASTER_BY_KEY } from "./limits";
 import { buildSummary } from "./summary";
 import type { SnapshotRow, UsageSummary } from "./types";
@@ -68,17 +68,24 @@ export function summaryFromHistory(rows: readonly HistoryRow[], now: Date): Usag
 // GitHub port
 // ---------------------------------------------------------------------------
 
+/** The only author whose Issues count as "ours". The repo is public: anyone can open an Issue
+ *  with the same title and hidden mark, which must not stop us from filing. */
+export const BOT_LOGIN = "github-actions[bot]";
+
 export interface OpenIssue {
   number: number;
   title: string;
   body: string;
-  labels: string[];
+  /** login of the author */
+  author: string;
   url: string;
 }
 
 export interface IssuesPort {
-  ensureLabel(name: string, color: string, description: string): Promise<void>;
-  listOpen(label: string): Promise<OpenIssue[]>;
+  /** Names of the labels that already exist. Labels are never created here. */
+  listLabels(): Promise<string[]>;
+  /** Open Issues (not PRs), newest first, up to a few pages. */
+  listOpen(): Promise<OpenIssue[]>;
   create(title: string, body: string, labels: string[]): Promise<{ number: number; url: string }>;
 }
 
@@ -88,11 +95,13 @@ export interface GithubRestOptions {
   fetch?: typeof fetch;
 }
 
-/** GitHub REST adapter for the alert repo (fine-grained token, Issues: write). */
+const MAX_PAGES = 5;
+
+/** GitHub REST adapter (GITHUB_TOKEN of the workflow: issues: write on its own repo). */
 export function githubRest(opts: GithubRestOptions): IssuesPort {
   const f = opts.fetch ?? globalThis.fetch.bind(globalThis);
   const base = `https://api.github.com/repos/${opts.repo}`;
-  async function call<T>(method: string, path: string, body?: unknown, okStatuses: number[] = []): Promise<T | null> {
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await f(`${base}${path}`, {
       method,
       headers: {
@@ -104,28 +113,38 @@ export function githubRest(opts: GithubRestOptions): IssuesPort {
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    if (okStatuses.includes(res.status)) return null;
-    if (!res.ok) throw new Error(`GitHub ${method} ${path}: ${res.status} ${await res.text().catch(() => "")}`);
-    return res.status === 204 ? null : ((await res.json()) as T);
+    // Status only: the response body is never put into the (public) log.
+    if (!res.ok) throw new Error(`GitHub ${method} ${path.split("?")[0]}: ${res.status}`);
+    return (await res.json()) as T;
   }
   return {
-    async ensureLabel(name, color, description) {
-      // 422 = already exists.
-      await call("POST", "/labels", { name, color, description }, [422]);
+    async listLabels() {
+      const names: string[] = [];
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const rows = await call<{ name: string }[]>("GET", `/labels?per_page=100&page=${page}`);
+        names.push(...rows.map((r) => r.name));
+        if (rows.length < 100) break;
+      }
+      return names;
     },
-    async listOpen(label) {
-      const rows =
-        (await call<{ number: number; title: string; body: string | null; html_url: string; labels: { name: string }[]; pull_request?: unknown }[]>(
+    async listOpen() {
+      const out: OpenIssue[] = [];
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const rows = await call<{ number: number; title: string; body: string | null; html_url: string; user: { login: string } | null; pull_request?: unknown }[]>(
           "GET",
-          `/issues?state=open&per_page=100&labels=${encodeURIComponent(label)}`,
-        )) ?? [];
-      return rows
-        .filter((r) => !r.pull_request)
-        .map((r) => ({ number: r.number, title: r.title, body: r.body ?? "", labels: r.labels.map((l) => l.name), url: r.html_url }));
+          `/issues?state=open&per_page=100&page=${page}`,
+        );
+        for (const r of rows) {
+          if (r.pull_request) continue;
+          out.push({ number: r.number, title: r.title, body: r.body ?? "", author: r.user?.login ?? "", url: r.html_url });
+        }
+        if (rows.length < 100) break;
+      }
+      return out;
     },
     async create(title, body, labels) {
       const r = await call<{ number: number; html_url: string }>("POST", "/issues", { title, body, labels });
-      return { number: r!.number, url: r!.html_url };
+      return { number: r.number, url: r.html_url };
     },
   };
 }
@@ -153,10 +172,15 @@ export async function runEscalation(summary: UsageSummary, opts: RunEscalationOp
   const post = buildIssue();
   if (!opts.issues) return { action: "planned", ...post };
 
-  await opts.issues.ensureLabel(AREA_LABEL, "c2e0c6", "無料枠の使用量（usage-escalation）");
-  await opts.issues.ensureLabel("P1", "fbca04", "優先度: 高");
-  const existing = (await opts.issues.listOpen(AREA_LABEL)).find((i) => i.title.startsWith(ISSUE_TITLE_PREFIX));
+  // Only OUR Issue counts: authored by github-actions[bot], with the title prefix and the hidden mark.
+  const existing = (await opts.issues.listOpen()).find(
+    (i) => i.author === BOT_LOGIN && i.title.startsWith(ISSUE_TITLE_PREFIX) && i.body.includes(ISSUE_MARKER),
+  );
   if (existing) return { action: "skipped", number: existing.number, reason: "an escalation Issue is already open" };
-  const created = await opts.issues.create(post.title, post.body, post.labels);
+  // Labels are never created: a label that does not exist in this repo is left off (the Issue
+  // is still filed; a missing label must not make filing fail with 422).
+  const have = new Set(await opts.issues.listLabels().catch(() => [] as string[]));
+  const labels = post.labels.filter((l) => have.has(l));
+  const created = await opts.issues.create(post.title, post.body, labels);
   return { action: "created", ...created };
 }

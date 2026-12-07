@@ -13,6 +13,9 @@ export const AREA_LABEL = "area:usage";
 export const PRIORITY_LABEL = "P1";
 /** Title prefix = the dedup key (one open Issue in total). */
 export const ISSUE_TITLE_PREFIX = "[usage]";
+/** Hidden mark in the body. Public repo: anyone can write it, so it only counts together with
+ *  the author check (escalate.ts: created by github-actions[bot]). */
+export const ISSUE_MARKER = "<!-- usage-escalation -->";
 export const ISSUE_TITLE = `${ISSUE_TITLE_PREFIX} 無料枠の上限に近い項目があります`;
 
 export interface EscalationPost {
@@ -40,7 +43,7 @@ export function buildIssue(): EscalationPost {
     "- 開いている間は新しく作りません。落ち着いたら閉じてください（まだ近ければ次の実行で作り直します）。",
     "- 手順書の一覧は repo の `docs/runbooks` にある「無料枠」のフォルダの README です",
     "",
-    "<!-- usage-escalation -->",
+    ISSUE_MARKER,
   ];
   return { title: ISSUE_TITLE, body: body.join("\n"), labels: [AREA_LABEL, PRIORITY_LABEL] };
 }

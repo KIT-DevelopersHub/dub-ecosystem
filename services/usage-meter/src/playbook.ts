@@ -10,21 +10,9 @@ export const RUNBOOK_REPO = "KIT-DevelopersHub/dub-ecosystem";
 export const RUNBOOK_DIR = "docs/runbooks/11-usage-free-tier";
 const RUNBOOK_BASE = `https://github.com/${RUNBOOK_REPO}/blob/main/${RUNBOOK_DIR}`;
 
-/** Where escalation Issues are filed. Private on purpose: an Issue carries real usage and
- *  which service is near its ceiling. Override with USAGE_ALERT_REPO. */
-export const DEFAULT_ALERT_REPO = "KIT-DevelopersHub/dub-docs";
-
-/** Repos Issues must never be filed in (public). */
-const PUBLIC_REPOS = new Set([RUNBOOK_REPO.toLowerCase()]);
-
-/** USAGE_ALERT_REPO -> owner/name. Empty = default; a public or malformed value is refused
- *  (returns null) so real numbers cannot leak through a misconfiguration. */
-export function resolveAlertRepo(value: string | undefined | null): string | null {
-  const repo = (value ?? "").trim() || DEFAULT_ALERT_REPO;
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return null;
-  if (PUBLIC_REPOS.has(repo.toLowerCase())) return null;
-  return repo;
-}
+/** Where escalation Issues are filed: this public repo itself (the workflow's own GITHUB_TOKEN
+ *  files them). Public on purpose: the Issue text carries no numbers / item names (issue.ts). */
+export const ALERT_REPO = RUNBOOK_REPO;
 
 /** Which top-consumer breakdown applies (see consumers.ts). */
 export type ConsumerKind =

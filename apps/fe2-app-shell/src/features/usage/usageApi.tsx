@@ -18,10 +18,10 @@ import type { UsageIssuesResult, UsageSummary, UsageSummaryResult, UsageUnavaila
 /** Gateway path for the summary (contract: GET /usage/summary, /api/v1 prefixed). */
 export const USAGE_SUMMARY_PATH = "/api/v1/usage/summary" as const;
 
-/** Escalation Issues (#902) live in a PRIVATE repo (they carry real usage), so the browser
- *  cannot list them without a token. Live cards link to the Issue search there instead
- *  (`issueSearchUrl` from usage-meter, USAGE_ALERT_REPO); only demo shows a sample Issue. */
-export const USAGE_ALERT_REPO_URL = "https://github.com/KIT-DevelopersHub/dub-docs" as const;
+/** Escalation Issues (#902) are filed in the public dub-ecosystem (the text has no numbers /
+ *  item names). Live cards link to the Issue search there (`issueSearchUrl` from usage-meter);
+ *  only demo shows a sample Issue. */
+export const USAGE_ALERT_REPO_URL = "https://github.com/KIT-DevelopersHub/dub-ecosystem" as const;
 
 /** Demo build: one illustrative open Issue (the critical KV card). */
 function demoIssues(): UsageIssuesResult {
@@ -45,7 +45,7 @@ export interface UsageApi {
    *  endpoint exists yet, so this is a plain re-GET (contract: "無ければ再GETのみ").
    *  When the gateway later exposes POST /internal/meter/refresh, wire it here. */
   refresh(): Promise<UsageSummaryResult>;
-  /** Open escalation Issues per metric. Resolves always; live = {available:false} (private repo). */
+  /** Open escalation Issues per metric. Resolves always; live = {available:false} (the browser does not call GitHub). */
   getOpenIssues?(): Promise<UsageIssuesResult>;
 }
 

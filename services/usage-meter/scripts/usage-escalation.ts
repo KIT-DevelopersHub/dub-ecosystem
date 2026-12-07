@@ -3,16 +3,14 @@
 // --print-sql: print the one read-only SELECT the workflow runs, then exit.
 // --rows: `wrangler d1 execute dub-core --remote --json --command "<SNAPSHOT_SQL>"` output
 //         (or a plain array of rows). --dry-run prints the Issues instead of posting.
-// env: USAGE_ALERT_GH_TOKEN (fine-grained PAT, Issues: write on the alert repo only),
-//      USAGE_ALERT_REPO (owner/name, default KIT-DevelopersHub/dub-docs; the public
-//      dub-ecosystem is refused).
-// No token => exit 0 without filing: admins still get the Worker's in-app notice + mail.
+// env: GITHUB_TOKEN (the workflow's own token, issues: write), GITHUB_REPOSITORY (owner/name,
+//      set by Actions: the Issue is filed in the repo the workflow runs in = dub-ecosystem).
+// No token / repo => exit 0 without filing: admins still get the Worker's in-app notice + mail.
 // PUBLIC LOG RULE: dub-ecosystem is public, so stdout/stderr, the Job summary and artifacts
 // never carry usage numbers, limits, percentages, item names or level names. The only things
 // printed are fixed phrases (see issue.ts for the Issue text itself).
 import { readFileSync } from "node:fs";
 import { githubRest, runEscalation, SNAPSHOT_SQL, summaryFromHistory, type HistoryRow } from "../src/escalate";
-import { resolveAlertRepo } from "../src/playbook";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -40,14 +38,10 @@ async function main(): Promise<void> {
 
   const summary = summaryFromHistory(parseRows(readFileSync(rowsPath, "utf8")), now);
 
-  const token = process.env.USAGE_ALERT_GH_TOKEN?.trim() || null;
-  const repo = resolveAlertRepo(process.env.USAGE_ALERT_REPO);
-  if (!dryRun && !repo) {
-    console.log("USAGE_ALERT_REPO refused (public dub-ecosystem or not owner/name): skipped filing (in-app notice + mail continue)");
-    return;
-  }
-  if (!dryRun && !token) {
-    console.log("USAGE_ALERT_GH_TOKEN is not set: skipped filing (in-app notice + mail continue)");
+  const token = process.env.GITHUB_TOKEN?.trim() || null;
+  const repo = process.env.GITHUB_REPOSITORY?.trim() || null;
+  if (!dryRun && (!token || !repo || !/^[\w.-]+\/[\w.-]+$/.test(repo))) {
+    console.log("no GitHub token / repository: skipped filing (in-app notice + mail continue)");
     return;
   }
 

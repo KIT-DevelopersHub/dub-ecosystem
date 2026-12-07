@@ -84,7 +84,7 @@ export function UsageDashboard(): JSX.Element {
     queryKey: queryKeys.feature("usage", "summary"),
     queryFn: () => usageApi.getSummary(),
   });
-  // Open escalation Issues (#902): demo only (the live repo is private) — cards fall back to the search link.
+  // Open escalation Issues (#902): demo only (the browser does not call GitHub) — cards fall back to the search link.
   const issuesQuery = useQuery({
     queryKey: queryKeys.feature("usage", "issues"),
     queryFn: () => usageApi.getOpenIssues?.() ?? Promise.resolve({ available: false, byMetric: {} }),

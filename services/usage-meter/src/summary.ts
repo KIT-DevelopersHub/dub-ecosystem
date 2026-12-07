@@ -7,16 +7,16 @@ import { isEscalated, levelFor, levelRank, projectUsage, type EscalationLevel, t
 import { isStale } from "./freshness";
 import { MASTER, MASTER_BY_KEY, resetAt } from "./limits";
 import { ISSUE_TITLE_PREFIX } from "./issue";
-import { DEFAULT_ALERT_REPO, playbookFor, playbookUrl, resolveAlertRepo } from "./playbook";
+import { ALERT_REPO, playbookFor, playbookUrl } from "./playbook";
 import { worstStatus } from "./thresholds";
 import type { SnapshotRow, UsageServiceSummary, UsageStatus, UsageSummary } from "./types";
 
 
-/** Search link for the (single, item-less) escalation Issue; `repo` is USAGE_ALERT_REPO
- *  (refused -> default). `metricKey` is unused: the Issue does not name an item. */
-export function issueSearchUrl(_metricKey: string, repo?: string | null): string {
+/** Search link for the (single, item-less) escalation Issue in dub-ecosystem.
+ *  `metricKey` is unused: the Issue does not name an item. */
+export function issueSearchUrl(_metricKey: string): string {
   const q = `is:issue is:open label:area:usage in:title "${ISSUE_TITLE_PREFIX}"`;
-  return `https://github.com/${resolveAlertRepo(repo) ?? DEFAULT_ALERT_REPO}/issues?q=${encodeURIComponent(q)}`;
+  return `https://github.com/${ALERT_REPO}/issues?q=${encodeURIComponent(q)}`;
 }
 
 /** metricKey -> earlier daily readings (only storage metrics need it, for growth). */
@@ -28,7 +28,6 @@ export function buildSummary(
   now: Date,
   capturedAt: string | null,
   history: UsageHistory = new Map(),
-  alertRepo?: string | null,
 ): UsageSummary {
   const byKey = new Map(rows.map((r) => [r.metric_key, r]));
 
@@ -55,7 +54,7 @@ export function buildSummary(
       projection,
       playbookUrl: playbookUrl(def.metricKey),
       paidPlan: { name: pb.paid.name, price: pb.paid.price },
-      issueSearchUrl: issueSearchUrl(def.metricKey, alertRepo),
+      issueSearchUrl: issueSearchUrl(def.metricKey),
     };
   });
 

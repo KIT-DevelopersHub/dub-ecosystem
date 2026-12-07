@@ -7,11 +7,13 @@ name: usage escalation
 # PUBLIC TEXT RULE (owner decision 2026-12-07): dub-ecosystem is public, so the Issue, this log,
 # the Job summary and artifacts carry NO numbers, limits, percentages, item names or level
 # names; they only say "some item is near its ceiling, see the Dub app /usage" (src/issue.ts).
-# This workflow uploads no artifact and writes no Job summary. The Issue is filed in
-# USAGE_ALERT_REPO (default KIT-DevelopersHub/dub-docs).
-#   secret USAGE_ALERT_GH_TOKEN: fine-grained PAT, Issues: read and write on the alert repo only.
-#   Not set -> the job does nothing and succeeds; the Worker's in-app notice + mail continue.
-# Reads only: one ~150-row SELECT on usage_snapshot (prod D1, via the existing deploy token).
+# This workflow uploads no artifact and writes no Job summary. The Issue is filed in THIS repo
+# (dub-ecosystem) with the workflow's own GITHUB_TOKEN (issues: write): no PAT, no other secret.
+#   Labels area:usage / P1 are attached only if they already exist (never created here).
+#   "Already open" counts only Issues authored by github-actions[bot] (the repo is public: an
+#   outsider's Issue with the same title / hidden mark must not stop us).
+# Reads only: one ~150-row SELECT on usage_snapshot (prod D1, via the existing deploy token,
+# given to that one step only; its stdout AND stderr go to runner-temp files, never the log).
 # Runs on schedule / manual dispatch only (not on push or merge). Runbook: docs/runbooks/11-usage-free-tier/.
 on:
   schedule:
@@ -28,34 +30,17 @@ concurrency:
   group: usage-escalation
   cancel-in-progress: false
 
-# Issues are written with USAGE_ALERT_GH_TOKEN in another repo; nothing is written here.
 permissions:
   contents: read
 
 jobs:
-  gate:
-    name: alert token set?
-    runs-on: ubuntu-latest
-    outputs:
-      enabled: ${{ steps.check.outputs.enabled }}
-    steps:
-      - id: check
-        env:
-          HAS_TOKEN: ${{ secrets.USAGE_ALERT_GH_TOKEN != '' }}
-        run: |
-          if [ "$HAS_TOKEN" = "true" ] || [ "${{ inputs.dry_run }}" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::USAGE_ALERT_GH_TOKEN is not set: no Issues (in-app notice + mail continue)"
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
-
   escalate:
     name: open usage Issue
-    needs: gate
-    if: needs.gate.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -72,14 +57,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           SQL=$(pnpm exec tsx scripts/usage-escalation.ts --print-sql)
-          # stdout goes to a runner-temp file only (never to the log).
-          pnpm dlx wrangler@4.35.0 d1 execute dub-core --remote --json --command "$SQL" > "$RUNNER_TEMP/usage-rows.json"
+          # stdout and stderr go to runner-temp files only: nothing wrangler prints reaches the
+          # public log, even when it fails (rows, SQL errors). On failure only a fixed line shows.
+          if ! pnpm dlx wrangler@4.35.0 d1 execute dub-core --remote --json --command "$SQL"               > "$RUNNER_TEMP/usage-rows.json" 2> "$RUNNER_TEMP/usage-rows.err"; then
+            echo "::error::reading usage_snapshot failed (output withheld: public log)"
+            exit 1
+          fi
 
       - name: Open the Issue (text has no numbers / item names)
         working-directory: services/usage-meter
         env:
-          USAGE_ALERT_GH_TOKEN: ${{ secrets.USAGE_ALERT_GH_TOKEN }}
-          USAGE_ALERT_REPO: ${{ vars.USAGE_ALERT_REPO || 'KIT-DevelopersHub/dub-docs' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           pnpm exec tsx scripts/usage-escalation.ts --rows "$RUNNER_TEMP/usage-rows.json" \
             ${{ inputs.dry_run && '--dry-run' || '' }}
