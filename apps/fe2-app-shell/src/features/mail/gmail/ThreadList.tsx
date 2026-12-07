@@ -30,6 +30,7 @@ import { PAGE_SIZE, canSelectAllInView, pageSourceOf, queryActive, selectOrdered
 import { filtersActive } from "./filters/mailFilters.ts";
 import { useBulkAction, useReadState } from "./useReadState.tsx";
 import { useSenderBlocks } from "./useSenderBlocks.tsx";
+import { useMailViewing } from "../MailProvider.tsx";
 
 // P25: exit-animation two-phase pattern (mirrors fe1 Toast.tsx's `leaving` + EXIT_MS).
 // Archive/trash marks the row `leaving` (slide-out + collapse plays via inline styles),
@@ -246,6 +247,8 @@ function ThreadRow({
 }): JSX.Element {
   const { state, dispatch } = useMailStore();
   const setRead = useReadState();
+  // #942: another member's mailbox is read-only — no select / star / archive / delete / read controls.
+  const viewingOther = useMailViewing() !== null;
   const [hover, setHover] = useState(false);
   const unread = threadUnread(thread);
   const last = latest(thread);
@@ -265,7 +268,7 @@ function ThreadRow({
   // 返信不要 inside the pinned group: always visible (phones have no hover); on phones it sits
   // under the date so the subject keeps its width. Literal marker survives minification.
   const dismissNudge =
-    nudge && onDismissNudge ? (
+    nudge && onDismissNudge && !viewingOther ? (
       <span data-reply-nudge-dismiss="fe2-mail-reply-nudge-dismiss" style={{ display: "contents" }}>
         <StopClick label="返信不要にする" testId="fe2-mail-reply-nudge-dismiss-row" onClick={onDismissNudge}>
           <span
@@ -326,6 +329,7 @@ function ThreadRow({
         boxShadow: cursor ? "inset 3px 0 0 var(--dub-color-brand-500)" : hover && !leaving ? "inset 1px 0 0 var(--dub-color-border-strong), var(--dub-shadow-sm)" : "none",
       }}
     >
+      {viewingOther ? null : (
       <StopClick label={checked ? "選択を解除" : "スレッドを選択"} onClick={() => dispatch({ type: "TOGGLE_CHECK", id: thread.id })}>
         <span
           aria-hidden
@@ -344,7 +348,9 @@ function ThreadRow({
           {checked ? <MailIcon name="check" size={12} /> : null}
         </span>
       </StopClick>
+      )}
 
+      {viewingOther ? null : (
       <StopClick
         label={thread.starred ? "スターを外す" : "スターを付ける"}
         testId="fe2-mail-star"
@@ -356,6 +362,7 @@ function ThreadRow({
           style={{ color: thread.starred ? "#f4b400" : "var(--dub-color-text-muted)" }}
         />
       </StopClick>
+      )}
 
       <SenderAvatar p={people} size={24} fontSize={12} />
 
@@ -445,7 +452,7 @@ function ThreadRow({
           minWidth: narrow ? 0 : 96,
         }}
       >
-        {hover && !narrow ? (
+        {hover && !narrow && !viewingOther ? (
           <span style={{ display: "inline-flex", gap: 2, color: "var(--dub-color-text-secondary)" }}>
             {state.folder === "trash" ? (
               <>
@@ -506,8 +513,24 @@ function ThreadRow({
   );
 }
 
+function RefreshButton(): JSX.Element {
+  const { dispatch } = useMailStore();
+  return (
+    <button
+      type="button"
+      aria-label="更新"
+      data-testid="fe2-mail-refresh"
+      onClick={() => dispatch({ type: "REQUEST_SYNC" })}
+      style={{ all: "unset", cursor: "pointer", color: "var(--dub-color-text-secondary)", padding: 4 }}
+    >
+      <MailIcon name="refresh" size={18} />
+    </button>
+  );
+}
+
 export function ThreadList(): JSX.Element {
   const { state, dispatch } = useMailStore();
+  const viewingOther = useMailViewing() !== null;
   const setRead = useReadState();
   const bulkAction = useBulkAction();
   const { blockMany } = useSenderBlocks();
@@ -580,7 +603,7 @@ export function ThreadList(): JSX.Element {
       pendingReplies={pendingReplies}
       onArchive={() => beginLeave([t.id], "ARCHIVE")}
       onTrash={() => beginLeave([t.id], "TRASH")}
-      {...(pinned ? { onDismissNudge: () => dispatch({ type: "DISMISS_NUDGE", ids: [t.id] }) } : {})}
+      {...(pinned && !viewingOther ? { onDismissNudge: () => dispatch({ type: "DISMISS_NUDGE", ids: [t.id] }) } : {})}
     />
   );
 
@@ -628,6 +651,7 @@ export function ThreadList(): JSX.Element {
           borderBottom: "1px solid var(--dub-color-border-default)",
         }}
       >
+        {viewingOther ? null : (
         <StopClick
           label={allChecked ? "全選択を解除" : "すべて選択"}
           testId="fe2-mail-select-all"
@@ -652,8 +676,11 @@ export function ThreadList(): JSX.Element {
             {allChecked ? <MailIcon name="check" size={12} /> : someChecked ? <MailIcon name="minus" size={12} style={{ color: "var(--dub-color-brand-500)" }} /> : null}
           </span>
         </StopClick>
+        )}
 
-        {allInView ? (
+        {viewingOther ? (
+          <RefreshButton />
+        ) : allInView ? (
           <div style={{ display: "flex", alignItems: "center", gap: 4, color: "var(--dub-color-text-secondary)" }}>
             {state.folder === "trash" ? null : (
               <>
@@ -723,20 +750,12 @@ export function ThreadList(): JSX.Element {
             <span style={{ fontSize: "var(--dub-font-size-xs)", marginLeft: 4 }}>{state.checked.size}件を選択中</span>
           </div>
         ) : (
-          <button
-            type="button"
-            aria-label="更新"
-            data-testid="fe2-mail-refresh"
-            onClick={() => dispatch({ type: "REQUEST_SYNC" })}
-            style={{ all: "unset", cursor: "pointer", color: "var(--dub-color-text-secondary)", padding: 4 }}
-          >
-            <MailIcon name="refresh" size={18} />
-          </button>
+          <RefreshButton />
         )}
         {/* The selection tools need the width on a phone; the pager comes back with it cleared. */}
         {searching || (narrow && someChecked) ? null : <PageNav pager={state.pager[pageSourceOf(state.folder)]} source={pageSourceOf(state.folder)} loading={state.listLoading} />}
       </div>
-      {allInView ? (
+      {viewingOther ? null : allInView ? (
         <SelectAllBar text={`${folderLabel}の全${viewTotal}件を選択中です。`} action="選択を解除" onClick={() => dispatch({ type: "CLEAR_CHECKS" })} />
       ) : pageChecked ? (
         <SelectAllBar text={`このページの${shown.length}件を選択中です。`} action={`${folderLabel}の全${viewTotal}件を選択`} onClick={() => dispatch({ type: "SELECT_ALL_IN_VIEW" })} />

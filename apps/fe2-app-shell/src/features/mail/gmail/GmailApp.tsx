@@ -252,11 +252,13 @@ function SendNoticeBar(): JSX.Element | null {
   );
 }
 
-function ShortcutHelp({ onClose }: { onClose: () => void }): JSX.Element {
+const WRITE_SHORTCUT_KEYS: ReadonlySet<string> = new Set(["c", "x", "s", "e", "#", "Shift + i", "Shift + u", "r", "a", "f", "z"]);
+
+function ShortcutHelp({ onClose, readOnly = false }: { onClose: () => void; readOnly?: boolean }): JSX.Element {
   return (
     <Modal open onClose={onClose} title="キーボード ショートカット" testId="fe2-mail-shortcuts">
       <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "var(--dub-space-2) var(--dub-space-5)", margin: 0, fontSize: "var(--dub-font-size-sm)" }}>
-        {SHORTCUTS.map((s) => (
+        {SHORTCUTS.filter((s) => !(readOnly && WRITE_SHORTCUT_KEYS.has(s.keys))).map((s) => (
           <div key={s.keys} style={{ display: "contents" }}>
             <dt style={{ fontWeight: 600, color: "var(--dub-color-text-primary)" }}>{s.keys}</dt>
             <dd style={{ margin: 0, color: "var(--dub-color-text-secondary)" }}>{s.label}</dd>
@@ -273,6 +275,8 @@ function Shortcuts(): JSX.Element | null {
   const { state, dispatch } = useMailStore();
   const setRead = useReadState();
   const canCompose = useCanCompose();
+  // #942: another member's mailbox is read-only — the write keys do nothing there.
+  const viewingOther = useMailViewing() !== null;
   const [help, setHelp] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -295,7 +299,9 @@ function Shortcuts(): JSX.Element | null {
 
       if (e.key === "c" && canCompose) dispatch({ type: "OPEN_COMPOSE", compose: {} });
       else if (e.key === "?") setHelp(true);
-      else if (e.key === "z") dispatch({ type: "UNDO" });
+      else if (e.key === "z") {
+        if (!viewingOther) dispatch({ type: "UNDO" });
+      }
       else if (e.key === "u" && open) dispatch({ type: "CLOSE_THREAD" });
       else if (e.key === "j" || e.key === "k") {
         if (rows.length === 0) return;
@@ -308,7 +314,8 @@ function Shortcuts(): JSX.Element | null {
         // Enter on a focused control belongs to that control.
         if (e.key === "Enter" && e.target instanceof HTMLElement && e.target.closest("button, a")) return;
         dispatch({ type: "OPEN_THREAD", id: cursor });
-      } else if (e.key === "x" && !open && cursor) dispatch({ type: "TOGGLE_CHECK", id: cursor });
+      } else if (e.key === "x" && !open && cursor && !viewingOther) dispatch({ type: "TOGGLE_CHECK", id: cursor });
+      else if (viewingOther && (e.key === "s" || e.key === "e" || e.key === "#" || e.key === "I" || e.key === "U")) return;
       else if (e.key === "s" && focus) dispatch({ type: "TOGGLE_STAR", id: focus });
       else if (targets.length === 0 || state.allInView) return; // 全件選択 confirms in the toolbar first
       else if (e.key === "e") dispatch({ type: "ARCHIVE", ids: targets });
@@ -318,8 +325,8 @@ function Shortcuts(): JSX.Element | null {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state, dispatch, setRead, canCompose]);
-  return help ? <ShortcutHelp onClose={() => setHelp(false)} /> : null;
+  }, [state, dispatch, setRead, canCompose, viewingOther]);
+  return help ? <ShortcutHelp readOnly={viewingOther} onClose={() => setHelp(false)} /> : null;
 }
 
 /** Deep link from a new-mail notification: open the conversation holding that message once
