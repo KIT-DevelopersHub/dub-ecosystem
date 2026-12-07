@@ -76,6 +76,39 @@ describe("GET /api/v1/me", () => {
     expect(Object.keys(body.appAccess ?? {}).sort()).toEqual([...appRegistry.APP_IDS].sort());
   });
 
+  it("passes eventPermissions through when identity reports them, and leaves permissions/appAccess org-wide", async () => {
+    const identity = fakeBinding((req) => {
+      const path = new URL(req.url).pathname;
+      if (path === "/users/usr_1") {
+        return json(200, {
+          id: "usr_1", orgId: "org_devhub", displayName: "Alice", email: "a@e.jp", githubLogin: null,
+          avatarUrl: null, status: "active", roleIds: ["role_member"],
+          createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
+        });
+      }
+      if (path === "/internal/users/usr_1/permissions") {
+        return json(200, {
+          permissions: ["app:events:view", "event:read"],
+          eventPermissions: { ev_1: ["app:events:edit", "event:write"] },
+        });
+      }
+      return json(404, { error: { code: "NOT_FOUND", message: "no", retryable: false } });
+    });
+    const env = makeEnv({ SVC_AUTH: authBinding(validSession("usr_1", 1_800_000_000_000)).fetcher, SVC_IDENTITY: identity.fetcher });
+    const res = await app().fetch(new Request("https://x/api/v1/me", { headers: { authorization: "Bearer t" } }), env, execCtx);
+    const body = (await res.json()) as gateway.MeResponse;
+    expect(body.eventPermissions).toEqual({ ev_1: ["app:events:edit", "event:write"] });
+    expect(body.permissions).toEqual(["app:events:view", "event:read"]);
+    expect(body.appAccess?.events).toBe("view");
+  });
+
+  it("omits eventPermissions when identity sends none (unchanged shape)", async () => {
+    const identity = identityForMe();
+    const env = makeEnv({ SVC_AUTH: authBinding(validSession("usr_1", 1_800_000_000_000)).fetcher, SVC_IDENTITY: identity.fetcher });
+    const res = await app().fetch(new Request("https://x/api/v1/me", { headers: { authorization: "Bearer t" } }), env, execCtx);
+    expect("eventPermissions" in ((await res.json()) as object)).toBe(false);
+  });
+
   it("[case10] requires auth", async () => {
     const env = makeEnv({ SVC_AUTH: authBinding({ valid: false, userId: null, session: null, reason: "malformed" }).fetcher });
     const res = await app().fetch(new Request("https://x/api/v1/me", { headers: { authorization: "Bearer bad" } }), env, execCtx);

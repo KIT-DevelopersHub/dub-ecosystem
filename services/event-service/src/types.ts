@@ -266,6 +266,10 @@ export interface ScopedAuthz {
     orgId: common.OrgId,
     query: import("@dub/types").identity.AuthzQuery,
   ): Promise<boolean>;
+  /** Several keys in ONE call (the gate's event-scoped follow-up). Throws when identity is unreachable. */
+  checkPermissions(
+    req: import("@dub/types").identity.AuthzCheckRequest,
+  ): Promise<import("@dub/types").identity.AuthzCheckResponse>;
 }
 
 export interface TaskClient {

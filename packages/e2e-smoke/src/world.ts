@@ -64,7 +64,12 @@ function allowGranter(): PermissionGranter {
 
 /** Layer 2 seam: the body-dependent, event-scoped `event:admin` demand. Always allow. */
 function allowScopedAuthz(): ScopedAuthz {
-  return { hasPermission: async () => true };
+  return {
+    hasPermission: async () => true,
+    checkPermissions: async (req) => ({
+      decisions: req.checks.map(() => ({ allowed: true, evaluatedAt: new Date(0).toISOString(), ttlSeconds: 0 })),
+    }),
+  };
 }
 
 export interface World {

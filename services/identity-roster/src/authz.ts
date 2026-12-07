@@ -52,3 +52,44 @@ export function effectiveOrgWidePermissions(ctx: EvalContext): identity.Permissi
   }
   return [...set];
 }
+
+/**
+ * The only keys an event-scoped assignment is ever REPORTED for. They are the ones the
+ * event screens use to decide whether to show the edit controls; the server re-asks the
+ * same question per request (policy-gate `eventScope`), so this is display data, never the
+ * enforcement. Deliberately small: an event-scoped assignment confers nothing else here.
+ */
+export const EVENT_SCOPED_REPORTED_KEYS: readonly identity.PermissionKey[] = [
+  "app:events:view",
+  "app:events:edit",
+  "event:read",
+  "event:write",
+];
+
+/**
+ * Per-event keys held ONLY through an event-scoped assignment: `{ [eventId]: keys }`, minus
+ * every key the user already holds org-wide (those apply to all events and add nothing).
+ * Empty object when there is none. Never feeds `evaluate`, the org-wide set, notification
+ * audiences, shared mail or Drive sharing — those keep seeing org-wide assignments only.
+ */
+export function eventScopedPermissions(ctx: EvalContext): Record<string, identity.PermissionKey[]> {
+  const { user, orgId } = ctx;
+  if (!user || user.status !== "active" || user.orgId !== orgId) return {};
+  const orgWide = new Set(effectiveOrgWidePermissions(ctx));
+  const byEvent = new Map<string, Set<identity.PermissionKey>>();
+  for (const a of ctx.assignments) {
+    if (a.orgId !== orgId) continue;
+    if (a.resourceType !== "event" || a.resourceId === null) continue;
+    const role = ctx.roleById.get(a.roleId);
+    if (!role) continue;
+    for (const k of EVENT_SCOPED_REPORTED_KEYS) {
+      if (orgWide.has(k) || !role.permissions.includes(k)) continue;
+      let set = byEvent.get(a.resourceId);
+      if (!set) byEvent.set(a.resourceId, (set = new Set()));
+      set.add(k);
+    }
+  }
+  const out: Record<string, identity.PermissionKey[]> = {};
+  for (const [eventId, set] of byEvent) out[eventId] = [...set];
+  return out;
+}

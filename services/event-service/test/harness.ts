@@ -76,6 +76,47 @@ export function fakeAuthz(
         if (!opts.scopedTo) return true; // org-wide grant: applies to every event
         return query.resourceId !== undefined && opts.scopedTo.includes(query.resourceId);
       },
+      async checkPermissions(req) {
+        const decisions = [];
+        for (const q of req.checks) {
+          decisions.push({ ...q, allowed: await this.hasPermission(req.subjectUserId, req.orgId, q) });
+        }
+        return { decisions } as unknown as identity.AuthzCheckResponse;
+      },
+    },
+  };
+}
+
+/**
+ * A caller whose keys come from TWO sources, like identity's real data: `orgWide` keys (what
+ * the gate's org-wide question sees) and `perEvent` keys held on one event only (seen only
+ * when the question names that event). `calls` counts the event-scoped questions asked, and
+ * `identityDown` makes them throw like an unreachable identity.
+ */
+export function fakeEventScopedAuthz(
+  orgWide: Iterable<identity.PermissionKey>,
+  perEvent: Record<string, Iterable<identity.PermissionKey>>,
+  opts: { identityDown?: boolean } = {},
+): { authz: PermissionGranter; scopedAuthz: ScopedAuthz; asked: Array<{ permission: string; resourceId?: string }> } {
+  const org = new Set(orgWide);
+  const per = new Map(Object.entries(perEvent).map(([k, v]) => [k, new Set(v)]));
+  const asked: Array<{ permission: string; resourceId?: string }> = [];
+  const allowed = (q: identity.AuthzQuery): boolean =>
+    org.has(q.permission) || (q.resourceType === "event" && q.resourceId !== undefined && per.get(q.resourceId)?.has(q.permission) === true);
+  return {
+    asked,
+    authz: async (_u, _o, keys) => keys.filter((k) => org.has(k)),
+    scopedAuthz: {
+      async hasPermission(_u, _o, q) {
+        asked.push({ permission: q.permission, ...(q.resourceId ? { resourceId: q.resourceId } : {}) });
+        if (opts.identityDown) throw new Error("identity unreachable");
+        return allowed(q);
+      },
+      async checkPermissions(req) {
+        if (opts.identityDown) throw new Error("identity unreachable");
+        for (const q of req.checks) asked.push({ permission: q.permission, ...(q.resourceId ? { resourceId: q.resourceId } : {}) });
+        return { decisions: req.checks.map((q) => ({ ...q, allowed: allowed(q) })) } as unknown as identity.AuthzCheckResponse;
+      },
     },
   };
 }
