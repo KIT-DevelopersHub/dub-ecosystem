@@ -26,9 +26,12 @@ export class HttpRunSink implements RunSink {
   private token?: string;
   private inflight = new Set<Promise<unknown>>();
 
-  constructor(baseUrl: string, token?: string) {
+  private requestTimeoutMs: number;
+
+  constructor(baseUrl: string, token?: string, requestTimeoutMs = 10_000) {
     this.baseUrl = baseUrl;
     this.token = token;
+    this.requestTimeoutMs = requestTimeoutMs;
   }
 
   private headers(): Record<string, string> {
@@ -44,14 +47,21 @@ export class HttpRunSink implements RunSink {
 
   private post(runId: string, path: string, body: unknown): void {
     // Fire-and-forget; swallow every failure (persistence is best-effort).
-    const send = (): Promise<unknown> =>
-      fetch(`${this.baseUrl}${path}`, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify(body),
-      }).catch((err: unknown) => {
-        console.warn(`[commander-daemon] persist ${path} failed:`, (err as Error).message);
-      });
+    // The whole body is guarded: a synchronous throw (bad URL, unserialisable body) must
+    // not leave a rejected promise that drops the rest of the run's queue. Each request
+    // has a time limit (AbortSignal.timeout's timer does not keep the process alive).
+    const send = async (): Promise<void> => {
+      try {
+        await fetch(`${this.baseUrl}${path}`, {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(this.requestTimeoutMs),
+        });
+      } catch (err: unknown) {
+        console.warn(`[commander-daemon] persist ${path} failed:`, (err as Error)?.message ?? err);
+      }
+    };
     const p = (this.tails.get(runId) ?? Promise.resolve()).then(send);
     this.tails.set(runId, p);
     // Tracked only so a shutdown can wait for them (flush); never awaited otherwise.
