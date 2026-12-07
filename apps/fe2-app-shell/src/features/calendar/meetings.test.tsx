@@ -320,7 +320,11 @@ describe("定例ミーティングを設定", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByTestId("calendar-meeting-detail")).not.toBeInTheDocument());
     expect(within(await openMeetingTab()).getByTestId("calendar-meeting-form-submit")).toBeEnabled();
-  });
+    // This is the longest flow in the file (about 20 awaited user interactions, the form opened
+    // twice). It takes well under 1s on a quiet machine, but CI runs ~125 jsdom files at once and
+    // the same flow was measured past the 5s default there. Nothing in it is slow by itself, so
+    // only this one test gets a larger ceiling; every assertion above is unchanged.
+  }, 20_000);
 
   it("a 504 is not a failure when the re-read list has the meeting", async () => {
     const made = mtg({ id: "mtg_made", title: "全体定例2", startsAt: "2026-01-06T12:00:00.000Z" });
