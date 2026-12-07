@@ -36,6 +36,7 @@ export {
   type PolicyGateOptions,
   type PolicyGateVars,
   type PermissionGranter,
+  type EventScope,
   // Authentication port. Services behind the gateway never pass it (the default trusted
   // header is right for them); api-gateway must, because at the edge that header is
   // attacker-controlled rather than trusted. See gate.ts's ActorResolver.

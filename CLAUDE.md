@@ -117,6 +117,14 @@ export const POLICY_TABLE = definePolicyTable({
 ルートは、表の行と同じコミットでハンドラ側の assert を書く**。これを落とすと
 event スコープのチェックが黙って org 全体に広がる＝退行。
 
+**例外は 1 つだけ: `policyGate` の `eventScope`（任意・サービスごと）。** 団体全体の判定で
+キーが足りないとき、**サービスが静的に列挙したルートに限り**、足りないキーだけを「対象の
+イベントで持っているか」と identity に聞き直す。イベントは URL の ID か、URL の行が属する
+イベントで決め、**本文・クエリの ID は使わない**。決まらない・identity に届かないときは通さない。
+`eventScope` を渡さないサービスは今までどおり。今は event-service の編集 8 ルートだけ
+（`services/event-service/src/app.ts` の `eventScopeFor`、テストは `test/event-scope.test.ts`）。
+増やすときは、そのイベントの列がある表だけにする。
+
 ### 4. 新規サービスを作る時の5点セット
 
 1. `src/policy-table.ts` を作る（`definePolicyTable({...})` で全ルートを宣言）

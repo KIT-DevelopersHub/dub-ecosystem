@@ -32,7 +32,7 @@ export function EventContextProvider({ eventId, children, fallback, notFound }: 
   const me = useAuthStore((s) => s.me);
   const authLoading = useAuthStore((s) => s.loading);
 
-  const permissions = React.useMemo(() => derivePermissions(me, authLoading), [me, authLoading]);
+  const permissions = React.useMemo(() => derivePermissions(me, authLoading, eventId), [me, authLoading, eventId]);
 
   const refresh = React.useCallback(async () => {
     await qc.invalidateQueries({ queryKey: eventKeys.detail(eventId) });

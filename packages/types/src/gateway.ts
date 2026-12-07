@@ -21,6 +21,12 @@ export interface MeResponse {
    */
   appAccess?: Record<string, AppAccessLevel>;
   /**
+   * Keys the caller holds on ONE event only (not org-wide): `{ [eventId]: keys }`. Display data
+   * for the event screens' edit controls; the server re-checks every request. Additive,
+   * optional and omitted when empty. `permissions` / `appAccess` never include these.
+   */
+  eventPermissions?: Record<string, PermissionKey[]>;
+  /**
    * Present only while an admin is viewing the app AS this user (代理表示). `user` /
    * `permissions` above are then the SUBJECT's — exactly what the member sees — and this
    * names the real admin so the shell can show the 「〇〇さんとして表示中」 banner. Additive.

@@ -32,6 +32,13 @@
 //   back into code — the exact property this package exists to remove. A port that can ask
 //   about a resource also invites "while we're here, load the row and check the owner", which
 //   is the domain layer wearing a middleware costume.
+//   ONE NARROW EXCEPTION (`eventScope`, opt-in per service, declared statically): when the
+//   org-wide answer is short of a key, a route the service LISTED may ask the follow-up
+//   "does the caller hold the missing keys on THIS event?". The event is never read from the
+//   body or query: it is the URL segment itself, or the event a row belongs to (the service's
+//   `toEventId`). The route list is a static table like the policy table, a route not listed
+//   keeps today's answer, and anything undecidable (no event, odd characters, identity
+//   unreachable) denies. A service that passes no `eventScope` behaves exactly as before.
 //   So a migrated service authorizes in TWO layers, by design:
 //     1. the table — does the caller hold the key AT ALL (type-level: `event:read`)
 //     2. the handler — does it apply to THIS resource (instance-level: event X), asserted
@@ -111,6 +118,47 @@ export type PolicyGateVars = {
   userId: string;
 };
 
+/**
+ * Opt-in second question for event-scoped assignments. See the header's "ONE NARROW EXCEPTION".
+ * Asked only for the routes in `routes`, only for keys the org-wide answer lacked, and only
+ * AFTER the org-wide answer: a caller who passes today never reaches it.
+ */
+export interface EventScope {
+  /**
+   * Static: route key (as in the policy table) -> which URL segment names the target and how
+   * to turn it into an event id. `param` is the `:name` in the route pattern. `toEventId`
+   * receives that URL segment verbatim (already restricted to `[A-Za-z0-9_-]+`) and returns
+   * the event the segment names or the event the row it names belongs to; null = cannot decide
+   * (deny). It may throw (deny with the error).
+   */
+  routes: Readonly<Record<string, { param: string; toEventId: (segment: string) => Promise<string | null> | string | null }>>;
+  /** Which of `keys` the user holds ON `eventId`. Must fail closed (throw) when unreachable. */
+  granted: (userId: string, orgId: string, keys: readonly PermissionKey[], eventId: string) => Promise<readonly PermissionKey[]>;
+}
+
+/** Characters that mean the same before and after URL decoding. Anything else is not asked. */
+const SAFE_SEGMENT = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * The raw URL segment at `:param` of the matched route pattern. `c.req.param()` is empty
+ * inside an `app.use("*")` middleware, so it is read from the path against the pattern.
+ * Null when the shape does not line up or the segment is not plain.
+ */
+function urlSegment(c: Context, routePattern: string, param: string): string | null {
+  const pattern = routePattern.split("/");
+  const actual = c.req.path.split("/");
+  const idx = pattern.indexOf(`:${param}`);
+  if (idx < 0 || actual.length < pattern.length) return null;
+  for (let i = 0; i < pattern.length; i++) {
+    if (i === idx) continue;
+    if (pattern[i]!.startsWith(":") || pattern[i] !== actual[i]) return null;
+  }
+  // Only a trailing slash may follow the pattern.
+  for (let i = pattern.length; i < actual.length; i++) if (actual[i] !== "") return null;
+  const seg = actual[idx]!;
+  return SAFE_SEGMENT.test(seg) ? seg : null;
+}
+
 export interface PolicyGateOptions {
   /** Service name, for the deny message / logs. */
   service: string;
@@ -125,6 +173,8 @@ export interface PolicyGateOptions {
    * overrides it — see `ActorResolver`.
    */
   actor?: ActorResolver;
+  /** Optional event-scoped follow-up. Absent => org-wide answer only (the default). */
+  eventScope?: EventScope;
 }
 
 export function policyGate(opts: PolicyGateOptions): MiddlewareHandler<{ Variables: PolicyGateVars }> {
@@ -208,6 +258,19 @@ export function policyGate(opts: PolicyGateOptions): MiddlewareHandler<{ Variabl
 
     const held = await opts.granted(userId, orgId, required);
     const missing = missingKeys(required, held);
+
+    // Event-scoped follow-up (opt-in, listed routes only): ask ONLY for the keys the org-wide
+    // answer lacked, on the event named by the URL / the row. Undecidable => stays missing.
+    const scoped = missing.length > 0 ? opts.eventScope?.routes[key] : undefined;
+    if (scoped !== undefined && opts.eventScope) {
+      const segment = urlSegment(c, key.slice(key.indexOf(" ") + 1), scoped.param);
+      const eventId = segment === null ? null : await scoped.toEventId(segment);
+      if (eventId !== null && eventId !== "") {
+        const extra = await opts.eventScope.granted(userId, orgId, missing, eventId);
+        const stillMissing = missing.filter((k) => !extra.includes(k));
+        if (stillMissing.length === 0) return next();
+      }
+    }
 
     // ── the one authorization decision in this service ──
     if (missing.length > 0) {

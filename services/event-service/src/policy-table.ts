@@ -30,14 +30,20 @@
 //      rule here proves an org-wide grant, and `evaluate` returns true for an org-wide grant
 //      whatever the query's scope. So dropping `resourceId` from these 12 routes narrows,
 //      never widens (the direction b-5 warns about does not arise in this service).
-//   2. THE COST — it narrows for real. A role assigned with the fe7 ScopePicker's event scope
-//      (`apps/fe7-admin-roster/src/lib/scope.ts` → `POST /identity/users/:id/roles` with
-//      `resourceType: "event"`) grants NOTHING org-wide, so such a caller is now refused by
-//      the gate before any handler runs. No rule form can preserve that: any key-bearing rule
-//      asks the org-wide question, and the key-free forms (PUBLIC / AUTHENTICATED) are wrong
-//      for routes whose path names the target event. Event-scoped role assignment therefore
-//      stops conferring access on event-service — a deliberate, owner-visible trade, not an
-//      oversight. Do not "fix" it by loosening a rule below.
+//   2. THE COST — the key half alone cannot see event-scoped assignments. A role assigned with
+//      the fe7 ScopePicker's event scope (`POST /identity/users/:id/roles` with
+//      `resourceType: "event"`) grants NOTHING org-wide, so this table refuses such a caller.
+//      The one place that is made up for is `eventScope` in app.ts, covering exactly these 8
+//      editing routes (the only ones that opt in; every other route keeps the org-wide answer):
+//        PATCH /events/:id, PUT /events/:id/{details,apps,section-layout,page-layout},
+//        POST /events/:id/actions, PATCH /actions/:id, DELETE /actions/:id
+//      When the org-wide answer is short, the gate asks identity for ONLY the missing keys ON
+//      the event named by the URL (or, for /actions/:id, the event that action row belongs
+//      to). The body and query are never used to pick the event. If the event cannot be
+//      decided, or identity cannot be reached, nothing is granted. Read-only routes, POST
+//      /events, DELETE /events/:id and digest/run are NOT in that list on purpose: an
+//      event-scoped assignment still does nothing there. Do not widen the list casually; the
+//      test in test/event-scope.test.ts pins it.
 import { definePolicyTable, appLevel, INTERNAL } from "@dub/policy-gate";
 
 export const POLICY_TABLE = definePolicyTable({
