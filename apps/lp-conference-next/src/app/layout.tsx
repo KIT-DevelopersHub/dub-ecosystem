@@ -96,14 +96,13 @@ export default function RootLayout({
         <SiteConfigStyle />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* Load Google Fonts WITHOUT blocking first paint. The stylesheet is a
-            render-blocking resource that delayed FCP/LCP by ~1.5s on throttled
-            mobile (the LCP hero title waited on it). We preload it, attach it as
-            media="print" (non-blocking), then flip to media="all" on load so it
-            applies. display=swap already paints the system fallback immediately,
-            so the swap is seamless and the look is preserved. <noscript> keeps it
+        {/* Load Google Fonts WITHOUT blocking first paint: attach the stylesheet as
+            media="print" (non-blocking, lowest priority), then flip to media="all" on
+            load so it applies. display=swap already paints the system fallback
+            immediately. Deliberately NOT preloaded: a preload raises this ~117KB CSS to
+            the highest priority, where it competes with the first paint on slow mobile
+            (Lighthouse FCP 0.8s -> 2.2s whenever it wins the race). <noscript> keeps it
             working with JS disabled. */}
-        <link rel="preload" as="style" href={GOOGLE_FONTS_HREF} />
         <script
           dangerouslySetInnerHTML={{
             __html:
