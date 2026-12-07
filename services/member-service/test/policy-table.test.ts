@@ -229,6 +229,7 @@ const INTERNAL_ROUTES = [
   "GET /members/internal/accounting/issuer",
   "GET /members/internal/accounting/privacy-policy",
   "GET /members/internal/hr/interview-form",
+  "GET /members/internal/managed-mailboxes",
   "GET /members/internal/me/participation",
   "GET /members/internal/onboarding",
   "GET /members/internal/participation/:id/onboard-target",
