@@ -233,3 +233,34 @@ SELECT org_id, id, CASE WHEN target_id = 'all' THEN 'all' ELSE 'role' END, targe
   FROM driveshare_meetings;
 `.trim(),
 };
+
+// Physical twin: infra/d1/migrations/driveshare/0007_teirei_docs.sql (lockstep test).
+// 定例 Meeting: occurrence × kind → Drive file id, and each meeting's templates / folder.
+export const DRIVESHARE_TEIREI_DOCS_MIGRATION: Migration = {
+  namespace: "driveshare",
+  id: "0007_teirei_docs",
+  up: `
+CREATE TABLE driveshare_teirei_docs (
+  org_id     TEXT NOT NULL,
+  meeting_id TEXT NOT NULL,
+  date       TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('minutes','slides')),
+  file_id    TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  origin     TEXT NOT NULL CHECK (origin IN ('previous','template','blank','linked')),
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (meeting_id, date, kind)
+);
+CREATE INDEX idx_driveshare_teirei_docs_org ON driveshare_teirei_docs(org_id, meeting_id);
+CREATE TABLE driveshare_teirei_settings (
+  org_id              TEXT NOT NULL,
+  meeting_id          TEXT NOT NULL PRIMARY KEY,
+  minutes_template_id TEXT,
+  slides_template_id  TEXT,
+  folder_id           TEXT,
+  updated_by          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+`.trim(),
+};

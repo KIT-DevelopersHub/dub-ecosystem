@@ -6,7 +6,7 @@ import type { AreaSpec } from "../catalog-types.ts";
 import { read } from "./helpers.ts";
 
 const S = "gantt-service";
-const VIEW = { keys: ["event:read"], appLevel: { app: "gantt", level: "view" } } as const;
+const VIEW = { keys: ["event:read"], appLevel: { app: "tasks", level: "view" } } as const;
 
 export const GANTT: AreaSpec = {
   area: "gantt",

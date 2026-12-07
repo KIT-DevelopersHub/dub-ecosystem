@@ -65,7 +65,9 @@ describe("route coverage (POLICY_TABLE <-> router)", () => {
 const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
   // + 0020 / 0021 / 0023 / 0024 / 0027: chat:delete_channel, chat:slack_import, chat:emoji_import,
   // chat:manage_sections and chat:change_visibility are admin-only by default.
-  admin: ["app:chat:view", "app:chat:edit", "chat:create", "chat:moderate", "chat:delete_channel", "chat:slack_import", "chat:emoji_import", "chat:times", "chat:manage_sections", "chat:change_visibility"],
+  // + 0041: Slack bot アプリ (app:slackbot:view/edit) is admin-only while unreleased; its event-scoped
+  // routes also need event:read (admin holds it, 0002).
+  admin: ["app:chat:view", "app:chat:edit", "chat:create", "chat:moderate", "chat:delete_channel", "chat:slack_import", "chat:emoji_import", "chat:times", "chat:manage_sections", "chat:change_visibility", "app:slackbot:view", "app:slackbot:edit", "event:read"],
   maintainer: ["app:chat:view", "app:chat:edit", "chat:create", "chat:moderate"],
   organizer: ["app:chat:view", "chat:create"],
   member: ["app:chat:view", "chat:create"],
@@ -145,6 +147,16 @@ const EMOJI_IMPORT = ["POST /chat/custom-emojis/slack-import"];
 // times channels in chat (#850): 編集 + chat:times (admin only by default).
 const TIMES = ["GET /chat/times/preview", "POST /chat/times/bulk"];
 
+// Slack bot アプリ (app:slackbot:*; admin only while unreleased; event routes + event:read). List = 閲覧, the rest = 編集.
+const SLACK_BOTS = [
+  "DELETE /chat/events/:eventId/slack-bots/:id",
+  "GET /chat/events/:eventId/slack-bots",
+  "GET /chat/slack-bots/channels",
+  "POST /chat/events/:eventId/slack-bots",
+  "POST /chat/events/:eventId/slack-bots/:id/send",
+  "PUT /chat/events/:eventId/slack-bots/:id",
+];
+
 // Org-wide sidebar sections: reading is in READS; organizing them rewrites every member's
 // sidebar, so 編集 + chat:manage_sections (admin only by default).
 const MANAGE_SECTIONS = [
@@ -156,7 +168,7 @@ const MANAGE_SECTIONS = [
 
 const READ_ONLY = [...PUBLIC_ROUTES, ...READS].sort();
 const EDITOR = [...PUBLIC_ROUTES, ...READS, ...WRITES, ...CREATE, ...MODERATE].sort();
-const FULL = [...EDITOR, ...DELETE_CHANNEL, ...CHANGE_VISIBILITY, ...SLACK_IMPORT, ...EMOJI_IMPORT, ...TIMES, ...MANAGE_SECTIONS].sort();
+const FULL = [...EDITOR, ...DELETE_CHANNEL, ...CHANGE_VISIBILITY, ...SLACK_IMPORT, ...EMOJI_IMPORT, ...TIMES, ...MANAGE_SECTIONS, ...SLACK_BOTS].sort();
 
 describe("role x endpoint matrix (frozen)", () => {
   // Changing a rule changes one of these arrays — a visible diff in review.

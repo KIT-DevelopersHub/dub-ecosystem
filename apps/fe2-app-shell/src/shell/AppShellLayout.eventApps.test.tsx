@@ -22,7 +22,7 @@ const ME: gateway.MeResponse = {
 
 const NAV: NavEntry[] = [
   { label: "イベント", path: "/events", icon: "calendar", order: 10, appId: "events" },
-  { label: "ガントチャート", path: "/gantt", icon: "calendar", order: 20, appId: "gantt" },
+  { label: "タスク", path: "/tasks", icon: "check-square", order: 20, appId: "tasks" },
   { label: "運営メンバー", path: "/members", icon: "users", order: 30, appId: "members" },
 ];
 
@@ -54,12 +54,12 @@ beforeEach(() => useCurrentEventStore.getState().setEventId(null));
 describe("launcher x 使うアプリ", () => {
   it("greys apps the current event does not use, keeping every tile", async () => {
     useCurrentEventStore.getState().setEventId("evt_new");
-    renderShell(apiReturning({ eventId: "evt_new", enabledApps: ["events", "gantt", "admin"], customized: true, updatedAt: null }));
+    renderShell(apiReturning({ eventId: "evt_new", enabledApps: ["events", "tasks", "admin"], customized: true, updatedAt: null }));
     await userEvent.click(await screen.findByTestId("fe2-app-launcher-trigger"));
     const members = await screen.findByTestId("fe2-app-launcher-item-members");
     await vi.waitFor(() => expect(members).toBeDisabled());
     expect(members.getAttribute("title")).toBe(EVENT_DISABLED_REASON);
-    expect(screen.getByTestId("fe2-app-launcher-item-gantt")).toBeEnabled();
+    expect(screen.getByTestId("fe2-app-launcher-item-tasks")).toBeEnabled();
     expect(screen.getByTestId("fe2-app-launcher-item-events")).toBeEnabled();
   });
 
@@ -77,7 +77,7 @@ describe("launcher x 使うアプリ", () => {
     const greyed = toLauncherItems(NAV, can, new Set(["events"]));
     expect(greyed.map((i) => [i.id, Boolean(i.disabled)])).toEqual([
       ["/events", false],
-      ["/gantt", true],
+      ["/tasks", true],
       ["/members", true],
     ]);
   });
