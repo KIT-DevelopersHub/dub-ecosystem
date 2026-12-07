@@ -26,9 +26,12 @@ export class HttpRunSink implements RunSink {
   private token?: string;
   private inflight = new Set<Promise<unknown>>();
 
-  constructor(baseUrl: string, token?: string) {
+  private requestTimeoutMs: number;
+
+  constructor(baseUrl: string, token?: string, requestTimeoutMs = 10_000) {
     this.baseUrl = baseUrl;
     this.token = token;
+    this.requestTimeoutMs = requestTimeoutMs;
   }
 
   private headers(): Record<string, string> {
@@ -37,18 +40,36 @@ export class HttpRunSink implements RunSink {
     return h;
   }
 
-  private post(path: string, body: unknown): void {
+  // Requests of one run are sent strictly one after another. Fired concurrently they can
+  // reach commander-service out of order: an event arriving before its run row exists is
+  // dropped, and a late "running" status can overwrite the final "succeeded".
+  private tails = new Map<string, Promise<unknown>>();
+
+  private post(runId: string, path: string, body: unknown): void {
     // Fire-and-forget; swallow every failure (persistence is best-effort).
-    const p = fetch(`${this.baseUrl}${path}`, {
-      method: "POST",
-      headers: this.headers(),
-      body: JSON.stringify(body),
-    }).catch((err: unknown) => {
-      console.warn(`[commander-daemon] persist ${path} failed:`, (err as Error).message);
-    });
+    // The whole body is guarded: a synchronous throw (bad URL, unserialisable body) must
+    // not leave a rejected promise that drops the rest of the run's queue. Each request
+    // has a time limit (AbortSignal.timeout's timer does not keep the process alive).
+    const send = async (): Promise<void> => {
+      try {
+        await fetch(`${this.baseUrl}${path}`, {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(this.requestTimeoutMs),
+        });
+      } catch (err: unknown) {
+        console.warn(`[commander-daemon] persist ${path} failed:`, (err as Error)?.message ?? err);
+      }
+    };
+    const p = (this.tails.get(runId) ?? Promise.resolve()).then(send);
+    this.tails.set(runId, p);
     // Tracked only so a shutdown can wait for them (flush); never awaited otherwise.
     this.inflight.add(p);
-    void p.finally(() => this.inflight.delete(p));
+    void p.finally(() => {
+      this.inflight.delete(p);
+      if (this.tails.get(runId) === p) this.tails.delete(runId);
+    });
   }
 
   async flush(timeoutMs: number): Promise<void> {
@@ -61,7 +82,7 @@ export class HttpRunSink implements RunSink {
   }
 
   runStarted(run: Run): void {
-    this.post("/runs", {
+    this.post(run.id, "/runs", {
       id: run.id,
       prompt: run.prompt,
       cwd: run.cwd,
@@ -74,6 +95,6 @@ export class HttpRunSink implements RunSink {
   runEvent(runId: string, event: RunEvent): void {
     // type/at are columns; everything else on the event becomes the JSON payload.
     const { type, at, ...rest } = event as RunEvent & { at: string };
-    this.post(`/runs/${runId}/events`, { type, at, payload: rest });
+    this.post(runId, `/runs/${runId}/events`, { type, at, payload: rest });
   }
 }

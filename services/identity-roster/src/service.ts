@@ -6,7 +6,7 @@ import type { common, identity } from "@dub/types";
 import { policy, identity as identityContract } from "@dub/types";
 import type { Deps, RequestCtx, RoleMembershipOutcome } from "./deps";
 import type { AssignmentRow, RoleRow, UserRow } from "./repo/types";
-import { evaluate, effectiveOrgWidePermissions, type EvalContext } from "./authz";
+import { evaluate, effectiveOrgWidePermissions, eventScopedPermissions, type EvalContext } from "./authz";
 import { isPermissionKey } from "./permissions";
 import type {
   AssignRoleRequest,
@@ -1053,7 +1053,14 @@ export class IdentityService {
    */
   async effectivePermissions(userId: string, orgId: string): Promise<EffectivePermissionsResponse> {
     const ctx = await this.loadEvalContext(userId, orgId);
-    return { userId, orgId, permissions: effectiveOrgWidePermissions(ctx) };
+    const eventPermissions = eventScopedPermissions(ctx);
+    return {
+      userId,
+      orgId,
+      permissions: effectiveOrgWidePermissions(ctx),
+      // Display data for the event screens only; omitted when empty (a user with none sees no change).
+      ...(Object.keys(eventPermissions).length > 0 ? { eventPermissions } : {}),
+    };
   }
 
   /** The subset of `keys` the user holds org-wide — `effectivePermissions` ∩ keys, but reading

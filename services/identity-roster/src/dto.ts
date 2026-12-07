@@ -130,4 +130,6 @@ export interface EffectivePermissionsResponse {
   userId: common.UserId;
   orgId: common.OrgId;
   permissions: identity.PermissionKey[]; // org-wide only
+  /** Keys held only on one event, `{ [eventId]: keys }` (event screens' show/hide). Absent when none. */
+  eventPermissions?: Record<string, identity.PermissionKey[]>;
 }

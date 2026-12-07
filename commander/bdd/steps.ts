@@ -178,11 +178,13 @@ export function defineSteps(): StepRegistry<World> {
     assert.ok(w.events.length > 0, "run produced no events");
   });
   r.add(/^commander-service から run を再取得できる$/, async (w) => {
-    // Persistence is best-effort/async; poll briefly until the run + its events land.
-    for (let i = 0; i < 40; i++) {
+    // Persistence is best-effort/async; poll until the run has landed in a final state
+    // (events alone are not enough: the run row's status is folded in by the last events).
+    for (let i = 0; i < 100; i++) {
       const { status, json } = await svc(w, "GET", `/runs/${w.runId}`);
       const events = (json?.events as unknown[]) ?? [];
-      if (status === 200 && events.length > 0) {
+      const runStatus = (json?.run as { status?: string } | undefined)?.status;
+      if (status === 200 && events.length > 0 && (runStatus === "succeeded" || runStatus === "failed")) {
         w.lastJson = json as Json;
         return;
       }

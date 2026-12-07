@@ -14,6 +14,7 @@ import { getRequestId } from "../context";
 
 interface PermissionsResponse {
   permissions: identity.PermissionKey[];
+  eventPermissions?: Record<string, identity.PermissionKey[]>;
 }
 
 export async function meHandler(c: Context<{ Bindings: GatewayEnv; Variables: GatewayVariables }>): Promise<Response> {
@@ -50,6 +51,9 @@ export async function meHandler(c: Context<{ Bindings: GatewayEnv; Variables: Ga
     // set by the policy layer. Pure projection (no extra upstream call) — the shell reads it
     // to decide which write affordances are live instead of each feature re-deriving it.
     appAccess: policy.appAccessMap(perms.permissions),
+    ...(perms.eventPermissions && Object.keys(perms.eventPermissions).length > 0
+      ? { eventPermissions: perms.eventPermissions }
+      : {}),
     ...(impersonation ? { impersonation } : {}),
   };
   return c.json(body);

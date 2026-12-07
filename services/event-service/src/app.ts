@@ -14,7 +14,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { dubContext, type RequestContext } from "@dub/http";
 import { dubErrorHandler, errors } from "@dub/errors";
-import { policyGate, type PolicyGateVars } from "@dub/policy-gate";
+import { policyGate, type PolicyGateVars, type EventScope } from "@dub/policy-gate";
 import type { event } from "@dub/types";
 import type {
   AppDeps,
@@ -60,6 +60,43 @@ async function readJson<T>(c: Context): Promise<T> {
   }
 }
 
+// Event-scoped follow-up for the 8 event-editing routes (see policy-table.ts). The event is the
+// URL's own id, or the event the addressed action row belongs to — never anything from the
+// body or query. A missing / other-org row decides nothing (null => deny).
+function eventScopeFor(deps: AppDeps): EventScope {
+  const urlEvent = { param: "id", toEventId: (id: string) => id };
+  const actionEvent = {
+    param: "id",
+    toEventId: async (id: string): Promise<string | null> => {
+      const action = await deps.repo.getAction(id);
+      if (!action) return null;
+      const ev = await deps.repo.getEvent(action.eventId);
+      return ev && ev.orgId === deps.orgId ? ev.id : null;
+    },
+  };
+  return {
+    routes: {
+      "PATCH /events/:id": urlEvent,
+      "PUT /events/:id/details": urlEvent,
+      "PUT /events/:id/apps": urlEvent,
+      "PUT /events/:id/section-layout": urlEvent,
+      "PUT /events/:id/page-layout": urlEvent,
+      "POST /events/:id/actions": urlEvent,
+      "PATCH /actions/:id": actionEvent,
+      "DELETE /actions/:id": actionEvent,
+    },
+    granted: async (userId, orgId, keys, eventId) => {
+      // Uses scopedAuthz (its cache key includes the event), never the gate's org-wide cache.
+      const res = await deps.scopedAuthz.checkPermissions({
+        subjectUserId: userId,
+        orgId,
+        checks: keys.map((permission) => ({ permission, resourceType: "event", resourceId: eventId })),
+      });
+      return keys.filter((_, i) => res.decisions[i]?.allowed === true);
+    },
+  };
+}
+
 export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   const svc = new EventService(deps);
   const app = new Hono<{ Variables: Vars }>();
@@ -68,7 +105,7 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
 
   // The authorization layer. First, so it runs before every route below (including any route
   // added later) and before the context parser — nothing in this app is reachable unlisted.
-  app.use("*", policyGate({ service: "event-service", table: POLICY_TABLE, granted: deps.authz }));
+  app.use("*", policyGate({ service: "event-service", table: POLICY_TABLE, granted: deps.authz, eventScope: eventScopeFor(deps) }));
   app.use("*", dubContext({ allowGenerate: true }));
 
   // INTERNAL in the table: reachable only over a Service Binding carrying x-dub-internal,
