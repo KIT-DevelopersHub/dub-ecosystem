@@ -414,23 +414,26 @@ export class InMemoryLpTicketRepo implements LpTicketRepo {
   async insertCheckin(row: CheckinRow) {
     const t = this.tickets.find((x) => x.id === row.ticketId);
     if (!t || t.status !== "valid") return false;
-    if (this.checkins.some((c) => c.ticketId === row.ticketId && c.eventDay === row.eventDay)) return false;
+    // 券ごとに初回だけ: どの日にでも行があれば入れない。
+    if (this.checkins.some((c) => c.ticketId === row.ticketId)) return false;
     this.checkins.push(clone(row));
     return true;
   }
-  async getCheckin(ticketId: string, eventDay: string) {
-    const c = this.checkins.find((x) => x.ticketId === ticketId && x.eventDay === eventDay);
-    return c ? clone(c) : null;
+  /** その券のいちばん古い行（初回）。 */
+  async getCheckin(ticketId: string) {
+    const rows = this.checkins.filter((x) => x.ticketId === ticketId).sort(byFirst);
+    return rows[0] ? clone(rows[0]) : null;
   }
-  async deleteCheckin(ticketId: string, eventDay: string) {
+  /** 日を問わずその券の行を全部消す。 */
+  async deleteCheckin(ticketId: string) {
     const before = this.checkins.length;
-    this.checkins = this.checkins.filter((x) => !(x.ticketId === ticketId && x.eventDay === eventDay));
+    this.checkins = this.checkins.filter((x) => x.ticketId !== ticketId);
     return this.checkins.length < before;
   }
   async listCheckins(eventDay: string, cursor: string | null, limit: number) {
     const key = (c: CheckinRow) => `${c.checkedInAt}~${c.ticketId}`;
     return this.checkins
-      .filter((c) => c.eventDay === eventDay && (cursor ? key(c) < cursor : true))
+      .filter((c) => c.eventDay === eventDay && this.isFirstCheckin(c) && (cursor ? key(c) < cursor : true))
       .sort((a, b) => (key(a) < key(b) ? 1 : -1))
       .slice(0, limit)
       .flatMap((c): CheckinListRow[] => {
@@ -449,9 +452,13 @@ export class InMemoryLpTicketRepo implements LpTicketRepo {
         ];
       });
   }
+  /** その券の行のうち、いちばん古い行か（古い仕組みの 2 行目を数えない）。 */
+  private isFirstCheckin(c: CheckinRow): boolean {
+    return this.checkins.filter((x) => x.ticketId === c.ticketId).sort(byFirst)[0] === c;
+  }
   async checkinCounts() {
     const m = new Map<string, number>();
-    for (const c of this.checkins) m.set(c.eventDay, (m.get(c.eventDay) ?? 0) + 1);
+    for (const c of this.checkins.filter((x) => this.isFirstCheckin(x))) m.set(c.eventDay, (m.get(c.eventDay) ?? 0) + 1);
     return [...m.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([eventDay, count]) => ({ eventDay, count }));
   }
   async listCheckinsForBackup(cursor: string | null, limit: number) {
@@ -463,6 +470,9 @@ export class InMemoryLpTicketRepo implements LpTicketRepo {
       .map(clone);
   }
 }
+
+const byFirst = (a: CheckinRow, b: CheckinRow): number =>
+  a.checkedInAt < b.checkedInAt ? -1 : a.checkedInAt > b.checkedInAt ? 1 : a.eventDay < b.eventDay ? -1 : a.eventDay > b.eventDay ? 1 : 0;
 
 /** 無料参加登録 = 0 yen without a coupon (coupon orders are 0 yen too, but are invitations). */
 const isFreeSignup = (o: TicketOrderRow): boolean => o.amountJpy === 0 && o.couponId === null;

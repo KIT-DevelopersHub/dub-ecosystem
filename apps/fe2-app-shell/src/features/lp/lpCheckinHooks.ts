@@ -78,6 +78,11 @@ export function useUndoCheckin(day: string) {
       toast.show({ kind: "error", title: messageFor(err, "受付を取り消せませんでした") });
     },
     onSuccess: () => {
+      // 取り消しは初回の受付を日を問わず消すので、全部の日の一覧・件数を読み直す。
+      // 今の日も含める: 初回が別の日にあった券は今の日の一覧に無く、楽観更新では日ごとの人数（days）の
+      // 古い「初回 1 人」が消えないため。直後に再受付しても、受付の onMutate が読み直しを取り消して
+      // 楽観表示を入れ直すので、受付したばかりの表示は消えない。
+      void qc.invalidateQueries({ queryKey: queryKeys.feature("lp", "tickets", "checkins") });
       toast.show({ kind: "success", title: "受付を取り消しました" });
     },
   });

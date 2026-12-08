@@ -1,10 +1,14 @@
 // 当日受付（チェックイン）。権限は policy-table の lp:checkin だけ（ここでは検査しない）。
 //
-// 受付 = lp_ticket_checkins への INSERT ... ON CONFLICT DO NOTHING の 1 文（変更 0 行 = 受付済み）。
-// 同じ券を 2 台で同時に読んでも、片方だけが ok になる。キュー・バッチは使わない。
+// 受付は券ごとに初回だけ（ADR-3001: 全体受付は初回来場時だけ。両日券は 2 日目に受付しない）。
+// 受付 = lp_ticket_checkins への INSERT ... SELECT ... WHERE NOT EXISTS の 1 文（変更 0 行 = 受付済み）。
+// その券の行がどの日にでもあれば already（初回の日時を返す）。同じ券を 2 台で同時に読んでも（違う日でも）、
+// 片方だけが ok になる。キュー・バッチは使わない。
+// 取り消しは日を問わずその券の受付を全部消す（もう一度受付できる）。
+// eventDay は「初回に受付した日」。Day 2 だけの券は 2 日目が初回になる。
 //
 // 開催日と券種の照合: 券種の dayLabel は表示用の自由文字列（例 "Day 1 · 9/13(月)"）。
-//   - 空 = 通し券 → どの開催日でも受付できる（日ごとに 1 回）
+//   - 空 = 通し券 → どの開催日でも受付できる（券ごとに初回だけ）
 //   - 日付（M/D・M月D日・YYYY-MM-DD）が読める → 開催日の月日と一致する時だけ受付（違えば wrong_day）
 //   - 日付が読めない（"Day 1" だけ等）→ 照合できないので受付は通し、dayCheck = "unverified" で画面に注意を出す
 import { errors } from "@dub/errors";
@@ -115,16 +119,18 @@ export class CheckinService {
     if (await this.deps.repo.insertCheckin({ ticketId: row.ticket.id, eventDay, checkedInAt: now, checkedInBy: ctx.userId })) {
       return { result: "ok", eventDay, ticket, checkedInAt: now, checkedInBy: ctx.userId, dayCheck: check };
     }
-    const prior = await this.deps.repo.getCheckin(row.ticket.id, eventDay);
+    const prior = await this.deps.repo.getCheckin(row.ticket.id);
     // 行が無い = INSERT の時点で券が void になっていた（照合と INSERT の間の返金）。
     if (!prior) return { result: "void", eventDay, ticket, ...none };
     return { result: "already", eventDay, ticket, checkedInAt: prior.checkedInAt, checkedInBy: prior.checkedInBy, dayCheck: check };
   }
 
   async undo(ticketId: string, day: unknown): Promise<LpTicketCheckinUndoResponse> {
-    const eventDay = this.eventDayOf(day);
-    const removed = await this.deps.repo.deleteCheckin(ticketId, eventDay);
-    return { ticketId, eventDay, removed };
+    // day は形だけ確かめる。取り消しは日を問わずその券の受付を全部消す（2 日目に押しても初回が消える）。
+    const asked = this.eventDayOf(day);
+    const first = await this.deps.repo.getCheckin(ticketId);
+    const removed = await this.deps.repo.deleteCheckin(ticketId);
+    return { ticketId, eventDay: first?.eventDay ?? asked, removed };
   }
 
   async list(q: { day?: string; cursor?: string; limit?: string }): Promise<LpTicketCheckinsPage> {

@@ -154,7 +154,7 @@ describe("db/0001_init.sql", () => {
     expect(res.missingColumns).toEqual([]);
   });
 
-  it("lp_ticket_checkins: one check-in per ticket per event day (a pass checks in on each day once)", async () => {
+  it("lp_ticket_checkins: the table key is (ticket, event day); the once-per-ticket rule lives in the service's INSERT (checkin.test.ts)", async () => {
     const { db } = memoryD1();
     await db.exec(INIT_SQL);
     await db.exec(DELIVERY_SQL);
@@ -170,7 +170,7 @@ describe("db/0001_init.sql", () => {
       ).meta.changes;
     expect(await checkin("o-1", "2026-12-12", "u_a")).toBe(1);
     expect(await checkin("o-1", "2026-12-12", "u_b")).toBe(0); // 2 回目 = 受付済み
-    expect(await checkin("o-1", "2026-12-13", "u_a")).toBe(1); // 通し券の 2 日目
+    expect(await checkin("o-1", "2026-12-13", "u_a")).toBe(1); // 表だけなら別の日は入る（サービスは NOT EXISTS で初回だけ入れる）
     expect(await checkin("o-2", "2026-12-12", "u_a")).toBe(1);
     expect(await all(db, "SELECT ticket_id, event_day, checked_in_by FROM lp_ticket_checkins ORDER BY event_day, ticket_id")).toEqual([
       { ticket_id: "o-1", event_day: "2026-12-12", checked_in_by: "u_a" },

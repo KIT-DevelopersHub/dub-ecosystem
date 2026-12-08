@@ -1,19 +1,23 @@
-// 当日受付（/lp/tickets/checkin*）: 1 日 1 回・通し券は両日・Day 券は自分の日だけ・返金済みは不可・取り消し・一覧。
+// 当日受付（/lp/tickets/checkin*）: 券ごとに初回だけ（ADR-3001）・通し券は 2 日目に already・Day 券は自分の日だけ・返金済みは不可・取り消し・一覧。
 // memory と本物の D1 SQL（node:sqlite に 0001〜0003）の両方で同じ振る舞いを確かめる。
 import { describe, it, expect } from "vitest";
 import { fulfilmentOf } from "../src/delivery";
 import { dayCheck, labelDates, parseCode } from "../src/checkin";
 import { ticketToken } from "../src/ticket-token";
 import type { LpTicketCheckinResponse, LpTicketCheckinsPage, LpTicketCheckinUndoResponse, TicketOrderRow } from "../src/types";
-import { get, makeApp, send, type RepoKind } from "./harness";
+import { createDbClient } from "@dub/db";
+import { memoryD1 } from "../../../infra/d1/src/node-d1";
+import { createD1TicketRepo } from "../src/d1-repo";
+import type { LpTicketRepo } from "../src/types";
+import { CHECKIN_SQL, DELIVERY_SQL, INIT_SQL, REFUND_MAIL_SQL, get, makeApp, send, type RepoKind } from "./harness";
 
 const SECRET = "harness-secret";
 const DAY1 = "2026-12-12";
 const DAY2 = "2026-12-13";
 const body = async <T>(res: Response): Promise<T> => (await res.json()) as T;
 
-async function setup(kind: RepoKind, grants: ("lp:checkin" | "lp:publish")[] = ["lp:checkin"]) {
-  const h = await makeApp(kind, "view", grants);
+async function setup(kind: RepoKind, grants: ("lp:checkin" | "lp:publish")[] = ["lp:checkin"], repo?: LpTicketRepo) {
+  const h = await makeApp(kind, "view", grants, repo ? { repo } : {});
   // 券種は edit で作る（受付係は view + lp:checkin だけ）。
   const admin = await makeApp(kind, "edit", ["lp:publish"], { repo: h.repo });
   const mkType = async (name: string, dayLabel: string) =>
@@ -92,7 +96,7 @@ describe("parsing helpers", () => {
 
 for (const kind of ["memory", "d1"] as const) {
   describe(`checkin (${kind})`, () => {
-    it("checks in once per day; the second scan says already (with the first time)", async () => {
+    it("checks in once per ticket; the second scan says already (with the first time)", async () => {
       const h = await setup(kind);
       const { ids } = await h.paidTickets(h.types.pass);
       const token = await ticketToken(SECRET, ids[0]!);
@@ -112,11 +116,38 @@ for (const kind of ["memory", "d1"] as const) {
       expect(rs.map((r) => r.result).sort()).toEqual(["already", "ok"]);
     });
 
-    it("a 通し券 checks in again on day 2", async () => {
+    it("a 通し券 does not check in again on day 2: already, with the day-1 time", async () => {
       const h = await setup(kind);
       const { ids } = await h.paidTickets(h.types.pass);
+      h.clock.set("2026-12-12T00:30:00.000Z");
       expect((await h.checkin(ids[0]!, DAY1)).result).toBe("ok");
-      expect((await h.checkin(ids[0]!, DAY2)).result).toBe("ok");
+      h.clock.set("2026-12-13T00:30:00.000Z");
+      expect(await h.checkin(ids[0]!, DAY2)).toMatchObject({
+        result: "already",
+        eventDay: DAY2,
+        checkedInAt: "2026-12-12T00:30:00.000Z",
+        checkedInBy: "usr_admin",
+      });
+      // 2 日目の一覧にも件数にも出ない（初回は 1 日目）。
+      const d2 = await body<LpTicketCheckinsPage>(await h.app.fetch(get(`/lp/tickets/checkins?day=${DAY2}`)));
+      expect(d2.count).toBe(0);
+      expect(d2.days).toEqual([{ eventDay: DAY1, count: 1 }]);
+    });
+
+    it("a day-2-only ticket checks in on day 2 (its first check-in)", async () => {
+      const h = await setup(kind);
+      const { ids } = await h.paidTickets(h.types.day2);
+      expect(await h.checkin(ids[0]!, DAY2)).toMatchObject({ result: "ok", eventDay: DAY2, dayCheck: "match" });
+      expect((await h.checkin(ids[0]!, DAY2)).result).toBe("already");
+    });
+
+    it("two scanners at once on different days: exactly one ok", async () => {
+      const h = await setup(kind);
+      const { ids } = await h.paidTickets(h.types.pass);
+      const rs = await Promise.all([h.checkin(ids[0]!, DAY1), h.checkin(ids[0]!, DAY2)]);
+      expect(rs.map((r) => r.result).sort()).toEqual(["already", "ok"]);
+      const d1 = await body<LpTicketCheckinsPage>(await h.app.fetch(get(`/lp/tickets/checkins?day=${DAY1}`)));
+      expect(d1.days.reduce((n, d) => n + d.count, 0)).toBe(1);
     });
 
     it("a day ticket is only valid on its own day", async () => {
@@ -167,17 +198,17 @@ for (const kind of ["memory", "d1"] as const) {
       expect(await h.checkin(`${ref2}-2`, DAY1)).toMatchObject({ result: "ok", ticket: { ticketId: two.ids[1], orderRef: ref2.toUpperCase() } });
     });
 
-    it("undo removes that day's check-in only, and a second undo is a no-op", async () => {
+    it("undo on day 2 removes the day-1 check-in, so the ticket can check in again; a second undo is a no-op", async () => {
       const h = await setup(kind);
       const { ids } = await h.paidTickets(h.types.pass);
-      await h.checkin(ids[0]!, DAY1);
-      await h.checkin(ids[0]!, DAY2);
-      const undo = await body<LpTicketCheckinUndoResponse>(await h.app.fetch(send("DELETE", `/lp/tickets/checkin/${ids[0]}?day=${DAY1}`, {})));
-      expect(undo).toEqual({ ticketId: ids[0], eventDay: DAY1, removed: true });
-      const again = await body<LpTicketCheckinUndoResponse>(await h.app.fetch(send("DELETE", `/lp/tickets/checkin/${ids[0]}?day=${DAY1}`, {})));
-      expect(again.removed).toBe(false);
       expect((await h.checkin(ids[0]!, DAY1)).result).toBe("ok");
       expect((await h.checkin(ids[0]!, DAY2)).result).toBe("already");
+      const undo = await body<LpTicketCheckinUndoResponse>(await h.app.fetch(send("DELETE", `/lp/tickets/checkin/${ids[0]}?day=${DAY2}`, {})));
+      expect(undo).toEqual({ ticketId: ids[0], eventDay: DAY1, removed: true });
+      const again = await body<LpTicketCheckinUndoResponse>(await h.app.fetch(send("DELETE", `/lp/tickets/checkin/${ids[0]}?day=${DAY2}`, {})));
+      expect(again.removed).toBe(false);
+      expect((await h.checkin(ids[0]!, DAY2)).result).toBe("ok");
+      expect((await h.checkin(ids[0]!, DAY1)).result).toBe("already");
     });
 
     it("lists a day newest first with per-day counts and a cursor", async () => {
@@ -187,13 +218,10 @@ for (const kind of ["memory", "d1"] as const) {
         h.clock.set(`2026-12-12T00:0${i}:00.000Z`);
         await h.checkin(id, DAY1);
       }
-      await h.checkin(ids[0]!, DAY2);
+      await h.checkin(ids[0]!, DAY2); // already（初回は 1 日目）。2 日目の数には入らない
       const p1 = await body<LpTicketCheckinsPage>(await h.app.fetch(get(`/lp/tickets/checkins?day=${DAY1}&limit=2`)));
       expect(p1.count).toBe(3);
-      expect(p1.days).toEqual([
-        { eventDay: DAY1, count: 3 },
-        { eventDay: DAY2, count: 1 },
-      ]);
+      expect(p1.days).toEqual([{ eventDay: DAY1, count: 3 }]);
       expect(p1.items.map((i) => i.ticketId)).toEqual([ids[2], ids[1]]);
       expect(p1.items[0]).toMatchObject({ buyerName: "山田 太郎", ticketTypeName: "通し", eventDay: DAY1 });
       const p2 = await body<LpTicketCheckinsPage>(
@@ -216,3 +244,28 @@ for (const kind of ["memory", "d1"] as const) {
     });
   });
 }
+
+// 古い仕組み（日ごとの受付）で同じ券に 2 行入っていても、初回扱い・取り消しで全部消えて受付し直せる（本物の SQLite）。
+describe("checkin: tickets that already have 2 rows from the old per-day behaviour", () => {
+  it("counts one, answers already with the first time, and undo clears both rows", async () => {
+    const { db } = memoryD1();
+    for (const sql of [INIT_SQL, DELIVERY_SQL, CHECKIN_SQL, REFUND_MAIL_SQL]) await db.exec(sql);
+    const repo = createD1TicketRepo(createDbClient(db, { namespace: "lp" }));
+    const h = await setup("d1", ["lp:checkin"], repo);
+    const { ids } = await h.paidTickets(h.types.pass);
+    const ins = (day: string, at: string) =>
+      db
+        .prepare("INSERT INTO lp_ticket_checkins (ticket_id, event_day, checked_in_at, checked_in_by) VALUES (?, ?, ?, 'usr_old')")
+        .bind(ids[0], day, at)
+        .run();
+    await ins(DAY2, "2026-12-13T00:30:00.000Z");
+    await ins(DAY1, "2026-12-12T00:30:00.000Z");
+    expect(await h.checkin(ids[0]!, DAY2)).toMatchObject({ result: "already", checkedInAt: "2026-12-12T00:30:00.000Z" });
+    const d2 = await body<LpTicketCheckinsPage>(await h.app.fetch(get(`/lp/tickets/checkins?day=${DAY2}`)));
+    expect(d2.count).toBe(0);
+    expect(d2.days).toEqual([{ eventDay: DAY1, count: 1 }]);
+    const undo = await body<LpTicketCheckinUndoResponse>(await h.app.fetch(send("DELETE", `/lp/tickets/checkin/${ids[0]}?day=${DAY2}`, {})));
+    expect(undo).toMatchObject({ removed: true, eventDay: DAY1 });
+    expect((await h.checkin(ids[0]!, DAY2)).result).toBe("ok");
+  });
+});

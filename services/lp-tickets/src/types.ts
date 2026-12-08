@@ -82,7 +82,7 @@ export interface TicketRow {
   createdAt: string;
   voidedAt: string | null;
 }
-/** 受付 1 件（lp_ticket_checkins の 1 行）。1 枚 x 開催日 1 行。 */
+/** 受付 1 件（lp_ticket_checkins の 1 行）。券ごとに初回の 1 行だけ入れる（eventDay = 初回に受付した開催日）。 */
 export interface CheckinRow {
   ticketId: string;
   /** 'YYYY-MM-DD'（JST） */
@@ -260,15 +260,17 @@ export interface LpTicketRepo {
   /** 注文番号（注文 ID の末尾 8 文字・大文字）で引いた券の ID。発行順。 */
   ticketIdsByOrderRef(orderRef: string): Promise<string[]>;
   /**
-   * 1 文の INSERT ... SELECT ... ON CONFLICT DO NOTHING。券が valid の間だけ入る。
-   * false = この券・この日はもう受付済み、または券が valid でない（呼び出し側が getCheckin で見分ける）。
+   * 1 文の INSERT ... SELECT ... WHERE NOT EXISTS。券が valid で、その券の受付の行がどの日にも無い時だけ入る。
+   * false = この券はもう受付済み（どの日でも）、または券が valid でない（呼び出し側が getCheckin で見分ける）。
    */
   insertCheckin(row: CheckinRow): Promise<boolean>;
-  getCheckin(ticketId: string, eventDay: string): Promise<CheckinRow | null>;
-  deleteCheckin(ticketId: string, eventDay: string): Promise<boolean>;
-  /** その日の受付。新しい順・keyset `checkedInAt~ticketId`。 */
+  /** その券の初回（いちばん古い行）。無ければ null。 */
+  getCheckin(ticketId: string): Promise<CheckinRow | null>;
+  /** その券の受付を日を問わず全部消す。消した行があれば true。 */
+  deleteCheckin(ticketId: string): Promise<boolean>;
+  /** その日に初回受付した券。新しい順・keyset `checkedInAt~ticketId`。 */
   listCheckins(eventDay: string, cursor: string | null, limit: number): Promise<CheckinListRow[]>;
-  /** 受付のある日ごとの件数（日付順）。 */
+  /** 受付のある日ごとの「初回受付」の件数（日付順）。 */
   checkinCounts(): Promise<{ eventDay: string; count: number }[]>;
   /** バックアップ用。keyset `eventDay~ticketId`（古い順）。 */
   listCheckinsForBackup(cursor: string | null, limit: number): Promise<CheckinRow[]>;

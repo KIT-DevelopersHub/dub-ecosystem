@@ -59,7 +59,11 @@ describe("lpCheckin view-model", () => {
       tone: "warn",
       detail: "券の日付を確認してください（Day 1）",
     });
-    expect(checkinView(res({ result: "already" }))).toMatchObject({ tone: "warn", title: "受付済みです", detail: "09:30 に受付済み", canUndo: false });
+    expect(checkinView(res({ result: "already" }))).toMatchObject({ tone: "warn", title: "受付済みです", detail: "12/12(土) 09:30 に初回受付済み", canUndo: true });
+    // 2 日目に読んで already でも、初回の日付（JST）が見える。
+    expect(checkinView(res({ result: "already", eventDay: "2026-12-13", checkedInAt: "2026-12-12T15:30:00.000Z" }))).toMatchObject({
+      detail: "12/13(日) 00:30 に初回受付済み",
+    });
     expect(checkinView(res({ result: "void", checkedInAt: null }))).toMatchObject({ tone: "error", title: "無効なチケットです" });
     expect(checkinView(res({ result: "wrong_day", ticket: { ...ticket, dayLabel: "Day 2 · 12/13(日)" } }))).toMatchObject({
       tone: "error",
@@ -173,6 +177,73 @@ describe("LpCheckinScreen", () => {
     expect(screen.getByTestId("fe2-lp-checkin-count")).toHaveTextContent("1");
   });
 
+  it("an already-checked-in ticket can be undone from the result (so day 2 can reach the first check-in)", async () => {
+    const undo = vi.fn(() => Promise.resolve({ ticketId: "tko_1-1", eventDay: DAY, removed: true }));
+    renderScreen(
+      stubApi({
+        listTicketCheckins: () => Promise.resolve(page({ eventDay: todayJst() })),
+        checkinTicket: () => Promise.resolve(res({ result: "already", eventDay: todayJst() })),
+        undoTicketCheckin: undo,
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-list-empty")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("fe2-lp-checkin-code"), { target: { value: "tko_1-1" } });
+    fireEvent.click(screen.getByTestId("fe2-lp-checkin-submit"));
+    await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-result-title")).toHaveTextContent("受付済みです"));
+    expect(screen.getByTestId("fe2-lp-checkin-result")).toHaveTextContent("初回受付済み");
+    fireEvent.click(screen.getByTestId("fe2-lp-checkin-result-undo"));
+    await waitFor(() => expect(undo).toHaveBeenCalledWith("tko_1-1", todayJst()));
+  });
+
+  it("undo of a first check-in made on another day clears that day's stale badge, and an immediate re-check-in stays shown", async () => {
+    const today = todayJst();
+    const other = "2020-01-01";
+    // サーバー役: 初回の受付は券ごとに 1 回だけ。最初は別の日（other）に受付済み。
+    let firstDay: string | null = other;
+    const row = (d: string) => ({ ...ticket, eventDay: d, checkedInAt: "2026-12-12T00:30:00.000Z", checkedInBy: "usr_a" });
+    const undo = vi.fn(() => {
+      firstDay = null;
+      return Promise.resolve({ ticketId: "tko_1-1", eventDay: other, removed: true });
+    });
+    renderScreen(
+      stubApi({
+        listTicketCheckins: ({ day }) =>
+          Promise.resolve(
+            page({
+              eventDay: day,
+              count: firstDay === day ? 1 : 0,
+              days: firstDay ? [{ eventDay: firstDay, count: 1 }] : [],
+              items: firstDay === day ? [row(day)] : [],
+            }),
+          ),
+        checkinTicket: ({ eventDay = today }) => {
+          if (firstDay) return Promise.resolve(res({ result: "already", eventDay, checkedInAt: "2026-12-12T00:30:00.000Z" }));
+          firstDay = eventDay;
+          return Promise.resolve(res({ result: "ok", eventDay }));
+        },
+        undoTicketCheckin: undo,
+      }),
+    );
+    // 初期表示は別の日の初回が days に 1 件だけ（バッジは 2 件以上で出る）。
+    await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-list-empty")).toBeInTheDocument());
+    const submit = () => {
+      fireEvent.change(screen.getByTestId("fe2-lp-checkin-code"), { target: { value: "tko_1-1" } });
+      fireEvent.click(screen.getByTestId("fe2-lp-checkin-submit"));
+    };
+    submit();
+    await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-result-title")).toHaveTextContent("受付済みです"));
+    fireEvent.click(screen.getByTestId("fe2-lp-checkin-result-undo"));
+    await waitFor(() => expect(undo).toHaveBeenCalled());
+    submit();
+    await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-result-title")).toHaveTextContent("受付しました"));
+    await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-count")).toHaveTextContent("1"));
+    // 読み直しが全部終わっても、古い other 日のバッジは無く、今日の 1 人は残る。
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId("fe2-lp-checkin-days")).toBeNull();
+    expect(screen.getByTestId("fe2-lp-checkin-count")).toHaveTextContent("1");
+    expect(within(screen.getByTestId("fe2-lp-checkin-list")).getByText("山田 太郎")).toBeInTheDocument();
+  });
+
   it("rolls the optimistic count back when the ticket is not accepted", async () => {
     let resolve: (r: LpTicketCheckinResponse) => void = () => undefined;
     renderScreen(
@@ -191,16 +262,23 @@ describe("LpCheckinScreen", () => {
   });
 
   it("undoes from the list optimistically", async () => {
-    const undo = vi.fn(() => Promise.resolve({ ticketId: "tko_1-1", eventDay: DAY, removed: true }));
+    // サーバー役: 取り消したあとの読み直しでは空を返す（取り消しの成功後は今の日も読み直すため）。
+    let undone = false;
+    const undo = vi.fn(() => {
+      undone = true;
+      return Promise.resolve({ ticketId: "tko_1-1", eventDay: DAY, removed: true });
+    });
     renderScreen(
       stubApi({
         listTicketCheckins: () =>
           Promise.resolve(
-            page({
-              count: 1,
-              days: [{ eventDay: DAY, count: 1 }],
-              items: [{ ...ticket, eventDay: DAY, checkedInAt: "2026-12-12T00:30:00.000Z", checkedInBy: "usr_a" }],
-            }),
+            undone
+              ? page()
+              : page({
+                  count: 1,
+                  days: [{ eventDay: DAY, count: 1 }],
+                  items: [{ ...ticket, eventDay: DAY, checkedInAt: "2026-12-12T00:30:00.000Z", checkedInBy: "usr_a" }],
+                }),
           ),
         undoTicketCheckin: undo,
       }),
