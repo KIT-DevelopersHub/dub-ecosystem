@@ -59,7 +59,11 @@ describe("lpCheckin view-model", () => {
       tone: "warn",
       detail: "券の日付を確認してください（Day 1）",
     });
-    expect(checkinView(res({ result: "already" }))).toMatchObject({ tone: "warn", title: "受付済みです", detail: "09:30 に受付済み", canUndo: false });
+    expect(checkinView(res({ result: "already" }))).toMatchObject({ tone: "warn", title: "受付済みです", detail: "12/12(土) 09:30 に初回受付済み", canUndo: true });
+    // 2 日目に読んで already でも、初回の日付（JST）が見える。
+    expect(checkinView(res({ result: "already", eventDay: "2026-12-13", checkedInAt: "2026-12-12T15:30:00.000Z" }))).toMatchObject({
+      detail: "12/13(日) 00:30 に初回受付済み",
+    });
     expect(checkinView(res({ result: "void", checkedInAt: null }))).toMatchObject({ tone: "error", title: "無効なチケットです" });
     expect(checkinView(res({ result: "wrong_day", ticket: { ...ticket, dayLabel: "Day 2 · 12/13(日)" } }))).toMatchObject({
       tone: "error",
@@ -171,6 +175,24 @@ describe("LpCheckinScreen", () => {
     await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-result-title")).toHaveTextContent("受付済みです"));
     expect(screen.getByTestId("fe2-lp-checkin-result")).toHaveAttribute("data-tone", "warn");
     expect(screen.getByTestId("fe2-lp-checkin-count")).toHaveTextContent("1");
+  });
+
+  it("an already-checked-in ticket can be undone from the result (so day 2 can reach the first check-in)", async () => {
+    const undo = vi.fn(() => Promise.resolve({ ticketId: "tko_1-1", eventDay: DAY, removed: true }));
+    renderScreen(
+      stubApi({
+        listTicketCheckins: () => Promise.resolve(page({ eventDay: todayJst() })),
+        checkinTicket: () => Promise.resolve(res({ result: "already", eventDay: todayJst() })),
+        undoTicketCheckin: undo,
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-list-empty")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("fe2-lp-checkin-code"), { target: { value: "tko_1-1" } });
+    fireEvent.click(screen.getByTestId("fe2-lp-checkin-submit"));
+    await waitFor(() => expect(screen.getByTestId("fe2-lp-checkin-result-title")).toHaveTextContent("受付済みです"));
+    expect(screen.getByTestId("fe2-lp-checkin-result")).toHaveTextContent("初回受付済み");
+    fireEvent.click(screen.getByTestId("fe2-lp-checkin-result-undo"));
+    await waitFor(() => expect(undo).toHaveBeenCalledWith("tko_1-1", todayJst()));
   });
 
   it("rolls the optimistic count back when the ticket is not accepted", async () => {

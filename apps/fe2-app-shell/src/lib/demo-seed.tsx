@@ -6370,7 +6370,8 @@ function createLpTicketsStore() {
       const dated = /\d{1,2}\/\d{1,2}/.exec(t.dayLabel)?.[0];
       const dayCheck = !t.dayLabel ? "all_days" : !dated ? "unverified" : dated === md ? "match" : null;
       if (!dayCheck) return json({ result: "wrong_day", eventDay: day, ticket, ...none });
-      const prior = checkins.find((c) => c.ticketId === t.ticketId && c.eventDay === day);
+      // 券ごとに初回だけ: どの日でも行があれば already（初回の日時を返す）。
+      const prior = checkins.filter((c) => c.ticketId === t.ticketId).sort((a, b) => (a.checkedInAt < b.checkedInAt ? -1 : 1))[0];
       if (prior) return json({ result: "already", eventDay: day, ticket, checkedInAt: prior.checkedInAt, checkedInBy: prior.checkedInBy, dayCheck });
       const now = new Date().toISOString();
       checkins.push({ ticketId: t.ticketId, eventDay: day, checkedInAt: now, checkedInBy: "usr_demo_admin" });
@@ -6382,8 +6383,9 @@ function createLpTicketsStore() {
       const ticketId = decodeURIComponent(undoMatch[1]!);
       const day = url.searchParams.get("day") || demoTodayJst();
       const before = checkins.length;
-      checkins = checkins.filter((c) => !(c.ticketId === ticketId && c.eventDay === day));
-      return json({ ticketId, eventDay: day, removed: checkins.length < before });
+      const first = checkins.find((c) => c.ticketId === ticketId);
+      checkins = checkins.filter((c) => c.ticketId !== ticketId); // 日を問わず全部消す
+      return json({ ticketId, eventDay: first?.eventDay ?? day, removed: checkins.length < before });
     }
 
     if (method === "GET" && pathname === "/api/v1/lp/tickets/checkins") {

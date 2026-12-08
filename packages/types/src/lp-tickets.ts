@@ -277,7 +277,7 @@ export function isLpTicketRefundOpen(nowIso: string, closesAt: string = LP_TICKE
 // ---- 当日受付（チェックイン）: 権限 lp:checkin ----
 
 /**
- * ok = 今受付した / already = この開催日はもう受付済み / void = 返金・取消済みの券（または未確定の注文）/
+ * ok = 今受付した / already = この券はもう受付済み（初回の受付は 1 回だけ。どの開催日でも）/ void = 返金・取消済みの券（または未確定の注文）/
  * wrong_day = Day 券をその券の日以外に読んだ / unknown = 券が見つからない・コードが読めない。
  */
 export type LpTicketCheckinResult = "ok" | "already" | "void" | "wrong_day" | "unknown";
@@ -292,7 +292,7 @@ export type LpTicketCheckinDayCheck = "all_days" | "match" | "unverified";
 export interface LpTicketCheckinInput {
   /** QR の中身（チケット URL `…/t/<token>`）・トークン・チケット ID（手入力）のどれか。 */
   code: string;
-  /** 開催日 'YYYY-MM-DD'（JST）。省略 = 今日（JST）。 */
+  /** 受付する開催日 'YYYY-MM-DD'（JST）。省略 = 今日（JST）。初回の受付の日になる（受付済みの券には効かない）。 */
   eventDay?: string;
 }
 
@@ -313,14 +313,14 @@ export interface LpTicketCheckinResponse {
   eventDay: string;
   /** unknown のときだけ null。 */
   ticket: LpTicketCheckinTicket | null;
-  /** ok = 今回の時刻 / already = 最初に受付した時刻。それ以外は null。 */
+  /** ok = 今回の時刻 / already = 初回に受付した時刻（別の日でも初回のもの）。それ以外は null。 */
   checkedInAt: string | null;
   checkedInBy: string | null;
   /** ok / already / wrong_day のとき。 */
   dayCheck: LpTicketCheckinDayCheck | null;
 }
 
-/** 受付一覧の 1 行。 */
+/** 受付一覧の 1 行（初回の受付。eventDay = 初回に受付した開催日）。 */
 export interface LpTicketCheckin {
   ticketId: string;
   eventDay: string;
@@ -336,17 +336,18 @@ export interface LpTicketCheckin {
 /** GET /api/v1/lp/tickets/checkins?day=&cursor= — 新しい順。 */
 export interface LpTicketCheckinsPage {
   eventDay: string;
-  /** その開催日の受付数。 */
+  /** その開催日に初回受付した券の数。 */
   count: number;
-  /** 受付のある開催日ごとの受付数（日付順）。 */
+  /** 受付のある開催日ごとの、その日に初回受付した券の数（日付順）。 */
   days: { eventDay: string; count: number }[];
   items: LpTicketCheckin[];
   nextCursor: string | null;
 }
 
-/** DELETE /api/v1/lp/tickets/checkin/:ticketId?day= — 受付の取り消し（読み間違え用）。 */
+/** DELETE /api/v1/lp/tickets/checkin/:ticketId?day= — 受付の取り消し（読み間違え用）。day は無視され、日を問わずその券の受付を全部消す（もう一度受付できる）。 */
 export interface LpTicketCheckinUndoResponse {
   ticketId: string;
+  /** 消した初回の受付の開催日（受付が無かった時は要求の day）。 */
   eventDay: string;
   /** false = もともと受付されていなかった（何もしていない）。 */
   removed: boolean;

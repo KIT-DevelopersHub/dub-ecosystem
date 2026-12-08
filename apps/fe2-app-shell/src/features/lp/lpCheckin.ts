@@ -13,7 +13,7 @@ export interface CheckinView {
   name: string | null;
   /** 券種（+ 日付）。 */
   ticketLabel: string | null;
-  /** 受付を取り消せるか（今回 ok にした券だけ）。 */
+  /** 受付を取り消せるか（今回 ok にした券と、受付済みの券。受付済みは初回の受付を消す）。 */
   canUndo: boolean;
 }
 
@@ -31,6 +31,14 @@ export function formatTimeJst(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+}
+
+/** ISO → 日本時間の '12/12(土) 09:30'（受付済みの券に、初回の日付を見せる）。 */
+export function formatDateTimeJst(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(d);
+  return `${formatEventDay(day)} ${formatTimeJst(iso)}`;
 }
 
 export const attendeeName = (t: Pick<LpTicketCheckinTicket, "holderName" | "buyerName">): string =>
@@ -56,7 +64,8 @@ export function checkinView(res: LpTicketCheckinResponse): CheckinView {
         ...base,
         tone: "warn",
         title: "受付済みです",
-        detail: res.checkedInAt ? `${formatTimeJst(res.checkedInAt)} に受付済み` : "この日はもう受付されています",
+        detail: res.checkedInAt ? `${formatDateTimeJst(res.checkedInAt)} に初回受付済み` : "この券はもう初回の受付が済んでいます",
+        canUndo: true,
       };
     case "void":
       return { ...base, tone: "error", title: "無効なチケットです", detail: "返金・取消済み、または支払いが確定していません" };

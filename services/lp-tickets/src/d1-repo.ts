@@ -888,10 +888,14 @@ export function createD1TicketRepo(db: DbClient): LpTicketRepo {
       return rows.map((r) => r.id);
     },
     async insertCheckin(c) {
+      // 受付は券ごとに初回だけ（ADR-3001）: その券の行がどの日にも無い時だけ入れる 1 文。
+      // 違う日で同時に読まれても、この 1 文の中で NOT EXISTS を見るので 2 行にならない。
       // WHERE があるので SELECT と ON CONFLICT の構文は曖昧にならない（SQLite の upsert の注意点）。
       const r = await db.run(
         `INSERT INTO lp_ticket_checkins (ticket_id, event_day, checked_in_at, checked_in_by)
-         SELECT id, ?, ?, ? FROM lp_tickets WHERE id = ? AND status = 'valid'
+         SELECT id, ?, ?, ? FROM lp_tickets
+         WHERE id = ? AND status = 'valid'
+           AND NOT EXISTS (SELECT 1 FROM lp_ticket_checkins x WHERE x.ticket_id = lp_tickets.id)
          ON CONFLICT DO NOTHING`,
         c.eventDay,
         c.checkedInAt,
@@ -900,16 +904,17 @@ export function createD1TicketRepo(db: DbClient): LpTicketRepo {
       );
       return r.meta.changes > 0;
     },
-    async getCheckin(ticketId, eventDay) {
+    async getCheckin(ticketId) {
+      // 古い仕組みで同じ券に 2 行ある場合も、いちばん古い行（初回）を返す。
       const r = await db.first<CheckinDbRow>(
-        "SELECT * FROM lp_ticket_checkins WHERE ticket_id = ? AND event_day = ?",
+        "SELECT * FROM lp_ticket_checkins WHERE ticket_id = ? ORDER BY checked_in_at, event_day LIMIT 1",
         ticketId,
-        eventDay,
       );
       return r ? toCheckin(r) : null;
     },
-    async deleteCheckin(ticketId, eventDay) {
-      const r = await db.run("DELETE FROM lp_ticket_checkins WHERE ticket_id = ? AND event_day = ?", ticketId, eventDay);
+    async deleteCheckin(ticketId) {
+      // 日を問わずその券の行を全部消す（古い仕組みで 2 行あっても受付し直せる）。
+      const r = await db.run("DELETE FROM lp_ticket_checkins WHERE ticket_id = ?", ticketId);
       return r.meta.changes > 0;
     },
     async listCheckins(eventDay, cursor, limit) {
@@ -919,7 +924,11 @@ export function createD1TicketRepo(db: DbClient): LpTicketRepo {
          FROM lp_ticket_checkins c
          JOIN lp_tickets t ON t.id = c.ticket_id
          LEFT JOIN lp_ticket_orders o ON o.id = t.order_id
-         WHERE c.event_day = ? AND (? IS NULL OR c.checked_in_at < ? OR (c.checked_in_at = ? AND c.ticket_id < ?))
+         WHERE c.event_day = ? AND NOT EXISTS (
+             SELECT 1 FROM lp_ticket_checkins p
+             WHERE p.ticket_id = c.ticket_id AND (p.checked_in_at < c.checked_in_at OR (p.checked_in_at = c.checked_in_at AND p.event_day < c.event_day))
+           )
+           AND (? IS NULL OR c.checked_in_at < ? OR (c.checked_in_at = ? AND c.ticket_id < ?))
          ORDER BY c.checked_in_at DESC, c.ticket_id DESC LIMIT ?`,
         eventDay,
         c ? c.a : null,
@@ -941,7 +950,12 @@ export function createD1TicketRepo(db: DbClient): LpTicketRepo {
     },
     async checkinCounts() {
       const rows = await db.all<{ event_day: string; n: number }>(
-        "SELECT event_day, COUNT(*) AS n FROM lp_ticket_checkins GROUP BY event_day ORDER BY event_day",
+        `SELECT c.event_day, COUNT(*) AS n FROM lp_ticket_checkins c
+         WHERE NOT EXISTS (
+           SELECT 1 FROM lp_ticket_checkins p
+           WHERE p.ticket_id = c.ticket_id AND (p.checked_in_at < c.checked_in_at OR (p.checked_in_at = c.checked_in_at AND p.event_day < c.event_day))
+         )
+         GROUP BY c.event_day ORDER BY c.event_day`,
       );
       return rows.map((r) => ({ eventDay: r.event_day, count: r.n }));
     },

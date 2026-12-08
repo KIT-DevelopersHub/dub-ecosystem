@@ -4,7 +4,8 @@
 //  - 権限は app:lp:view + lp:checkin（購入者一覧の edit は要らない）。lp:checkin が無ければ説明だけ出す。
 //  - スマホ前提（縦 1 列）。上から「受付日と人数」→「カメラ + 結果（大きく色分け・カメラの直下）」→「手入力」→「最近の受付」。
 //    カメラは画面の 4 割までに抑え、かざしたまま結果が同じ画面に見えるようにする。
-//  - 結果は OK（緑）/ 受付済み（黄）/ 無効・別日・不明（赤）。OK の直後だけ「取り消す」（読み間違え用）。
+//  - 結果は OK（緑）/ 受付済み（黄）/ 無効・別日・不明（赤）。OK と受付済みの結果に「取り消す」（読み間違え用）。
+//    受付済みから取り消すと、別の日の初回の受付も消えて受付し直せる（2 日目の一覧には初回の券が出ないため）。
 //  - 楽観的 UI: 読んだ瞬間に人数を +1 し、ok でなければ戻す。取り消しは一覧から先に外す。
 //  - 受付日は既定で今日（JST）。前日の確認などのために日付を変えられる。
 import { useCallback, useRef, useState } from "react";
@@ -24,7 +25,7 @@ export function LpCheckinScreen(): JSX.Element {
   return (
     <div data-testid="fe2-lp-checkin-screen">
       <LpTabs active="checkin" />
-      <PageHeader title="受付" description="参加者のチケット QR を読んで受付済みにします。同じ券は 1 日 1 回です。" />
+      <PageHeader title="受付" description="参加者のチケット QR を読んで受付済みにします。受付は券ごとに初回だけです（両日参加の方は 2 日目に受付しません）。" />
       {allowed ? (
         <CheckinBody />
       ) : (
@@ -110,7 +111,7 @@ function CheckinBody(): JSX.Element {
                 {count}
               </span>
             )}
-            <span className={styles.countUnit}>人 受付済み（{formatEventDay(day)}）</span>
+            <span className={styles.countUnit}>人 初回受付（{formatEventDay(day)}）</span>
           </div>
         </div>
       </Card>
@@ -150,7 +151,7 @@ function CheckinBody(): JSX.Element {
                       setLast(null);
                     }}
                   >
-                    この受付を取り消す
+                    {last.result === "already" ? "初回の受付を取り消す" : "この受付を取り消す"}
                   </Button>
                 </div>
               ) : null}
@@ -175,7 +176,7 @@ function CheckinBody(): JSX.Element {
         </Form>
       </Card>
 
-      <Card testId="fe2-lp-checkin-list" header={<span>最近の受付</span>}>
+      <Card testId="fe2-lp-checkin-list" header={<span>最近の初回受付（この日）</span>}>
         {list.isLoading ? (
           <SkeletonList rows={4} testId="fe2-lp-checkin-list-loading" />
         ) : list.isError || !list.data ? (
@@ -207,7 +208,7 @@ function CheckinBody(): JSX.Element {
           <div className={styles.days} data-testid="fe2-lp-checkin-days">
             {list.data.days.map((d) => (
               <Badge key={d.eventDay} tone={d.eventDay === day ? "brand" : "neutral"}>
-                {formatEventDay(d.eventDay)} {d.count} 人
+                {formatEventDay(d.eventDay)} 初回 {d.count} 人
               </Badge>
             ))}
           </div>
