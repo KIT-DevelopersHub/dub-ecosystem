@@ -75,18 +75,30 @@ describe("task edit permission (#881)", () => {
     expect((await h.repo.getById(t.id))?.title).toBe("T");
   });
 
-  it("担当なし: the creator may edit; another member of the owning team may not", async () => {
+  it("担当なし (担当必須化の前のタスク): the creator may edit once the PATCH picks an assignee; another member of the owning team may not", async () => {
     const { h, app } = setup();
-    const res0 = await app.request(
-      "/tasks",
-      userInit("POST", { eventId: "evt_1", title: "T", teamId: "team_ops" }, { userId: "usr_alice" }),
-    );
-    const t = (await res0.json()) as task.Task;
+    const t = await h.repo.insert({
+      id: "task_legacy",
+      eventId: "evt_1",
+      title: "T",
+      description: null,
+      status: "todo",
+      priority: "medium",
+      assigneeId: null,
+      teamId: "team_ops",
+      dueAt: null,
+      origin: "internal",
+      createdBy: "usr_alice",
+      now: "2026-08-09T00:00:00Z",
+    });
     h.authz.denied.add("task:edit_all");
     h.member.teams.set("usr_dave", ["team_ops"]);
-    const other = await app.request(`/tasks/${t.id}`, as("usr_dave", "PATCH", { version: 1, title: "x" }));
+    // 403 (not the 400 of 担当必須) even when the PATCH picks an assignee: edit rights come first.
+    const other = await app.request(`/tasks/${t.id}`, as("usr_dave", "PATCH", { version: 1, title: "x", assigneeId: "usr_dave" }));
     expect(other.status).toBe(403);
-    const mine = await app.request(`/tasks/${t.id}`, as("usr_alice", "PATCH", { version: 1, title: "renamed" }));
+    const noAssignee = await app.request(`/tasks/${t.id}`, as("usr_alice", "PATCH", { version: 1, title: "renamed" }));
+    expect(noAssignee.status).toBe(400);
+    const mine = await app.request(`/tasks/${t.id}`, as("usr_alice", "PATCH", { version: 1, title: "renamed", assigneeId: "usr_alice" }));
     expect(mine.status).toBe(200);
   });
 
@@ -255,7 +267,7 @@ describe("task edit permission (#881)", () => {
   it("creating a task is unchanged (task:write is enough)", async () => {
     const { h, app } = setup();
     h.authz.denied.add("task:edit_all");
-    const res = await app.request("/tasks", as("usr_carol", "POST", { eventId: "evt_1", title: "new" }));
+    const res = await app.request("/tasks", as("usr_carol", "POST", { eventId: "evt_1", title: "new", assigneeId: "usr_carol" }));
     expect(res.status).toBe(201);
   });
 });
