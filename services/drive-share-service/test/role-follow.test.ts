@@ -334,7 +334,7 @@ describe("meetings: plan + followsAnyRole (upcoming only)", () => {
   });
 
   it("syncRoles writes nothing while the calendar sync is paused by a usage limit", async () => {
-    const syncState = { load: async () => ({ pausedUntil: Date.parse("2099-01-01T00:00:00.000Z"), aclWritesNotBefore: 0, acl: {}, meetingCursor: null }), pause: async () => ({ until: 0, started: false }), save: async () => {} };
+    const syncState = { load: async () => ({ pausedUntil: Date.parse("2099-01-01T00:00:00.000Z"), aclWritesNotBefore: 0, acl: {}, meetingCursor: null, inviteDays: {} }), reserveInvites: async () => 0, releaseInvites: async () => {}, pause: async () => ({ until: 0, started: false }), save: async () => {} };
     const { service } = buildMeetings({ roster: fakeRoster({}, { role_dev: "開発" }, USERS), now: () => "2026-10-14T00:00:00.000Z", syncState });
     expect(await service.syncRoles(["role_dev"])).toMatchObject({ meetings: 0, skipped: "quota_paused" });
   });

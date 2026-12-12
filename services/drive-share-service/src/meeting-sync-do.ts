@@ -70,6 +70,14 @@ export class MeetingSyncDO {
       await this.syncState.save((await req.json()) as Parameters<MeetingSyncState["save"]>[0]);
       return json({ ok: true });
     }
+    if (pathname === "/sync-state/invites") {
+      const b = (await req.json()) as { op: "reserve" | "release"; day: string; want?: number; max?: number; count?: number };
+      if (b.op === "release") {
+        await this.syncState.releaseInvites(b.day, b.count ?? 0);
+        return json({ ok: true });
+      }
+      return json({ granted: await this.syncState.reserveInvites(b.day, b.want ?? 0, b.max ?? 0) });
+    }
     if (pathname === "/sync-state/pause") {
       const { now, until } = (await req.json()) as { now: number; until: number };
       return json(await this.syncState.pause(now, until));

@@ -16,11 +16,13 @@ export interface MockCalendarState {
   deleted: Set<string>;
   /** Meet links made open to anyone (openMeet). */
   openMeets: Set<string>;
+  /** Every event write with who Google would have mailed (sendUpdates) and the attendees sent. */
+  writes: { op: "insert" | "patch" | "delete"; sendUpdates: string; attendees: number | null }[];
   seq: number;
 }
 
 export function createMockCalendarState(): MockCalendarState {
-  return { calendars: new Map(), deleted: new Set(), openMeets: new Set(), seq: 0 };
+  return { calendars: new Map(), deleted: new Set(), openMeets: new Set(), writes: [], seq: 0 };
 }
 
 /** `state` is injectable so a deployed mock keeps its calendars across requests in one isolate
@@ -71,8 +73,9 @@ export function createMockCalendarClient(state: MockCalendarState = createMockCa
       const c = state.calendars.get(calendarId);
       if (c) c.acl = c.acl.filter((r) => r.id !== ruleId);
     },
-    async insertEvent(calendarId, input) {
+    async insertEvent(calendarId, input, opts) {
       const c = calendarOf(calendarId);
+      state.writes.push({ op: "insert", sendUpdates: opts?.sendUpdates ?? "all", attendees: input.attendees.length });
       if (input.id) {
         const existing = c.events.get(input.id);
         if (existing) return toEvent(calendarId, existing);
@@ -97,14 +100,16 @@ export function createMockCalendarClient(state: MockCalendarState = createMockCa
       c.events.set(eventId, ev);
       return toEvent(calendarId, ev);
     },
-    async patchEvent(calendarId, eventId, patch) {
+    async patchEvent(calendarId, eventId, patch, opts) {
       const c = calendarOf(calendarId);
+      state.writes.push({ op: "patch", sendUpdates: opts?.sendUpdates ?? "all", attendees: patch.attendees?.length ?? null });
       const ev = c.events.get(eventId) ?? blank(eventId);
       const merged = { ...ev, ...patch, attendees: (patch.attendees ?? ev.attendees).map((a) => ({ ...a })) };
       c.events.set(eventId, merged);
       return toEvent(calendarId, merged);
     },
-    async deleteEvent(calendarId, eventId) {
+    async deleteEvent(calendarId, eventId, opts) {
+      state.writes.push({ op: "delete", sendUpdates: opts?.sendUpdates ?? "all", attendees: null });
       state.calendars.get(calendarId)?.events.delete(eventId);
       state.deleted.add(key(calendarId, eventId));
     },
