@@ -1,7 +1,9 @@
 // REAL Google Calendar v3 client (カレンダー > ミーティング) — the ONLY place raw Calendar calls
 // live. Raw fetch like ./client.ts: every non-2xx goes through mapGoogleError, a 401 triggers
-// one forced token refresh + retry. Event writes always pass sendUpdates=all so attendees get
-// Google's own invitation / update / cancellation mail; calendar shares (ACL) never mail.
+// one forced token refresh + retry. Event writes pass sendUpdates=all unless the caller picks
+// another (removing attendees only is "none"), so attendees get Google's own invitation / update /
+// cancellation mail; calendar shares (ACL) never mail. A write that changes the attendees is never
+// retried on a 5xx: Google may have done it, and a second try would mail everyone twice.
 import { errors } from "@dub/errors";
 import { retryFetch } from "@dub/http";
 import { mapGoogleError, type GoogleErrorSource } from "../drive-client";
@@ -31,6 +33,12 @@ export interface CalendarAttendee {
   email: string;
   /** Every other attendee field Google returned (responseStatus, …), kept on patch. */
   [k: string]: unknown;
+}
+
+/** Who Google mails about an event write. Default "all" (invitations, updates, cancellations). */
+export type SendUpdates = "all" | "externalOnly" | "none";
+export interface EventWriteOptions {
+  sendUpdates?: SendUpdates;
 }
 
 export interface CalendarEventInput {
@@ -77,12 +85,12 @@ export interface CalendarClient {
   deleteAcl(calendarId: string, ruleId: string): Promise<void>;
   /** Creates the event with a new Google Meet link. With `input.id`, an existing event of that
    *  id is returned instead (retry after an interrupted insert). */
-  insertEvent(calendarId: string, input: CalendarEventInput): Promise<CalendarEvent>;
+  insertEvent(calendarId: string, input: CalendarEventInput, opts?: EventWriteOptions): Promise<CalendarEvent>;
   /** null = the event no longer exists (404/410). */
   getEvent(calendarId: string, eventId: string): Promise<CalendarEvent | null>;
-  patchEvent(calendarId: string, eventId: string, patch: Partial<CalendarEventInput>): Promise<CalendarEvent>;
+  patchEvent(calendarId: string, eventId: string, patch: Partial<CalendarEventInput>, opts?: EventWriteOptions): Promise<CalendarEvent>;
   /** Idempotent: 404/410 (already gone) is success. */
-  deleteEvent(calendarId: string, eventId: string): Promise<void>;
+  deleteEvent(calendarId: string, eventId: string, opts?: EventWriteOptions): Promise<void>;
   /** Meet REST v2: let anyone with the link join without knocking (accessType OPEN). Calendar
    *  cannot set this, so it is applied to the space after the event exists. false = not a Meet link. */
   openMeet(meetUrl: string): Promise<boolean>;
@@ -138,9 +146,11 @@ function eventBody(p: Partial<CalendarEventInput>): Record<string, unknown> {
 
 export function createGoogleCalendarClient(deps: { token: TokenProvider; fetchImpl?: typeof fetch; newRequestId?: () => string; recordCall?: GoogleCallRecorder }): CalendarClient {
   const doFetch = deps.fetchImpl ?? ((input: string | URL | Request, init?: RequestInit) => retryFetch(input, { ...init, retry: { retryOn } }));
+  /** One try only (no 5xx / network retry): for a write that mails people. */
+  const doFetchOnce = deps.fetchImpl ?? ((input: string | URL | Request, init?: RequestInit) => retryFetch(input, { ...init, retry: { retryOn: () => false } }));
   const requestId = deps.newRequestId ?? (() => crypto.randomUUID());
 
-  async function call(url: string, init: RequestInit): Promise<Response> {
+  async function call(url: string, init: RequestInit, once = false): Promise<Response> {
     const attempt = async (forceRefresh: boolean): Promise<Response> => {
       const token = await deps.token.getAccessToken(forceRefresh ? { forceRefresh: true } : undefined);
       const headers = new Headers(init.headers);
@@ -148,7 +158,7 @@ export function createGoogleCalendarClient(deps: { token: TokenProvider; fetchIm
       if (init.body !== undefined) headers.set("content-type", "application/json");
       await deps.recordCall?.(url.startsWith(MEET_BASE) ? "meet" : "calendar");
       try {
-        return await doFetch(url, { ...init, headers });
+        return await (once ? doFetchOnce : doFetch)(url, { ...init, headers });
       } catch (cause) {
         const aborted = cause instanceof Error && cause.name === "AbortError";
         throw aborted ? errors.upstreamTimeout("google", cause) : errors.upstreamUnavailable("google", cause);
@@ -221,10 +231,10 @@ export function createGoogleCalendarClient(deps: { token: TokenProvider; fetchIm
       await fail(res, { api: "calendar", operation: "acl.delete" });
     },
 
-    async insertEvent(calendarId, input) {
+    async insertEvent(calendarId, input, opts) {
       const url = new URL(`${cal(calendarId)}/events`);
       url.searchParams.set("conferenceDataVersion", "1");
-      url.searchParams.set("sendUpdates", "all");
+      url.searchParams.set("sendUpdates", opts?.sendUpdates ?? "all");
       const body = {
         ...eventBody(input),
         conferenceData: { createRequest: { requestId: requestId(), conferenceSolutionKey: { type: "hangoutsMeet" } } },
@@ -247,16 +257,17 @@ export function createGoogleCalendarClient(deps: { token: TokenProvider; fetchIm
       return json.status === "cancelled" ? null : mapEvent(json);
     },
 
-    async patchEvent(calendarId, eventId, patch) {
+    async patchEvent(calendarId, eventId, patch, opts) {
       const url = new URL(`${cal(calendarId)}/events/${encodeURIComponent(eventId)}`);
-      url.searchParams.set("sendUpdates", "all");
+      url.searchParams.set("sendUpdates", opts?.sendUpdates ?? "all");
       url.searchParams.set("conferenceDataVersion", "1");
-      return mapEvent(await readJson<GoogleEvent>(await call(url.toString(), { method: "PATCH", body: JSON.stringify(eventBody(patch)) }), "events.patch"));
+      const changesAttendees = patch.attendees !== undefined;
+      return mapEvent(await readJson<GoogleEvent>(await call(url.toString(), { method: "PATCH", body: JSON.stringify(eventBody(patch)) }, changesAttendees), "events.patch"));
     },
 
-    async deleteEvent(calendarId, eventId) {
+    async deleteEvent(calendarId, eventId, opts) {
       const url = new URL(`${cal(calendarId)}/events/${encodeURIComponent(eventId)}`);
-      url.searchParams.set("sendUpdates", "all");
+      url.searchParams.set("sendUpdates", opts?.sendUpdates ?? "all");
       const res = await call(url.toString(), { method: "DELETE" });
       if (res.ok || gone(res.status)) return;
       await fail(res, { api: "calendar", operation: "events.delete" });

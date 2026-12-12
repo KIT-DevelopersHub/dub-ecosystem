@@ -21,12 +21,19 @@ export interface MeetingSyncSnapshot {
   acl: Record<string, CalendarAclState>;
   /** The meeting a budget-stopped scan continues at; null = start over. */
   meetingCursor: string | null;
+  /** People newly invited per day (JST "YYYY-MM-DD"), the last INVITE_DAYS_KEPT days. Account-wide. */
+  inviteDays: Record<string, number>;
 }
 
 export interface MeetingSyncState {
   load(): Promise<MeetingSyncSnapshot>;
   /** Pause until `until` unless a pause is already running at `now`. started = this call began it. */
   pause(now: number, until: number): Promise<{ until: number; started: boolean }>;
+  /** Count `want` new invitations against today's account-wide `max`; returns how many may go out
+   *  (the rest wait for a later run). One atomic step, so two runs cannot both take the same room. */
+  reserveInvites(day: string, want: number, max: number): Promise<number>;
+  /** Give back reserved invitations that were not sent (the Google call failed). */
+  releaseInvites(day: string, count: number): Promise<void>;
   /** Merge: a run saves only the calendars it changed, and only the fields it passes. */
   save(update: { acl?: Record<string, CalendarAclState>; aclWritesNotBefore?: number; meetingCursor?: string | null }): Promise<void>;
 }
@@ -41,6 +48,11 @@ const PAUSED_UNTIL_KEY = "calendarPausedUntil";
 const ACL_NOT_BEFORE_KEY = "aclWritesNotBefore";
 const ACL_KEY = "aclState";
 const CURSOR_KEY = "meetingCursor";
+const INVITE_DAYS_KEY = "inviteDays";
+const INVITE_DAYS_KEPT = 14;
+
+const keepRecentDays = (days: Record<string, number>): Record<string, number> =>
+  Object.fromEntries(Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).slice(-INVITE_DAYS_KEPT));
 
 export function createStorageSyncState(storage: SyncStorage): MeetingSyncState {
   return {
@@ -50,7 +62,18 @@ export function createStorageSyncState(storage: SyncStorage): MeetingSyncState {
         aclWritesNotBefore: (await storage.get<number>(ACL_NOT_BEFORE_KEY)) ?? 0,
         acl: (await storage.get<MeetingSyncSnapshot["acl"]>(ACL_KEY)) ?? {},
         meetingCursor: (await storage.get<string | null>(CURSOR_KEY)) ?? null,
+        inviteDays: (await storage.get<Record<string, number>>(INVITE_DAYS_KEY)) ?? {},
       };
+    },
+    async reserveInvites(day, want, max) {
+      const days = (await storage.get<Record<string, number>>(INVITE_DAYS_KEY)) ?? {};
+      const granted = Math.max(0, Math.min(want, max - (days[day] ?? 0)));
+      if (granted > 0) await storage.put(INVITE_DAYS_KEY, keepRecentDays({ ...days, [day]: (days[day] ?? 0) + granted }));
+      return granted;
+    },
+    async releaseInvites(day, count) {
+      const days = (await storage.get<Record<string, number>>(INVITE_DAYS_KEY)) ?? {};
+      if (count > 0 && days[day] !== undefined) await storage.put(INVITE_DAYS_KEY, { ...days, [day]: Math.max(0, days[day]! - count) });
     },
     async pause(now, until) {
       const current = await storage.get<number>(PAUSED_UNTIL_KEY);
@@ -86,6 +109,11 @@ export function createRemoteSyncState(call: (path: string, init?: RequestInit) =
   return {
     load: () => json("/sync-state"),
     pause: (now, until) => json("/sync-state/pause", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ now, until }) }),
+    reserveInvites: async (day, want, max) =>
+      (await json<{ granted: number }>("/sync-state/invites", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "reserve", day, want, max }) })).granted,
+    releaseInvites: async (day, count) => {
+      await json("/sync-state/invites", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "release", day, count }) });
+    },
     save: async (update) => void (await json("/sync-state/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(update) })),
   };
 }

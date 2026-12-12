@@ -33,9 +33,11 @@
 // Every Meet is opened to anyone with the link (Meet REST, best-effort): right after the event is
 // made, and by the sync for meetings made before that or while the Meet scope was missing.
 //
-// A Google Calendar usage limit ends the run on the spot and pauses the sync for QUOTA_PAUSE_MS
-// (state in MeetingSyncDO): while paused it makes no Calendar call, from the alarm or by hand. Only
-// Calendar counts: Meet REST (openMeet, the ingest) and Drive have quotas of their own, keep
+// A Google Calendar usage limit ends the run on the spot and pauses the sync (state in
+// MeetingSyncDO): QUOTA_PAUSE_MS after a usage limit, RATE_PAUSE_MS after a plain rate limit. While
+// paused nothing that mails people is written — creating, editing, deleting, re-syncing a meeting
+// answers 409 "paused until …", and the alarm only reads (events.get: it still follows a meeting
+// deleted in Google) and writes no invitation, removal or share. Only Calendar counts: Meet REST (openMeet, the ingest) and Drive have quotas of their own, keep
 // running, and a limit on them pauses nothing. A limit hit while sharing the calendars pauses only
 // the shares (aclWritesNotBefore): attendees — the invites of members who just joined a role — keep
 // their hourly turn. Sharing ~60 members on every target calendar is what keeps running into it.
@@ -43,7 +45,8 @@
 // To stay under those limits the sync spends little: a calendar whose share list has not changed
 // costs no listAcl (one full check a day still catches changes made in Google), a share that failed
 // waits ACL_RETRY_WAIT_MS, share writes are paced (ACL_WRITES_PER_RUN every ACL_WRITE_INTERVAL_MS),
-// and a meeting leaves the sync ENDED_SYNC_GRACE_MS after its last occurrence. Once a meeting is over
+// and invitations are paced too (INVITE_BATCH people per write, INVITE_DAILY_MAX new people a day for
+// the whole account; the rest follow on later runs), and a meeting leaves the sync ENDED_SYNC_GRACE_MS after its last occurrence. Once a meeting is over
 // its attendees are frozen: Google would mail every change (sendUpdates=all) about a past meeting.
 import { errors } from "@dub/errors";
 import { meeting } from "@dub/types";
@@ -85,6 +88,21 @@ const LIST_SOON_MS = 15_000;
 const LIST_KICK_MIN_GAP_MS = 60_000;
 /** How long the sync leaves Google Calendar alone after a usage limit. */
 export const QUOTA_PAUSE_MS = 6 * 60 * 60 * 1000;
+/** …after a plain rate limit (rateLimitExceeded / userRateLimitExceeded): Google says retry later. */
+export const RATE_PAUSE_MS = 15 * 60 * 1000;
+const RATE_REASONS: ReadonlySet<string> = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
+export const pauseMsFor = (reason: string): number => (RATE_REASONS.has(reason) ? RATE_PAUSE_MS : QUOTA_PAUSE_MS);
+/** The most people one event write (the insert, or a patch that adds) invites. */
+export const INVITE_BATCH = 10;
+/** The most people newly invited per day by the whole account (JST day); the rest wait for the next. */
+export const INVITE_DAILY_MAX = 15;
+/** No cap, only counted (a create is never held back by the day's total). */
+const NO_CAP = Number.MAX_SAFE_INTEGER;
+const jstDay = (iso: string): string => new Date(Date.parse(iso) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const jstClock = (ms: number): string => {
+  const d = new Date(ms + 9 * 60 * 60 * 1000);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+};
 /** A share Google refused (for any reason but a limit) is not retried sooner than this. */
 export const ACL_RETRY_WAIT_MS = 24 * 60 * 60 * 1000;
 /** A calendar is compared with Google this often even when its share list has not changed. */
@@ -217,10 +235,10 @@ function budgeted(client: CalendarClient, limit: number, deadline = Infinity): C
     listAcl: async (c) => (spend(), client.listAcl(c)),
     insertAcl: async (c, e) => (spend(), client.insertAcl(c, e)),
     deleteAcl: async (c, r) => (spend(), client.deleteAcl(c, r)),
-    insertEvent: async (c, i) => (spend(), client.insertEvent(c, i)),
+    insertEvent: async (c, i, o) => (spend(), client.insertEvent(c, i, o)),
     getEvent: async (c, e) => (spend(), client.getEvent(c, e)),
-    patchEvent: async (c, e, p) => (spend(), client.patchEvent(c, e, p)),
-    deleteEvent: async (c, e) => (spend(), client.deleteEvent(c, e)),
+    patchEvent: async (c, e, p, o) => (spend(), client.patchEvent(c, e, p, o)),
+    deleteEvent: async (c, e, o) => (spend(), client.deleteEvent(c, e, o)),
     // Up to two calls (look the space up, then patch it).
     openMeet: async (u) => (spend(), spend(), client.openMeet(u)),
   };
@@ -270,6 +288,11 @@ export function recurrenceDrift(m: Pick<MeetingFields, "startsAt" | "recurrence"
   const rule = fromRecurrence(google.filter((l) => l.startsWith("RRULE:")));
   if (rule && rule.recurrence === m.recurrence && rule.until === m.until) return null;
   return google;
+}
+
+/** The 409 of a write refused because the sync is paused until `until` (epoch ms). */
+function pausedConflict(until: number): Error {
+  return errors.conflict(`Google の上限で ${jstClock(until)} まで止めています。時間をおいてやり直してください。`, { reason: "quota_paused", pausedUntil: new Date(until).toISOString() });
 }
 
 /** Hash, not the list itself: the state needs no addresses to tell that the list changed. */
@@ -348,13 +371,38 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
   async function pauseSync(err: GoogleQuotaError): Promise<number | null> {
     try {
       const now = Date.parse(deps.now());
-      const { until, started } = await syncState.pause(now, now + QUOTA_PAUSE_MS);
+      const { until, started } = await syncState.pause(now, now + pauseMsFor(err.reason));
       if (started) log("meeting_sync_quota_paused", { pausedUntil: new Date(until).toISOString(), reason: err.reason, operation: err.operation, googleMessage: err.googleMessage });
       return until;
     } catch (cause) {
       log("meeting_sync_quota_pause_failed", { message: cause instanceof Error ? cause.message : String(cause) });
       return null;
     }
+  }
+
+  /** 409 while the sync is paused: nothing that would mail people is sent to Google meanwhile. */
+  async function assertNotPaused(): Promise<void> {
+    const until = (await syncState.load()).pausedUntil;
+    if (until !== null && until > Date.parse(deps.now())) throw pausedConflict(until);
+  }
+
+  const inviteDay = () => jstDay(deps.now());
+
+  /** Count new invitations against the day (see INVITE_DAILY_MAX); returns how many may go out. A
+   *  state that cannot be read grants none: pacing must never fail open. */
+  async function reserveInvites(want: number, max: number): Promise<number> {
+    if (want <= 0) return 0;
+    try {
+      return await syncState.reserveInvites(inviteDay(), want, max);
+    } catch (cause) {
+      log("meeting_invite_reserve_failed", { message: cause instanceof Error ? cause.message : String(cause) });
+      return 0;
+    }
+  }
+
+  async function releaseInvites(count: number): Promise<void> {
+    if (count <= 0) return;
+    await syncState.releaseInvites(inviteDay(), count).catch((cause: unknown) => log("meeting_invite_release_failed", { message: cause instanceof Error ? cause.message : String(cause) }));
   }
 
   /** A write that hits the limit tells the sync too: it would only hit the same limit. */
@@ -462,7 +510,16 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
   const forTarget = (all: Invitee[], calendarTargetId: string) => uniqueEmails(membersOf(all, calendarTargetId).filter(reachable));
 
   /** Who a meeting invites: the union of its targets' members. */
-  const forTargets = (all: Invitee[], targets: readonly meeting.MeetingTargetRef[]) => uniqueEmails(all.filter((i) => inTargets(i, targets)).filter(reachable));
+  const forTargets = (all: Invitee[], targets: readonly meeting.MeetingTargetRef[]) => {
+    const list = uniqueEmails(all.filter((i) => inTargets(i, targets)).filter(reachable));
+    if (targets.length < 2) return list;
+    // Invited in the order the targets were listed (a few at a time: the first ones go out first).
+    const rank = (i: Invitee) => {
+      const k = targets.findIndex((t) => meeting.isInMeetingTargets({ id: i.userId, roleIds: i.roleIds }, [t]));
+      return k < 0 ? targets.length : k;
+    };
+    return list.map((i, n) => ({ i, n, r: rank(i) })).sort((a, b) => a.r - b.r || a.n - b.n).map((x) => x.i);
+  };
 
   /** Target members missing from the invite list (`invited` = the ledger's addresses): no 名簿
    *  Gmail, or invitable but not invited yet. Org bot / routing mailboxes are no people: left out. */
@@ -631,6 +688,8 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
     desired: Invitee[],
     /** false = add only (a target read as empty without being deleted). */
     allowRemove = true,
+    /** false = the sync is paused: read Google, follow what it holds, write nothing that mails. */
+    writes = true,
   ): Promise<{ added: number; removed: number }> {
     let m = row;
     let ev = await cal.getEvent(m.calendarId, m.googleEventId);
@@ -641,13 +700,19 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       return { added: 0, removed: 0 };
     }
     if (!ev && m.syncedAt === null) {
+      if (!writes) return { added: 0, removed: 0 }; // paused: the create is finished after the pause
       // The create was cut off before its event existed: finish it. A taken id = it was created and
-      // already deleted in Google Calendar (falls through to the removal below).
+      // already deleted in Google Calendar (falls through to the removal below). Like a create, with
+      // the first INVITE_BATCH people only; the rest follow below / on later runs.
+      const first = desired.slice(0, INVITE_BATCH);
+      const reserved = await reserveInvites(first.length, NO_CAP);
       try {
-        ev = await cal.insertEvent(m.calendarId, { ...eventInput(fieldsOf(m)), id: m.googleEventId, attendees: desired.map((d) => ({ email: d.email })) });
-        await store.replaceInvites(m.id, desired.map((d) => ({ meetingId: m.id, email: d.email, userId: d.userId })));
+        ev = await cal.insertEvent(m.calendarId, { ...eventInput(fieldsOf(m)), id: m.googleEventId, attendees: first.map((d) => ({ email: d.email })) });
+        await store.replaceInvites(m.id, first.map((d) => ({ meetingId: m.id, email: d.email, userId: d.userId })));
         log("meeting_sync_create_finished", { meetingId: m.id });
+        log("meeting_invites_sent", { meetingId: m.id, via: "sync_create", count: first.length, day: inviteDay(), wanted: desired.length });
       } catch (err) {
+        await releaseInvites(reserved);
         if (!(err instanceof EventIdTaken)) throw err;
       }
     }
@@ -694,25 +759,51 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
     const removedFromEvent = ev.attendees.length - kept.length;
 
     let next = m;
+    let adding: Invitee[] = [];
+    let patched = false;
     if (toAdd.length > 0 || removedFromEvent > 0) {
-      const patched = await cal.patchEvent(m.calendarId, m.googleEventId, {
-        attendees: [...kept, ...toAdd.map((d) => ({ email: d.email }))],
-      });
-      next = { ...m, meetUrl: patched.meetUrl ?? m.meetUrl, htmlLink: patched.htmlLink ?? m.htmlLink };
-    } else if (!m.meetUrl || !m.htmlLink) {
+      if (!writes) {
+        log("meeting_sync_writes_held_paused", { meetingId: m.id, toAdd: toAdd.length, removed: removedFromEvent });
+      } else {
+        // Few at a time: INVITE_BATCH per write and INVITE_DAILY_MAX new people a day; the next run goes on.
+        const room = await reserveInvites(Math.min(toAdd.length, INVITE_BATCH), INVITE_DAILY_MAX);
+        adding = toAdd.slice(0, room);
+        if (adding.length === 0 && removedFromEvent === 0) {
+          log("meeting_sync_invites_deferred", { meetingId: m.id, waiting: toAdd.length });
+        } else {
+          let result: CalendarEvent;
+          try {
+            result = await cal.patchEvent(
+              m.calendarId,
+              m.googleEventId,
+              { attendees: [...kept, ...adding.map((d) => ({ email: d.email }))] },
+              // Taking people off only: nobody needs an "updated" mail about it.
+              adding.length === 0 ? { sendUpdates: "none" } : undefined,
+            );
+          } catch (err) {
+            await releaseInvites(room);
+            throw err;
+          }
+          patched = true;
+          if (adding.length > 0) log("meeting_invites_sent", { meetingId: m.id, via: "sync", count: adding.length, day: inviteDay(), waiting: toAdd.length - adding.length });
+          next = { ...m, meetUrl: result.meetUrl ?? m.meetUrl, htmlLink: result.htmlLink ?? m.htmlLink };
+        }
+      }
+    }
+    if (!patched && (!m.meetUrl || !m.htmlLink)) {
       next = { ...m, meetUrl: m.meetUrl ?? ev.meetUrl, htmlLink: m.htmlLink ?? ev.htmlLink };
     }
 
     const ledgerEmails = new Set(ledger.map((r) => r.email));
     const nextLedger = [
-      ...ledger.filter((r) => !removeSet.has(r.email)),
-      ...toAdd.filter((d) => !ledgerEmails.has(d.email)).map((d) => ({ meetingId: m.id, email: d.email, userId: d.userId })),
+      ...ledger.filter((r) => !removeSet.has(r.email) || (!patched && removedFromEvent > 0)),
+      ...adding.filter((d) => !ledgerEmails.has(d.email)).map((d) => ({ meetingId: m.id, email: d.email, userId: d.userId })),
     ];
     if (removeSet.size > 0 || nextLedger.length !== ledger.length) await store.replaceInvites(m.id, nextLedger);
     if (!(await store.updateMeetingIf({ ...next, syncedAt: deps.now() }, row.updatedAt))) {
       log("meeting_sync_row_changed_skipped", { meetingId: m.id }); // edited meanwhile: the next run catches up
     }
-    return { added: toAdd.length, removed: removedFromEvent };
+    return { added: adding.length, removed: patched ? removedFromEvent : 0 };
   }
 
   /** The share step of the sync. Returns ms until a continuation is due, null = nothing left. What
@@ -764,7 +855,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
           }
           if (isCalendarQuota(err)) {
             // Shares only: a share limit must not hold back the invites of people who just joined a role.
-            sharesPausedUntil = nowMs + QUOTA_PAUSE_MS;
+            sharesPausedUntil = nowMs + pauseMsFor(err.reason);
             log("meeting_shares_quota_paused", { pausedUntil: new Date(sharesPausedUntil).toISOString(), reason: err.reason, operation: err.operation, googleMessage: err.googleMessage });
             break;
           }
@@ -779,7 +870,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         .save({ acl: touched, ...(notBefore !== null ? { aclWritesNotBefore: notBefore } : {}) })
         .catch((err: unknown) => log("meeting_acl_state_save_failed", { message: err instanceof Error ? err.message : String(err) }));
     }
-    if (sharesPausedUntil !== null) return QUOTA_PAUSE_MS;
+    if (sharesPausedUntil !== null) return sharesPausedUntil - nowMs;
     return pace.deferred ? ACL_WRITE_INTERVAL_MS : null;
   }
 
@@ -857,8 +948,12 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
     async create(userId, body) {
       const f = validateMeeting(body);
       const track = trackAttendanceOf(body) ?? false;
+      await assertNotPaused();
       const began = Date.now();
-      const [{ infos, calendarName }, account, members] = await Promise.all([requireTargets(f.targets), readyAccount(), inviteesOf(f.targets)]);
+      const [{ infos, calendarName }, account, everyone] = await Promise.all([requireTargets(f.targets), readyAccount(), inviteesOf(f.targets)]);
+      // The first INVITE_BATCH people only (in the order the targets were listed); the sync adds the
+      // rest a few a day. The ledger holds just the people actually invited.
+      const members = everyone.slice(0, INVITE_BATCH);
       const calendarTarget = meeting.calendarTargetOf(f.targets);
       const cal = budgeted(account.calendar, budgetLimit);
       const preparedAt = Date.now();
@@ -889,6 +984,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         // null until the event exists: a run cut off before that is finished by the sync.
         syncedAt: null,
       };
+      const reserved = await reserveInvites(members.length, NO_CAP);
       await store.insertMeeting(row);
       let done: MeetingRow;
       let insertMs: number;
@@ -903,12 +999,14 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       } catch (err) {
         // Neither half may outlive a failed create. A refused insert left no event, and one more
         // call would only spend more of the limit.
+        await releaseInvites(reserved);
         if (!isCalendarQuota(err)) await account.calendar.deleteEvent(calendarId, row.googleEventId).catch(() => undefined);
         await store.deleteMeeting(row.id).catch(() => undefined);
         throw err;
       }
       await openMeetAfterResponse(account, done.meetUrl);
       if (track) await deps.attendance.setRegular(orgId, done.id, true, userId, deps.now());
+      log("meeting_invites_sent", { meetingId: id, via: "create", count: members.length, day: inviteDay(), waiting: everyone.length - members.length });
       log("meeting_create_timing", { meetingId: id, attendees: members.length, prepareMs: preparedAt - began, calendarMs: calendarAt - preparedAt, insertEventMs: insertMs, totalMs: Date.now() - began });
       return toMeeting(done, infos, members.length, track);
     },
@@ -918,6 +1016,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       if (!row) throw errors.notFound("meeting", id);
       const f = validateMeeting(body, fieldsOf(row));
       const track = trackAttendanceOf(body);
+      await assertNotPaused();
       const { infos, calendarName } = await requireTargets(f.targets, row.targets);
       const calendarTarget = meeting.calendarTargetOf(f.targets);
       const targetsChanged = !sameTargets(f.targets, row.targets);
@@ -932,9 +1031,17 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
 
       if (calendarTarget !== row.targetId) {
         // Moving calendar = a new event on the other calendar (new Meet link), then drop the old one.
-        const members = await inviteesOf(f.targets);
+        const members = (await inviteesOf(f.targets)).slice(0, INVITE_BATCH); // the rest: the sync, a few a day
         const calendarId = await ensureCalendar(cal, account.accountId, calendarTarget, calendarName);
-        const ev = await cal.insertEvent(calendarId, { ...eventInput(f), attendees: members.map((m) => ({ email: m.email })) });
+        const reserved = await reserveInvites(members.length, NO_CAP);
+        let ev: CalendarEvent;
+        try {
+          ev = await cal.insertEvent(calendarId, { ...eventInput(f), attendees: members.map((m) => ({ email: m.email })) });
+        } catch (err) {
+          await releaseInvites(reserved);
+          throw err;
+        }
+        log("meeting_invites_sent", { meetingId: row.id, via: "update_move", count: members.length, day: inviteDay() });
         next = { ...row, ...f, targetId: calendarTarget, calendarId, googleEventId: ev.id, meetUrl: ev.meetUrl, htmlLink: ev.htmlLink, updatedAt: at, syncedAt: at };
         await store.updateMeeting(next);
         await store.replaceInvites(row.id, members.map((m) => ({ meetingId: row.id, email: m.email, userId: m.userId })));
@@ -952,7 +1059,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         const { summary, description, recurrence, ...when } = eventInput(f);
         // Targets changed on the same calendar: re-invite now (the sync would only within a minute).
         // Guests added by hand stay, and only invites we made are removed, as in the sync.
-        let invites: { attendees: CalendarAttendee[]; ledger: { meetingId: string; email: string; userId: string | null }[] } | null = null;
+        let invites: { attendees: CalendarAttendee[]; ledger: { meetingId: string; email: string; userId: string | null }[]; reserved: number; added: number } | null = null;
         if (targetsChanged) {
           const [all, current, ledger] = await Promise.all([invitees(), cal.getEvent(row.calendarId, row.googleEventId), store.listInvites(row.id)]);
           const desired = forTargets(all, f.targets);
@@ -961,24 +1068,38 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
             const want = new Set(desired.map((d) => d.email));
             const drop = new Set(allowRemove ? ledger.filter((r) => !want.has(r.email)).map((r) => r.email) : []);
             const present = new Set(current.attendees.map((a) => lower(a.email)));
+            // New people a few at a time (see INVITE_BATCH / INVITE_DAILY_MAX); the sync adds the rest.
+            const missing = desired.filter((d) => !present.has(d.email));
+            const room = await reserveInvites(Math.min(missing.length, INVITE_BATCH), INVITE_DAILY_MAX);
+            const adding = missing.slice(0, room);
+            const addingSet = new Set(adding.map((d) => d.email));
             invites = {
-              attendees: [...current.attendees.filter((a) => !drop.has(lower(a.email))), ...desired.filter((d) => !present.has(d.email)).map((d) => ({ email: d.email }))],
+              attendees: [...current.attendees.filter((a) => !drop.has(lower(a.email))), ...adding.map((d) => ({ email: d.email }))],
               ledger: [
                 ...ledger.filter((r) => !drop.has(r.email)),
-                ...desired.filter((d) => !ledger.some((r) => r.email === d.email)).map((d) => ({ meetingId: row.id, email: d.email, userId: d.userId })),
+                ...desired.filter((d) => !ledger.some((r) => r.email === d.email) && (present.has(d.email) || addingSet.has(d.email))).map((d) => ({ meetingId: row.id, email: d.email, userId: d.userId })),
               ],
+              reserved: room,
+              added: adding.length,
             };
           }
         }
-        const ev = await cal.patchEvent(row.calendarId, row.googleEventId, {
-          ...when,
-          ...(f.title !== row.title ? { summary } : {}),
-          ...(f.description !== row.description ? { description } : {}),
-          // Always the whole rule (no UNTIL when cleared) onto the series itself: a save in Dub
-          // puts back whatever Google holds, and an end date cleared in Dub is cleared in Google.
-          recurrence,
-          ...(invites ? { attendees: invites.attendees } : {}),
-        });
+        let ev: CalendarEvent;
+        try {
+          ev = await cal.patchEvent(row.calendarId, row.googleEventId, {
+            ...when,
+            ...(f.title !== row.title ? { summary } : {}),
+            ...(f.description !== row.description ? { description } : {}),
+            // Always the whole rule (no UNTIL when cleared) onto the series itself: a save in Dub
+            // puts back whatever Google holds, and an end date cleared in Dub is cleared in Google.
+            recurrence,
+            ...(invites ? { attendees: invites.attendees } : {}),
+          });
+        } catch (err) {
+          if (invites) await releaseInvites(invites.reserved);
+          throw err;
+        }
+        if (invites && invites.added > 0) log("meeting_invites_sent", { meetingId: row.id, via: "update", count: invites.added, day: inviteDay() });
         if (recurrenceDrift(f, ev)) log("meeting_update_recurrence_not_applied", { meetingId: row.id, sent: recurrence, google: ev.recurrence });
         next = { ...row, ...f, meetUrl: ev.meetUrl ?? row.meetUrl, htmlLink: ev.htmlLink ?? row.htmlLink, updatedAt: at };
         await store.updateMeeting(next);
@@ -994,6 +1115,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
     async remove(id) {
       const row = await store.getMeeting(orgId, id);
       if (!row) throw errors.notFound("meeting", id);
+      await assertNotPaused(); // a delete mails a cancellation to everyone
       const account = await readyAccount();
       if (account.accountId === row.accountId) {
         await account.calendar.deleteEvent(row.calendarId, row.googleEventId);
@@ -1082,7 +1204,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         throw errors.conflict("このミーティングは以前の Google アカウントで作成されています。削除して作り直してください。", { reason: "account_switched" });
       }
       const state = await syncState.load();
-      if (state.pausedUntil !== null && state.pausedUntil > Date.parse(deps.now())) throw new GoogleQuotaError("calendar", "sync_paused");
+      if (state.pausedUntil !== null && state.pausedUntil > Date.parse(deps.now())) throw pausedConflict(state.pausedUntil);
       const cal = budgeted(account.calendar, budgetLimit, Date.now() + syncTimeLimit);
       // Strict, as the sync: a 名簿 outage must not read as "every Gmail changed".
       const all = await invitees(undefined, true);
@@ -1190,11 +1312,12 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       }
       const cal = budgeted(account.calendar, budgetLimit, Date.now() + syncTimeLimit);
       const state = await syncState.load();
-      if (state.pausedUntil !== null && state.pausedUntil > Date.parse(syncedAt)) {
-        if (!opts?.system) throw new GoogleQuotaError("calendar", "sync_paused");
-        if (account.meetReady) await openMeets(cal, account);
-        return { ...empty, quotaPausedUntil: state.pausedUntil };
-      }
+      // Paused: the alarm still reads (it follows a meeting deleted in Google, pulls edits made there)
+      // but writes no invitation, removal or share. A hand-started sync says when it may run again.
+      const pausedUntil = state.pausedUntil !== null && state.pausedUntil > Date.parse(syncedAt) ? state.pausedUntil : null;
+      if (pausedUntil !== null && !opts?.system) throw pausedConflict(pausedUntil);
+      if (pausedUntil !== null && opts?.aclOnly) return { ...empty, quotaPausedUntil: pausedUntil };
+      const writes = pausedUntil === null;
       // Strict: without the 名簿 every Gmail would read as changed, and the sync would swap all
       // invites and shares to login addresses, then back, mailing everyone both ways.
       const all = await invitees(undefined, true);
@@ -1208,7 +1331,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
           let stoppedAt: string | null = null;
           for (const m of rows.slice(Math.max(0, rows.findIndex((r) => r.id === state.meetingCursor)))) {
             try {
-              const r = await reconcileMeeting(cal, m, forTargets(all, m.targets), await removalsSafe(all, m.targets, targetDeleted));
+              const r = await reconcileMeeting(cal, m, forTargets(all, m.targets), await removalsSafe(all, m.targets, targetDeleted), writes);
               out.meetings++;
               out.invitedAdded += r.added;
               out.invitedRemoved += r.removed;
@@ -1225,6 +1348,12 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
           if (stoppedAt !== state.meetingCursor) await syncState.save({ meetingCursor: stoppedAt });
         }
 
+        if (!writes) {
+          // Read-only: the scan may have stopped at the budget, the next hourly run goes on from there.
+          out.complete = true;
+          if (account.meetReady) await openMeets(cal, account);
+          return { ...out, quotaPausedUntil: pausedUntil };
+        }
         if (out.complete) {
           const continueMs = await syncShares(cal, account, all, state, targetDeleted);
           if (continueMs !== null) out.aclContinueMs = continueMs;

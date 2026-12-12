@@ -4,10 +4,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { DubError } from "@dub/errors";
 import { GoogleQuotaError, isCalendarQuota, mapGoogleError } from "../src/drive-client";
-import { createMockCalendarClient } from "../src/calendar-mock-client";
+import { createMockCalendarClient, MOCK_QUOTA_TRIGGER_EMAIL } from "../src/calendar-mock-client";
 import { createGoogleCalendarClient, type CalendarClient } from "../src/google/calendar-client";
 import { createInMemorySyncState } from "../src/meeting-sync-state";
-import { QUOTA_PAUSE_MS } from "../src/meetings-service";
+import { QUOTA_PAUSE_MS, RATE_PAUSE_MS } from "../src/meetings-service";
 import type { ActiveUser } from "../src/role-membership";
 import { buildMeetings, fakeRoster } from "./helpers";
 
@@ -227,7 +227,7 @@ describe("sync on a calendar limit", () => {
     expect(paused[0]).toMatchObject({ pausedUntil: "2026-10-14T06:00:00.000Z" });
   });
 
-  it("makes no Calendar call while paused, opens Meets, and resumes after the deadline", async () => {
+  it("only reads while paused (no write), opens Meets, and resumes after the deadline", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { service, spy, now, store } = setup();
     await service.create("usr_admin", BASE);
@@ -238,10 +238,11 @@ describe("sync on a calendar limit", () => {
 
     now.iso = "2026-10-14T05:59:59.000Z";
     const paused = await service.sync({ system: true });
-    expect(spy.calls.filter((c) => c !== "openMeet")).toEqual([]);
+    expect(spy.calls.filter((c) => c !== "openMeet" && c !== "getEvent")).toEqual([]);
     expect(paused.complete).toBe(true);
-    await expect(service.sync()).rejects.toMatchObject({ code: "GOOGLE_QUOTA_EXCEEDED", message: CAL_MESSAGE });
-    expect(spy.calls.filter((c) => c !== "openMeet")).toEqual([]);
+    spy.calls.length = 0;
+    await expect(service.sync()).rejects.toMatchObject({ status: 409, message: expect.stringContaining("まで止めています") });
+    expect(spy.calls).toEqual([]);
 
     now.iso = "2026-10-14T06:00:00.000Z";
     const resumed = await service.sync({ system: true });
@@ -293,9 +294,10 @@ describe("writes on a calendar limit", () => {
     spy.fail("insertEvent", quota);
 
     await expect(service.create("usr_admin", BASE)).rejects.toThrow(CAL_MESSAGE);
-    await expect(service.create("usr_admin", BASE)).rejects.toThrow(CAL_MESSAGE);
+    await expect(service.create("usr_admin", BASE)).rejects.toMatchObject({ status: 409 }); // paused now: no second call
 
     expect(store.meetings.size).toBe(0);
+    expect(spy.count("insertEvent")).toBe(1);
     expect(spy.count("deleteEvent")).toBe(0);
     expect((await syncState.load()).pausedUntil).not.toBeNull();
     expect(warn.mock.calls.filter((c) => String(c[0]).includes("meeting_sync_quota_paused"))).toHaveLength(1);
@@ -317,11 +319,101 @@ describe("writes on a calendar limit", () => {
     expect(spy.count("patchEvent")).toBe(0);
   });
 
-  it("writes still reach Google during a pause (only the sync stands down)", async () => {
+  it("create, update, delete and re-sync say when the pause ends and call nothing", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { service, spy, syncState } = setup();
-    await syncState.pause(0, Date.parse("2026-10-15T00:00:00.000Z"));
+    const m = await service.create("usr_admin", BASE);
+    await syncState.pause(Date.parse("2026-10-14T00:00:00.000Z"), Date.parse("2026-10-14T06:00:00.000Z"));
+    spy.calls.length = 0;
+    const paused = { status: 409, message: "Google の上限で 10/14 15:00 まで止めています。時間をおいてやり直してください。" };
+    await expect(service.create("usr_admin", BASE)).rejects.toMatchObject(paused);
+    await expect(service.update(m.id, { title: "x" }, "usr_admin")).rejects.toMatchObject(paused);
+    await expect(service.remove(m.id)).rejects.toMatchObject(paused);
+    await expect(service.syncOne(m.id)).rejects.toMatchObject(paused);
+    expect(spy.calls).toEqual([]);
+  });
+});
+
+describe("pause length by kind of limit", () => {
+  const rate = () => new GoogleQuotaError("calendar", "rateLimitExceeded", "Rate Limit Exceeded", "events.get");
+
+  it("a usage limit (quotaExceeded) pauses 6 hours, a rate limit 15 minutes", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const a = setup();
+    await a.service.create("usr_admin", BASE);
+    a.spy.fail("getEvent", quota);
+    expect((await a.service.sync({ system: true })).quotaPausedUntil).toBe(Date.parse("2026-10-14T06:00:00.000Z"));
+
+    const b = setup();
+    await b.service.create("usr_admin", BASE);
+    b.spy.fail("getEvent", rate);
+    expect((await b.service.sync({ system: true })).quotaPausedUntil).toBe(Date.parse("2026-10-14T00:15:00.000Z"));
+    expect(RATE_PAUSE_MS).toBe(15 * 60 * 1000);
+  });
+
+  it("a rate-limit pause ends and the sync writes again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { service, spy, now } = setup();
     await service.create("usr_admin", BASE);
-    expect(spy.count("insertEvent")).toBe(1);
+    spy.fail("getEvent", rate);
+    await service.sync({ system: true });
+    spy.heal();
+    now.iso = "2026-10-14T00:15:00.000Z";
+    expect((await service.sync({ system: true })).quotaPausedUntil).toBeUndefined();
+  });
+});
+
+describe("reads continue while paused", () => {
+  it("a meeting deleted in Google is still followed, and no invitation is written", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { service, spy, store, syncState } = setup();
+    const m = await service.create("usr_admin", BASE);
+    await service.sync({ system: true });
+    const row = store.meetings.get(m.id)!;
+    await spy.client.deleteEvent(row.calendarId, row.googleEventId); // deleted in Google
+    await syncState.pause(Date.parse("2026-10-14T00:00:00.000Z"), Date.parse("2026-10-14T06:00:00.000Z"));
+    spy.calls.length = 0;
+
+    const r = await service.sync({ system: true });
+
+    expect(r.quotaPausedUntil).toBe(Date.parse("2026-10-14T06:00:00.000Z"));
+    expect(store.meetings.has(m.id)).toBe(false);
+    expect(spy.calls.filter((c) => ["insertEvent", "patchEvent", "insertAcl", "deleteAcl"].includes(c))).toEqual([]);
+  });
+
+  it("a member who joined is not invited while paused, and is once the pause is over", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const users: ActiveUser[] = USERS.map((u) => ({ ...u, roleIds: [...u.roleIds] }));
+    users.push({ id: "usr_e", email: "e@dub.example", name: "e", roleIds: [] });
+    const spy = spied();
+    const now = { iso: "2026-10-14T00:00:00.000Z" };
+    const syncState = createInMemorySyncState();
+    const { service, store } = buildMeetings({ roster: fakeRoster({}, { role_dev: "開発" }, users), calendar: spy.client, syncState, now: () => now.iso });
+    const m = await service.create("usr_admin", BASE);
+    users[4]!.roleIds.push("role_dev");
+    await syncState.pause(Date.parse(now.iso), Date.parse("2026-10-14T06:00:00.000Z"));
+    spy.calls.length = 0;
+
+    await service.sync({ system: true });
+    expect(spy.count("patchEvent")).toBe(0);
+    expect(await store.listInvites(m.id)).toHaveLength(4);
+
+    now.iso = "2026-10-14T06:00:00.000Z";
+    await service.sync({ system: true });
+    expect(await store.listInvites(m.id)).toHaveLength(5);
+  });
+});
+
+describe("mock calendar quota trigger", () => {
+  const ev = (email: string) => ({
+    summary: "t", description: null, start: "2026-10-20T10:00:00.000Z", end: "2026-10-20T11:00:00.000Z",
+    timeZone: "Asia/Tokyo", recurrence: [], attendees: [{ email }],
+  });
+  it("fails insert and patch with a calendar quota error only when the trigger attendee is present", async () => {
+    const c = createMockCalendarClient();
+    await expect(c.insertEvent("cal", ev("a@example.com"))).resolves.toBeTruthy();
+    await expect(c.insertEvent("cal", ev(MOCK_QUOTA_TRIGGER_EMAIL))).rejects.toSatisfy(isCalendarQuota);
+    await expect(c.patchEvent("cal", "e1", { attendees: [{ email: MOCK_QUOTA_TRIGGER_EMAIL }] })).rejects.toMatchObject({ reason: "quotaExceeded" });
+    expect(c.state.writes).toHaveLength(1);
   });
 });
