@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { DubError } from "@dub/errors";
 import { GoogleQuotaError, isCalendarQuota, mapGoogleError } from "../src/drive-client";
-import { createMockCalendarClient } from "../src/calendar-mock-client";
+import { createMockCalendarClient, MOCK_QUOTA_TRIGGER_EMAIL } from "../src/calendar-mock-client";
 import { createGoogleCalendarClient, type CalendarClient } from "../src/google/calendar-client";
 import { createInMemorySyncState } from "../src/meeting-sync-state";
 import { QUOTA_PAUSE_MS, RATE_PAUSE_MS } from "../src/meetings-service";
@@ -401,5 +401,19 @@ describe("reads continue while paused", () => {
     now.iso = "2026-10-14T06:00:00.000Z";
     await service.sync({ system: true });
     expect(await store.listInvites(m.id)).toHaveLength(5);
+  });
+});
+
+describe("mock calendar quota trigger", () => {
+  const ev = (email: string) => ({
+    summary: "t", description: null, start: "2026-10-20T10:00:00.000Z", end: "2026-10-20T11:00:00.000Z",
+    timeZone: "Asia/Tokyo", recurrence: [], attendees: [{ email }],
+  });
+  it("fails insert and patch with a calendar quota error only when the trigger attendee is present", async () => {
+    const c = createMockCalendarClient();
+    await expect(c.insertEvent("cal", ev("a@example.com"))).resolves.toBeTruthy();
+    await expect(c.insertEvent("cal", ev(MOCK_QUOTA_TRIGGER_EMAIL))).rejects.toSatisfy(isCalendarQuota);
+    await expect(c.patchEvent("cal", "e1", { attendees: [{ email: MOCK_QUOTA_TRIGGER_EMAIL }] })).rejects.toMatchObject({ reason: "quotaExceeded" });
+    expect(c.state.writes).toHaveLength(1);
   });
 });
