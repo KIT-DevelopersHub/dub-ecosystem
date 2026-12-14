@@ -30,6 +30,8 @@ import { itemVisual, statusVisual } from "./taskVisuals";
 import styles from "./calendar.module.css";
 
 const ROW_PX = 22;
+/** 週・日表示の終日の欄に一度に見せる行数（3.5 で「まだ下にある」と分かる）。残りは欄の中でスクロール。 */
+const ALLDAY_MAX_LANES = 3.5;
 
 function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
@@ -226,36 +228,43 @@ export function TimeGrid({
               );
             })}
           </div>
+          {/* Capped: many long tasks (ガントの期間) must not push the time grid — and the meetings in it — off screen. */}
           <div
-            className={styles.tgAllDay}
-            style={{ gridTemplateColumns: cols, height: Math.max(1, laneCount) * ROW_PX + 6 }}
-            data-testid="calendar-allday"
+            className={styles.tgAllDayScroll}
+            style={{ maxHeight: ALLDAY_MAX_LANES * ROW_PX + 6 }}
+            data-testid="calendar-allday-scroll"
           >
-            {days.map((d) => (
-              <div
-                key={d}
-                className={styles.tgAllDayCell}
-                data-cal-slot="allday"
-                data-cal-day={d}
-                onClick={(e) => canCreate && onCreateAllDay(d, rectOf(e.currentTarget))}
-                aria-label={`${dayKeyOf(d)} 終日`}
-              />
-            ))}
-            {banners.map((b) => (
-              <ItemButton
-                key={b.item.task.id}
-                item={b.item}
-                onSelect={onSelectItem}
-                draggable
-                resizable={!b.clipEnd}
-                className={cx(b.clipStart && styles.barClipStart, b.clipEnd && styles.barClipEnd)}
-                style={{
-                  top: 2 + b.lane * ROW_PX,
-                  left: `calc(${(b.col / days.length) * 100}% + 2px)`,
-                  width: `calc(${(b.span / days.length) * 100}% - 6px)`,
-                }}
-              />
-            ))}
+            <div
+              className={styles.tgAllDay}
+              style={{ gridTemplateColumns: cols, height: Math.max(1, laneCount) * ROW_PX + 6 }}
+              data-testid="calendar-allday"
+            >
+              {days.map((d) => (
+                <div
+                  key={d}
+                  className={styles.tgAllDayCell}
+                  data-cal-slot="allday"
+                  data-cal-day={d}
+                  onClick={(e) => canCreate && onCreateAllDay(d, rectOf(e.currentTarget))}
+                  aria-label={`${dayKeyOf(d)} 終日`}
+                />
+              ))}
+              {banners.map((b) => (
+                <ItemButton
+                  key={b.item.task.id}
+                  item={b.item}
+                  onSelect={onSelectItem}
+                  draggable
+                  resizable={!b.clipEnd}
+                  className={cx(b.clipStart && styles.barClipStart, b.clipEnd && styles.barClipEnd)}
+                  style={{
+                    top: 2 + b.lane * ROW_PX,
+                    left: `calc(${(b.col / days.length) * 100}% + 2px)`,
+                    width: `calc(${(b.span / days.length) * 100}% - 6px)`,
+                  }}
+                />
+              ))}
+            </div>
           </div>
         </div>
       </div>
