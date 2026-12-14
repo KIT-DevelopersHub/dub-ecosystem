@@ -72,6 +72,11 @@ export const POLICY_TABLE = definePolicyTable({
   // 編集。ファイルは Drive共有 の Google アカウントで作り、置き場フォルダの共有と対象ロールへの role-grant に従う。
   "GET /meetings/teirei": appLevel("teirei", "view", "calendar:meetings_view"),
   "PUT /meetings/teirei/:meetingId/settings": appLevel("teirei", "edit", "calendar:meetings_view"),
+  // 当日 12:00 の Slack リマインド (設定の保存・試し送信は編集)。
+  "GET /meetings/teirei/:meetingId/reminder": appLevel("teirei", "view", "calendar:meetings_view"),
+  "PUT /meetings/teirei/:meetingId/reminder": appLevel("teirei", "edit", "calendar:meetings_view"),
+  "GET /meetings/teirei/:meetingId/reminder/preview": appLevel("teirei", "view", "calendar:meetings_view"),
+  "POST /meetings/teirei/:meetingId/reminder/test": appLevel("teirei", "edit", "calendar:meetings_view"),
   "POST /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),
   "PUT /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),
   "DELETE /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),

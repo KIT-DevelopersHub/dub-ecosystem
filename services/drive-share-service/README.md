@@ -198,3 +198,17 @@ to the system admin role only.
 4. Deploy order: member-service before drive-share-service (it binds `SVC_MEMBER`). The first
    deploy creates the `MeetingSyncDO` class (`[[migrations]] tag = "v1"`); the alarm starts on the
    first meeting write or `POST /meetings/sync`.
+
+### 定例 Meeting の当日 12:00 (JST) の Slack リマインド
+
+- 定例（繰り返しのミーティング）ごとに、当日の 12:00 (JST) に Slack の決まったチャンネルへ **1 件の投稿** (スレッドに分けず全文) を送る。
+  設定は `PUT /meetings/teirei/:meetingId/reminder`（`channelId` が要る。`message` を省くと既定の文面、`meetUrl` は予定に Meet が無い時の予備、
+  `numberBaseDate`/`numberBaseNo` は「第 N 回」の基準）。`GET …/reminder/preview?date=` で送る文を確かめ、`POST …/reminder/test`
+  `{channelId}` で指定のチャンネルに試し送信（回の記録は付かない）。
+- 文面の `{月} {日} {曜日} {回数} {開始} {終了} {Meet} {議事録} {スライド} {フォルダ}` は送る日に埋める。値が無い変数を含む行は消える。
+  Meet は定例の予定 (`meetUrl`) から取る。
+- 動かすのは `TeireiReminderDO`（cron ではなく DO のアラーム。毎日 12:00 JST）。設定を保存した時と `MeetingSyncDO` の毎時の周回が、アラームが
+  無い時だけ張り直す。一時的な失敗は定例が始まるまで 10 分おきにやり直し、直らない失敗（チャンネルが無い等）は同じ日にやり直さない。
+  二重投稿は `driveshare_teirei_reminder_log`（定例 × 日付）を投稿の前に取ることで防ぐ。
+- Slack には直接出ず、`SVC_CHAT` の `POST /internal/slack-post` に宛先と文を渡す（トークンは chat-service の `SLACK_BOT_TOKEN` だけ）。
+- 要るもの: D1 `driveshare/0008_teirei_reminders.sql`、`SVC_CHAT` binding、DO `TeireiReminderDO`（migration tag v2）。chat-service を先に deploy する。

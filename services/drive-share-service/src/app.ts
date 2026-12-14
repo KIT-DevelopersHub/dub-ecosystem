@@ -20,6 +20,7 @@ import type { AttendanceService } from "./attendance-service";
 import type { GoogleLinkService } from "./google-link";
 import type { RoleFollowService } from "./role-follow";
 import type { TeireiService } from "./teirei-service";
+import type { ReminderService } from "./teirei-reminder";
 import { identity } from "@dub/types";
 import { POLICY_TABLE } from "./policy-table";
 import type {
@@ -52,6 +53,10 @@ export interface AppDeps {
   roleFollow?: () => RoleFollowService;
   /** 定例 Meeting (/meetings/teirei): カレンダーの定例 × Drive の議事録・資料。Absent = those routes answer 503. */
   teirei?: () => TeireiService;
+  /** 定例 Meeting の当日 12:00 の Slack リマインド (/meetings/teirei/:id/reminder)。Absent = those routes answer 503. */
+  reminder?: () => Promise<ReminderService>;
+  /** 設定を保存したあと、TeireiReminderDO のアラームが張られているようにする。 */
+  kickReminder?: () => Promise<void>;
 }
 
 type Vars = PolicyGateVars;
@@ -209,6 +214,23 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   app.get("/meetings/teirei", async (c) => c.json(await teireiSvc().list()));
   app.put("/meetings/teirei/:meetingId/settings", async (c) =>
     c.json(await teireiSvc().updateSettings(c.req.param("meetingId"), await parseBody<unknown>(c), c.get("userId"))),
+  );
+  // 当日 12:00 (JST) の Slack リマインド: 設定の取得・保存、今日以降の回の文の確認、試し送信 (指定のチャンネルへ)。
+  const reminderSvc = async (): Promise<ReminderService> => {
+    if (!deps.reminder) throw errors.upstreamUnavailable("teirei-reminder");
+    return deps.reminder();
+  };
+  app.get("/meetings/teirei/:meetingId/reminder", async (c) => c.json(await (await reminderSvc()).view(c.req.param("meetingId"))));
+  app.put("/meetings/teirei/:meetingId/reminder", async (c) => {
+    const view = await (await reminderSvc()).put(c.req.param("meetingId"), await parseBody<unknown>(c), c.get("userId"));
+    await deps.kickReminder?.().catch(() => undefined);
+    return c.json(view);
+  });
+  app.get("/meetings/teirei/:meetingId/reminder/preview", async (c) =>
+    c.json(await (await reminderSvc()).preview(c.req.param("meetingId"), c.req.query("date") || undefined)),
+  );
+  app.post("/meetings/teirei/:meetingId/reminder/test", async (c) =>
+    c.json(await (await reminderSvc()).testSend(c.req.param("meetingId"), await parseBody<unknown>(c))),
   );
   app.post("/meetings/teirei/:meetingId/docs/:date/:kind", async (c) =>
     c.json(await teireiSvc().create(c.req.param("meetingId"), c.req.param("date"), c.req.param("kind"), await parseBody<unknown>(c), c.get("userId")), 201),

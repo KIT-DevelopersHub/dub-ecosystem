@@ -19,6 +19,7 @@ import type { DurableObjectState } from "@cloudflare/workers-types";
 import { newRequestId } from "@dub/http";
 import { createStorageSyncState, type MeetingSyncState } from "./meeting-sync-state";
 import { buildMeetingsService, runScheduledMeetIngest, runScheduledRoleShareSync } from "./meetings-wiring";
+import { kickReminder } from "./teirei-reminder-wiring";
 import type { SyncResult } from "./meetings-service";
 import type { RoleSyncResume } from "./role-grants-service";
 import type { Env } from "./env";
@@ -116,6 +117,9 @@ export class MeetingSyncDO {
       await this.roleShares();
       return;
     }
+    // The 定例 reminder's own alarm (TeireiReminderDO) is only re-armed when none is pending: this hourly
+    // loop is its safety net, so a lost alarm cannot silently stop the reminders.
+    await kickReminder(this.env).catch((err) => console.warn(JSON.stringify({ service: "drive-share-service", event: "teirei_reminder_kick_failed", message: err instanceof Error ? err.message : String(err) })));
     // The ingest follows each sync a minute later.
     await this.state.storage.put(PHASE_KEY, "ingest");
     await this.state.storage.setAlarm(Date.now() + INGEST_AFTER_SYNC_MS);

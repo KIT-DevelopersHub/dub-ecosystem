@@ -264,3 +264,37 @@ CREATE TABLE driveshare_teirei_settings (
 );
 `.trim(),
 };
+
+// Physical twin: infra/d1/migrations/driveshare/0008_teirei_reminders.sql (lockstep test).
+// 定例 Meeting: 当日 12:00 (JST) の Slack リマインドの設定と、回ごとの送った記録 (二重投稿を防ぐ)。
+export const DRIVESHARE_TEIREI_REMINDERS_MIGRATION: Migration = {
+  namespace: "driveshare",
+  id: "0008_teirei_reminders",
+  up: `
+CREATE TABLE driveshare_teirei_reminders (
+  org_id           TEXT NOT NULL,
+  meeting_id       TEXT NOT NULL PRIMARY KEY,
+  enabled          INTEGER NOT NULL,
+  channel_id       TEXT NOT NULL,
+  channel_name     TEXT,
+  sender_name      TEXT,
+  message          TEXT,
+  meet_url         TEXT,
+  number_base_date TEXT,
+  number_base_no   INTEGER,
+  updated_by       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+CREATE TABLE driveshare_teirei_reminder_log (
+  org_id     TEXT NOT NULL,
+  meeting_id TEXT NOT NULL,
+  date       TEXT NOT NULL,
+  state      TEXT NOT NULL CHECK (state IN ('sending','sent','failed')),
+  slack_ts   TEXT,
+  error_code TEXT,
+  claimed_at TEXT NOT NULL,
+  sent_at    TEXT,
+  PRIMARY KEY (meeting_id, date)
+);
+`.trim(),
+};

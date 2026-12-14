@@ -95,7 +95,7 @@ function allowedRoutes(keys: identity.PermissionKey[]): string[] {
 // roles can reach this", which a matrix test should show rather than hide.
 const PUBLIC_ROUTES = ["GET /health"];
 // Reachable by ANY role: INTERNAL is a different axis from permissions entirely.
-const INTERNAL_ROUTES = ["POST /internal/events-async", "POST /internal/system-messages"];
+const INTERNAL_ROUTES = ["POST /internal/events-async", "POST /internal/slack-post", "POST /internal/system-messages"];
 
 // チャット = 閲覧. Note POST /chat/channels/:id/read is here: it writes only the CALLER's own
 // read state, so a 閲覧 role must be able to clear its own unread badge.

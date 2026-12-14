@@ -22,8 +22,14 @@ export interface Env {
   // Optional: absent => everyone is invited at their Dub login address.
   SVC_MEMBER?: Fetcher;
 
+  // chat-service POST /internal/slack-post (定例 Meeting の当日リマインドを Slack に 1 件投稿する)。
+  // Optional: absent => the reminder cannot post (the alarm logs and retries; nothing else is affected).
+  SVC_CHAT?: Fetcher;
+
   // ---- Durable Object (カレンダー > ミーティング hourly invitation sync; alarm, not a cron) ----
   MEETING_SYNC?: DurableObjectNamespace;
+  // 定例 Meeting の当日 12:00 (JST) リマインドのアラーム (cron ではない)。Absent => no reminder posts.
+  TEIREI_REMINDER?: DurableObjectNamespace;
 
   // ---- Secrets (Hackit shared-Gmail OAuth; never logged) ----
   // A personal Gmail cannot use a service account / domain-wide delegation, so the

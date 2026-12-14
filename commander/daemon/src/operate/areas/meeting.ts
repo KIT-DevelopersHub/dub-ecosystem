@@ -154,6 +154,11 @@ export const MEETING: AreaSpec = {
     { service: SHARE, route: "POST /meetings/teirei/:meetingId/docs/:date/:kind" },
     { service: SHARE, route: "PUT /meetings/teirei/:meetingId/docs/:date/:kind" },
     { service: SHARE, route: "DELETE /meetings/teirei/:meetingId/docs/:date/:kind" },
+    // 当日 12:00 の Slack リマインド。test は Slack に実投稿するので、Commander から叩かせるかは後で決める。
+    { service: SHARE, route: "GET /meetings/teirei/:meetingId/reminder" },
+    { service: SHARE, route: "PUT /meetings/teirei/:meetingId/reminder" },
+    { service: SHARE, route: "GET /meetings/teirei/:meetingId/reminder/preview" },
+    { service: SHARE, route: "POST /meetings/teirei/:meetingId/reminder/test" },
     { service: SHARE, route: "GET /meetings/attendance" },
     { service: SHARE, route: "PUT /meetings/:id/attendance/:date/:userId" },
     { service: SHARE, route: "POST /meetings/attendance/ingest" },

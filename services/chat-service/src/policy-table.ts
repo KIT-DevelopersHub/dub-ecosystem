@@ -46,6 +46,8 @@ export const POLICY_TABLE = definePolicyTable({
   "POST /internal/system-messages": INTERNAL,
   // freeq-drain -> chat domain events (evt.chat: identity.user.activated -> times channel, #850).
   "POST /internal/events-async": INTERNAL,
+  // drive-share-service -> a fixed text posted to one Slack channel (定例 Meeting reminder).
+  "POST /internal/slack-post": INTERNAL,
 
   // ---- reads: チャット = 閲覧 (`app:chat:view`) ----
   // Each of these is additionally narrowed to the caller's readable channels IN THE HANDLER
