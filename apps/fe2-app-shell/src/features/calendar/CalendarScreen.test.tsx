@@ -181,6 +181,18 @@ describe("CalendarScreen", () => {
     expect(screen.getByTestId("calendar-filter-kind:event")).toBeChecked();
   });
 
+  it("caps the 終日 lane so many long tasks cannot push the timed meetings off screen", async () => {
+    const long = Array.from({ length: 12 }, (_, i) =>
+      mk(`long${i}`, { title: `長い期間 ${i}`, startAt: "2026-10-01T00:00:00.000Z", dueAt: "2026-10-31T00:00:00.000Z" }),
+    );
+    renderScreen(memoryApi([...long, mk("meeting", { title: "全体定例", startAt: local(20).toISOString(), dueAt: local(21).toISOString() })]));
+    expect(await screen.findByTestId("calendar-item-meeting")).toHaveTextContent("全体定例");
+    const lane = screen.getByTestId("calendar-allday-scroll");
+    // 3.5 rows of 22px + 6px; the 12 bars scroll inside it instead of growing the header.
+    expect(lane).toHaveStyle({ maxHeight: "83px" });
+    expect(within(lane).getByTestId("calendar-allday")).toHaveStyle({ height: `${12 * 22 + 6}px` });
+  });
+
   it("opens on the week view with today's header and the week's 予定", async () => {
     renderScreen(
       memoryApi([

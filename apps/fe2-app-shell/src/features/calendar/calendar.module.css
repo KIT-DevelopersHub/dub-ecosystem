@@ -298,6 +298,10 @@
 .tgDateNum:hover { background: var(--dub-color-surface-sunken); }
 .tgTodayHead .tgWeekday { color: var(--gcal-blue); }
 .tgTodayHead .tgDateNum, .tgTodayHead .tgDateNum:hover { background: var(--gcal-blue); color: #fff; }
+.tgAllDayScroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .tgAllDay {
   position: relative;
   min-height: 24px;
