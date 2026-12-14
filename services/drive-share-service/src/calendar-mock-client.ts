@@ -54,7 +54,7 @@ export function createMockCalendarClient(state: MockCalendarState = createMockCa
     htmlLink: `https://calendar.google.com/calendar/event?eid=${encodeURIComponent(`${e.id} ${calendarId}`)}`,
     meetUrl: e.meetUrl,
     attendees: e.attendees.map((a) => ({ ...a })),
-    ...(e.start ? { summary: e.summary, description: e.description, start: e.start, end: e.end, recurrence: [...e.recurrence] } : {}),
+    ...(e.start ? { summary: e.summary, description: e.description, location: e.location ?? null, start: e.start, end: e.end, recurrence: [...e.recurrence] } : {}),
   });
   const blank = (eventId: string) => ({
     summary: "", description: null, start: "", end: "", timeZone: "Asia/Tokyo", recurrence: [], attendees: [],

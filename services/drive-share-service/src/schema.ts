@@ -264,3 +264,13 @@ CREATE TABLE driveshare_teirei_settings (
 );
 `.trim(),
 };
+
+// Physical twin: infra/d1/migrations/driveshare/0008_meeting_location.sql (lockstep test).
+// カレンダー > ミーティング: 場所.
+export const DRIVESHARE_MEETING_LOCATION_MIGRATION: Migration = {
+  namespace: "driveshare",
+  id: "0008_meeting_location",
+  up: `
+ALTER TABLE driveshare_meetings ADD COLUMN location TEXT;
+`.trim(),
+};

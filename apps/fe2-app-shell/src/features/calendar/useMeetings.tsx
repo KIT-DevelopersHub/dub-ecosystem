@@ -146,6 +146,7 @@ export function useMeetingMutations(
           id: `tmp_${Date.now().toString(36)}`,
           title: body.title,
           description: body.description ?? null,
+          location: body.location ?? null,
           ...(describe(body) ?? { targetId: body.targetId ?? "", targetName: "", targets: [] }),
           startsAt: body.startsAt,
           durationMinutes: body.durationMinutes,

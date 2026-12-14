@@ -46,6 +46,8 @@ export interface CalendarEventInput {
   id?: string;
   summary: string;
   description: string | null;
+  /** 場所. Absent = leave as is; null = clear. */
+  location?: string | null;
   /** RFC 3339 (UTC ISO is fine; the zone below drives recurrence expansion). */
   start: string;
   end: string;
@@ -63,6 +65,7 @@ export interface CalendarEvent {
   /** Event fields as Google holds them now (absent = unknown); reconcile mirrors edits made there. */
   summary?: string;
   description?: string | null;
+  location?: string | null;
   /** UTC ISO; absent for an all-day event. */
   start?: string;
   end?: string;
@@ -100,6 +103,7 @@ interface GoogleEvent {
   id?: string;
   summary?: string;
   description?: string;
+  location?: string;
   start?: { dateTime?: string };
   end?: { dateTime?: string };
   recurrence?: string[];
@@ -123,6 +127,7 @@ export function mapEvent(e: GoogleEvent): CalendarEvent {
     attendees: (e.attendees ?? []).filter((a) => typeof a.email === "string"),
     summary: e.summary ?? "",
     description: e.description?.trim() ? e.description.trim() : null,
+    location: e.location?.trim() ? e.location.trim() : null,
     recurrence: e.recurrence ?? [],
   };
   const start = isoOf(e.start?.dateTime);
@@ -137,6 +142,7 @@ function eventBody(p: Partial<CalendarEventInput>): Record<string, unknown> {
   if (p.id !== undefined) body.id = p.id;
   if (p.summary !== undefined) body.summary = p.summary;
   if (p.description !== undefined) body.description = p.description ?? "";
+  if (p.location !== undefined) body.location = p.location ?? "";
   if (p.start !== undefined) body.start = { dateTime: p.start, timeZone: p.timeZone };
   if (p.end !== undefined) body.end = { dateTime: p.end, timeZone: p.timeZone };
   if (p.recurrence !== undefined) body.recurrence = p.recurrence;

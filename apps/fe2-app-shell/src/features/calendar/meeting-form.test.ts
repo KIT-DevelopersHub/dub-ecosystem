@@ -5,6 +5,7 @@ import {
   isMeetingTargetVisible,
   meetingFormForTab,
   meetingFormFromDraft,
+  meetingPausedText,
   parseMeetingTargetChoices,
   toMeetingRequest,
   validateMeetingForm,
@@ -23,6 +24,7 @@ const valid: MeetingFormValues = {
   recurrence: "weekly",
   until: "",
   description: "",
+  location: "",
   trackAttendance: false,
 };
 
@@ -47,6 +49,7 @@ describe("toMeetingRequest", () => {
     expect(toMeetingRequest(valid)).toEqual({
       title: "全体定例",
       description: null,
+      location: null,
       targets: [{ kind: "all", id: "all" }],
       targetId: "all",
       startsAt: "2026-10-19T12:00:00.000Z",
@@ -178,5 +181,27 @@ describe("isMeetingVisible / chip values", () => {
   it("round-trips a chip value", () => {
     expect(targetFromValue(targetValue({ kind: "person", id: "usr:a@b" }))).toEqual({ kind: "person", id: "usr:a@b" });
     expect(targetFromValue("team:x")).toBeNull();
+  });
+});
+
+describe("location (場所)", () => {
+  it("is optional, trimmed into the request, and null when empty (so an edit clears it)", () => {
+    expect(validateMeetingForm({ ...valid, location: "" })).toEqual({});
+    expect(toMeetingRequest({ ...valid, location: "  渋谷オフィス 3F " }).location).toBe("渋谷オフィス 3F");
+    expect(toMeetingRequest({ ...valid, location: "   " }).location).toBeNull();
+  });
+  it("rejects more than 500 characters", () => {
+    expect(validateMeetingForm({ ...valid, location: "あ".repeat(501) }).location).toBeDefined();
+    expect(validateMeetingForm({ ...valid, location: "あ".repeat(500) }).location).toBeUndefined();
+  });
+  it("an existing meeting fills the form (null reads as empty)", () => {
+    expect(emptyMeetingForm().location).toBe("");
+  });
+});
+
+describe("meetingPausedText", () => {
+  it("names the JST time the pause ends", () => {
+    // 2026-10-14T09:30Z = 10/14 18:30 JST
+    expect(meetingPausedText("2026-10-14T09:30:00.000Z")).toContain("10/14 18:30（日本時間）まで");
   });
 });

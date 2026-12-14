@@ -128,6 +128,19 @@ describe("カレンダー > ミーティング permissions", () => {
     expect(screen.queryByTestId("calendar-meeting-detail-delete")).not.toBeInTheDocument();
   });
 
+  it("a Google usage limit pause is shown in the sidebar; a past one is not", async () => {
+    const account = { email: "hackit.dub@gmail.com", calendarReady: true };
+    const future = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    const paused = fakeApi({ listMeetings: vi.fn(async () => ({ items: [mtg({})], account, sync: { pausedUntil: future } })) });
+    const first = render(wrap(<CalendarScreen />, paused, EDIT));
+    expect(await screen.findByTestId("calendar-meetings-paused")).toHaveTextContent("ミーティングの作成・変更・削除");
+    first.unmount();
+    const over = fakeApi({ listMeetings: vi.fn(async () => ({ items: [mtg({})], account, sync: { pausedUntil: new Date(Date.now() - 1000).toISOString() } })) });
+    render(wrap(<CalendarScreen />, over, EDIT));
+    await screen.findByTestId("calendar-meeting-filter");
+    expect(screen.queryByTestId("calendar-meetings-paused")).not.toBeInTheDocument();
+  });
+
   it("the detail lists invitees with their Google Calendar answers for the clicked occurrence", async () => {
     const api = fakeApi({
       listMeetingAttendees: vi.fn(async () => ({
@@ -297,6 +310,7 @@ describe("定例ミーティングを設定", () => {
     expect(api.createMeeting).toHaveBeenCalledWith({
       title: "統括定例",
       description: null,
+      location: null,
       targets: [{ kind: "role", id: "role_lead" }],
       targetId: "role_lead",
       startsAt: new Date(Date.UTC(y, m - 1, d, 12 - 9, 0)).toISOString(),
@@ -556,6 +570,7 @@ describe("ミーティングの入口を1つに (#884)", () => {
     expect(api.createMeeting).toHaveBeenCalledWith({
       title: "全体定例",
       description: "議題",
+      location: null,
       targets: [{ kind: "all", id: "all" }],
       targetId: "all",
       startsAt: "2026-12-03T12:00:00.000Z",

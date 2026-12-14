@@ -11,8 +11,9 @@ function canFrom(perms: PermissionKey[]): (p: PermissionKey) => boolean {
 }
 
 describe("releaseGate", () => {
-  it("publishes only メール (mail) to general members as of 2026-08-14", () => {
-    expect([...PUBLISHED_APPS]).toEqual(["mail"]);
+  it("publishes only メール (mail) and 定例 Meeting (teirei) to general members", () => {
+    expect([...PUBLISHED_APPS]).toEqual(["mail", "teirei"]);
+    expect(isAppPublished("teirei")).toBe(true);
     expect(isAppPublished("mail")).toBe(true);
     expect(isAppPublished("events")).toBe(false);
     expect(isAppPublished("admin")).toBe(false);

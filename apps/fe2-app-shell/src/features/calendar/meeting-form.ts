@@ -5,6 +5,7 @@ import { jstParts, jstToUtcIso } from "./meeting-occurrences";
 
 export const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120] as const;
 export const TITLE_MAX = 100;
+export const LOCATION_MAX = 500;
 
 export interface MeetingFormValues {
   title: string;
@@ -19,6 +20,8 @@ export interface MeetingFormValues {
   /** "YYYY-MM-DD" JST or "" (no end). Ignored unless recurring. */
   until: string;
   description: string;
+  /** 場所 (会議室・住所・URL など)。空欄 = 設定しない。 */
+  location: string;
   /** 定例として出席を取る (Dub から参加した人を記録し、人事で確認できる)。 */
   trackAttendance: boolean;
 }
@@ -43,6 +46,7 @@ export function emptyMeetingForm(now: Date = new Date()): MeetingFormValues {
     recurrence: "weekly",
     until: "",
     description: "",
+    location: "",
     trackAttendance: false,
   };
 }
@@ -91,6 +95,7 @@ export function meetingToForm(m: meeting.Meeting): MeetingFormValues {
     recurrence: m.recurrence,
     until: m.until ?? "",
     description: m.description ?? "",
+    location: m.location ?? "",
     trackAttendance: m.trackAttendance,
   };
 }
@@ -103,6 +108,7 @@ export function validateMeetingForm(v: MeetingFormValues): MeetingFormErrors {
   const title = v.title.trim();
   if (!title) e.title = "タイトルを入力してください";
   else if (title.length > TITLE_MAX) e.title = `タイトルは${TITLE_MAX}文字以内で入力してください`;
+  if (v.location.trim().length > LOCATION_MAX) e.location = `場所は${LOCATION_MAX}文字以内で入力してください`;
   if (v.targets.length === 0) e.targets = "対象を1つ以上追加してください";
   else if (v.targets.length > meeting.MEETING_TARGETS_MAX) e.targets = `対象は${meeting.MEETING_TARGETS_MAX}件までです`;
   if (!DATE_RE.test(v.date)) e.date = "日付を選んでください";
@@ -118,9 +124,12 @@ export function validateMeetingForm(v: MeetingFormValues): MeetingFormErrors {
 /** The request body for a valid form (startsAt = UTC ISO of the JST date + time). */
 export function toMeetingRequest(v: MeetingFormValues): meeting.CreateMeetingRequest {
   const description = v.description.trim();
+  const location = v.location.trim();
   return {
     title: v.title.trim(),
     description: description ? description : null,
+    // Always sent (null clears it): an edit that empties the field must clear it in Google too.
+    location: location ? location : null,
     targets: v.targets,
     // Also the legacy single target, so a server from before 複数の対象 still takes the request.
     ...(meeting.calendarTargetOf(v.targets) !== meeting.PEOPLE_CALENDAR_TARGET_ID ? { targetId: meeting.calendarTargetOf(v.targets) } : {}),
@@ -130,6 +139,13 @@ export function toMeetingRequest(v: MeetingFormValues): meeting.CreateMeetingReq
     until: v.recurrence !== "none" && v.until ? v.until : null,
     trackAttendance: v.trackAttendance,
   };
+}
+
+/** The banner text while a Google usage limit holds the meeting writes (until = ISO). */
+export function meetingPausedText(untilIso: string): string {
+  const p = jstParts(untilIso);
+  const when = p ? `${Number(p.date.slice(5, 7))}/${Number(p.date.slice(8, 10))} ${p.time}` : "しばらく";
+  return `Google カレンダーの利用上限のため、${when}（日本時間）までミーティングの作成・変更・削除・参加者の再同期を止めています。時間をおいてからやり直してください（予定の表示と参加は今までどおりです）。`;
 }
 
 // ── 表示するカレンダー filter ────────────────────────────────────────────────

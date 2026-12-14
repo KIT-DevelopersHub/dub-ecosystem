@@ -123,11 +123,13 @@ describe("HTTP /meetings/teirei", () => {
     expect(created.status).toBe(201);
   });
 
-  it("is read-only at 閲覧 and closed without the calendar key", async () => {
+  it("is read-only at 閲覧; the calendar key is no longer needed (見るのは全メンバー)", async () => {
     const viewer = await app(["app:teirei:view", "calendar:meetings_view"]);
     expect((await viewer.request("/meetings/teirei", { headers: H })).status).toBe(200);
     expect((await viewer.request("/meetings/teirei/x/docs/2026-11-30/minutes", { method: "POST", headers: H, body: "{}" })).status).toBe(403);
-    const noCal = await app(["app:teirei:view", "app:teirei:edit"]);
-    expect((await noCal.request("/meetings/teirei", { headers: H })).status).toBe(403);
+    const onlyView = await app(["app:teirei:view"]);
+    expect((await onlyView.request("/meetings/teirei", { headers: H })).status).toBe(200);
+    const none = await app(["calendar:meetings_view"]);
+    expect((await none.request("/meetings/teirei", { headers: H })).status).toBe(403);
   });
 });

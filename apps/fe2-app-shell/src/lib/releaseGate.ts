@@ -19,9 +19,10 @@ import type { FeatureModuleId } from "../modules/types.tsx";
 
 type PermissionKey = identity.PermissionKey;
 
-/** Apps published to general members as of 2026-08-14. Only メール (mail) is live;
- *  everything else is admin/dev-only (hidden from members) until announced. */
-export const PUBLISHED_APPS: ReadonlySet<FeatureModuleId> = new Set<FeatureModuleId>(["mail"]);
+/** Apps published to general members: メール (mail, 2026-08-14) and 定例 Meeting (teirei, 全メンバーが見る:
+ *  編集は統括・Organizer・Lead だけ — identity 0044). Everything else is admin/dev-only (hidden from
+ *  members) until announced. */
+export const PUBLISHED_APPS: ReadonlySet<FeatureModuleId> = new Set<FeatureModuleId>(["mail", "teirei"]);
 
 /** True when the app is published to general members. An unknown/undefined appId
  *  defaults to published so bare test fixtures (nav entries without an appId) are
