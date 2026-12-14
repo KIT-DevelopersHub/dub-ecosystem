@@ -277,15 +277,42 @@ export function createGoogleCalendarClient(deps: { token: TokenProvider; fetchIm
       const code = meetingCodeOf(meetUrl);
       if (!code) return false;
       // A meeting code is an alias of the space; patch needs its real name ("spaces/…").
-      const space = await readJson<{ name?: string; config?: { accessType?: string } }>(
+      const space = await readJson<{ name?: string; config?: { accessType?: string; artifactConfig?: { transcriptionConfig?: { autoTranscriptionGeneration?: string }; smartNotesConfig?: { autoSmartNotesGeneration?: string } } } }>(
         await call(`${MEET_BASE}/spaces/${encodeURIComponent(code)}`, { method: "GET" }),
         { api: "meet", operation: "spaces.get" },
       );
-      if (space.config?.accessType === "OPEN") return true;
-      if (!space.name || !/^spaces\/[\w-]+$/.test(space.name)) throw errors.upstreamUnavailable("google:meet");
-      const url = new URL(`${MEET_BASE}/${space.name}`);
-      url.searchParams.set("updateMask", "config.accessType");
-      await readJson(await call(url.toString(), { method: "PATCH", body: JSON.stringify({ config: { accessType: "OPEN" } }) }), { api: "meet", operation: "spaces.patch" });
+      if (!space.name || !/^spaces\/[\w-]+$/.test(space.name)) {
+        if (space.config?.accessType === "OPEN") return true;
+        throw errors.upstreamUnavailable("google:meet");
+      }
+      const patchSpace = async (mask: string, config: unknown): Promise<void> => {
+        const url = new URL(`${MEET_BASE}/${space.name}`);
+        url.searchParams.set("updateMask", mask);
+        await readJson(await call(url.toString(), { method: "PATCH", body: JSON.stringify({ config }) }), { api: "meet", operation: "spaces.patch" });
+      };
+      if (space.config?.accessType !== "OPEN") await patchSpace("config.accessType", { accessType: "OPEN" });
+      // Auto transcript / smart notes: best effort. Google refuses when the account has no licence
+      // for it; the room is already open, so only warn and go on (recording is never turned on).
+      const art = space.config?.artifactConfig;
+      const wantT = art?.transcriptionConfig?.autoTranscriptionGeneration !== "ON";
+      const wantN = art?.smartNotesConfig?.autoSmartNotesGeneration !== "ON";
+      if (!wantT && !wantN) return true;
+      const T = "config.artifactConfig.transcriptionConfig.autoTranscriptionGeneration";
+      const N = "config.artifactConfig.smartNotesConfig.autoSmartNotesGeneration";
+      const tCfg = { transcriptionConfig: { autoTranscriptionGeneration: "ON" } };
+      const nCfg = { smartNotesConfig: { autoSmartNotesGeneration: "ON" } };
+      const attempts: Array<{ mask: string; artifactConfig: Record<string, unknown> }> = [];
+      if (wantT && wantN) attempts.push({ mask: `${T},${N}`, artifactConfig: { ...tCfg, ...nCfg } });
+      if (wantT) attempts.push({ mask: T, artifactConfig: tCfg });
+      if (!wantT && wantN) attempts.push({ mask: N, artifactConfig: nCfg });
+      for (const at of attempts) {
+        try {
+          await patchSpace(at.mask, { artifactConfig: at.artifactConfig });
+          break;
+        } catch (err) {
+          console.warn(JSON.stringify({ service: "drive-share-service", event: "meet_artifact_config_failed", mask: at.mask, message: err instanceof Error ? err.message : String(err) }));
+        }
+      }
       return true;
     },
   };

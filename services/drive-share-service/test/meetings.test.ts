@@ -248,7 +248,7 @@ describe("Meet open to anyone with the link", () => {
     const fetchImpl = (async (input: string, init?: RequestInit) => {
       calls.push({ url: String(input), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
       const u = new URL(String(input));
-      if (u.pathname === "/v2/spaces/abc-defg-hij") return Response.json({ name: "spaces/jQCFfuBOdN5z", config: { accessType } });
+      if (u.pathname === "/v2/spaces/abc-defg-hij") return Response.json({ name: "spaces/jQCFfuBOdN5z", config: { accessType, artifactConfig: { transcriptionConfig: { autoTranscriptionGeneration: "ON" }, smartNotesConfig: { autoSmartNotesGeneration: "ON" } } } });
       if (u.pathname === "/v2/spaces/jQCFfuBOdN5z") return Response.json({ name: "spaces/jQCFfuBOdN5z", config: { accessType: "OPEN" } });
       return new Response("{}", { status: 404 });
     }) as unknown as typeof fetch;

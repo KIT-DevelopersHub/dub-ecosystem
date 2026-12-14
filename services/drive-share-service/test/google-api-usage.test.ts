@@ -11,7 +11,7 @@ describe("Google call counting", () => {
   it("attributes Calendar and Meet calls to their own API", async () => {
     const recordCall = vi.fn(async () => {});
     const fetchImpl = vi.fn(async (url: string | URL | Request) =>
-      String(url).includes("/spaces/") ? json({ name: "spaces/x", config: { accessType: "OPEN" } }) : json({ id: "c" }),
+      String(url).includes("/spaces/") ? json({ name: "spaces/x", config: { accessType: "OPEN", artifactConfig: { transcriptionConfig: { autoTranscriptionGeneration: "ON" }, smartNotesConfig: { autoSmartNotesGeneration: "ON" } } } }) : json({ id: "c" }),
     ) as unknown as typeof fetch;
     const cal = createGoogleCalendarClient({ token: token as never, fetchImpl, recordCall });
     await cal.createCalendar("x", "Asia/Tokyo");
