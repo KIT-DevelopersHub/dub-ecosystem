@@ -153,12 +153,14 @@ const ATTENDANCE_WRITE = [
   "PUT /meetings/attendance/links/:googleUserId",
   "PUT /meetings/attendance/settings",
 ];
-const TEIREI_READ = ["GET /meetings/teirei"];
+const TEIREI_READ = ["GET /meetings/teirei", "GET /meetings/teirei/:meetingId/reminder", "GET /meetings/teirei/:meetingId/reminder/preview"];
 const TEIREI_WRITE = [
   "DELETE /meetings/teirei/:meetingId/docs/:date/:kind",
   "POST /meetings/teirei/:meetingId/docs/:date/:kind",
   "PUT /meetings/teirei/:meetingId/docs/:date/:kind",
   "PUT /meetings/teirei/:meetingId/settings",
+  "POST /meetings/teirei/:meetingId/reminder/test",
+  "PUT /meetings/teirei/:meetingId/reminder",
 ];
 // Not reachable by ANY role: INTERNAL is a different axis from permissions entirely.
 const INTERNAL_ROUTES = ["GET /internal/health", "POST /internal/role-membership", "POST /internal/role-membership-async"];

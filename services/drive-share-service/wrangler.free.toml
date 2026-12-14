@@ -36,6 +36,10 @@ service = "dub-identity-roster"   # POST /authz/check (drive:read / drive:write)
 binding = "SVC_MEMBER"
 service = "dub-member-service"   # POST /members/internal/google-emails (名簿 Gmail = ミーティングの招待先)
 
+[[services]]
+binding = "SVC_CHAT"
+service = "dub-chat-service"   # POST /internal/slack-post (定例 Meeting の当日 12:00 リマインドを Slack に投稿。トークンは chat-service だけが持つ)
+
 # --- Durable Object: カレンダー > ミーティング hourly invitation sync (ALARM, not a Cron Trigger —
 #     the Workers Free plan's 5-cron account cap is full). Kicked by every meeting write and
 #     POST /meetings/sync, then self-reschedules hourly. SQLite-backed = available on the FREE plan.
@@ -43,9 +47,18 @@ service = "dub-member-service"   # POST /members/internal/google-emails (名簿 
 name = "MEETING_SYNC"
 class_name = "MeetingSyncDO"
 
+# 定例 Meeting の当日 12:00 (JST) リマインド: 毎日 12:00 (JST) のアラーム (cron ではない — 上と同じ理由)。
+[[durable_objects.bindings]]
+name = "TEIREI_REMINDER"
+class_name = "TeireiReminderDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["MeetingSyncDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TeireiReminderDO"]
 
 [vars]
 DUB_DEFAULT_ORG_ID = "org_devhub"

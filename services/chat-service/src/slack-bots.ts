@@ -167,6 +167,27 @@ export class SlackBots {
     if ((res.meta?.changes ?? 0) === 0) throw errors.notFound("slack_bot", id);
   }
 
+  /**
+   * ほかのサービス (drive-share-service の定例リマインドなど) が決まった文を 1 件投稿する。ボットの行は使わない。
+   * 公開チャンネルは参加してから 1 回だけ送り直す。Slack の失敗は ok:false で返す (トークンの値は決して返さない)。
+   */
+  async postPlain(channelId: string, text: string, username?: string): Promise<{ ok: true; ts: string } | { ok: false; error: { code: string; message: string } }> {
+    const slack = this.requireSlack();
+    const post = () => slack.postMessage(channelId, text, username ? { username } : {});
+    try {
+      try {
+        return { ok: true, ts: (await post()).ts };
+      } catch (err) {
+        if (!(err instanceof SlackApiError) || err.slackError !== "not_in_channel" || channelId.startsWith("G")) throw err;
+        await slack.joinChannel(channelId);
+        return { ok: true, ts: (await post()).ts };
+      }
+    } catch (err) {
+      if (!(err instanceof SlackApiError)) throw err;
+      return { ok: false, error: { code: err.slackError, message: slackBot.slackBotErrorMessage(err.slackError) } };
+    }
+  }
+
   /** 今送る。Slack の失敗は ok:false で返し、行に残す (トークンの値は決して返さない)。 */
   async send(eventId: string, id: string, requestId: string, userId: string): Promise<slackBot.SendSlackBotResponse> {
     const slack = this.requireSlack();

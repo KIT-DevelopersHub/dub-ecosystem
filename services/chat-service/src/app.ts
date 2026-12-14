@@ -114,6 +114,19 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return c.json(created, 201);
   });
 
+  // drive-share-service -> 定例 Meeting の当日リマインドなど、決まった文を Slack に 1 件投稿する
+  // (SVC_CHAT 経由。LMB ボットのトークンはここだけが持つ)。Slack の失敗は 200 + ok:false。
+  app.post("/internal/slack-post", async (c) => {
+    if (!deps.slackBots) throw errors.preconditionFailed("slack_bot_not_configured");
+    const b = await readJson<{ channelId?: unknown; text?: unknown; username?: unknown }>(c);
+    const channelId = typeof b?.channelId === "string" ? b.channelId.trim() : "";
+    const text = typeof b?.text === "string" ? b.text : "";
+    if (!/^[CG][A-Z0-9]{6,}$/.test(channelId)) throw errors.validationFailed([{ field: "channelId", reason: "invalid" }]);
+    if (text.trim().length === 0 || text.length > 20_000) throw errors.validationFailed([{ field: "text", reason: "invalid" }]);
+    const username = typeof b?.username === "string" && b.username.trim() ? b.username.trim().slice(0, 80) : undefined;
+    return c.json(await deps.slackBots.postPlain(channelId, text, username));
+  });
+
   // freeq-drain -> chat domain events (evt.chat). identity.user.activated creates the member's
   // times channel in Dub chat (#850). 2xx = ack; a thrown 5xx = the drain retries with backoff.
   // A name that cannot be allocated (409) is acked and logged: retrying cannot fix it, and the

@@ -127,11 +127,15 @@ deploy drive-proxy     services/drive-proxy/wrangler.free.toml
 # that does not exist yet fails the deploy (CF 10143). It also binds mail-gateway (SVC_MAIL, スポンサーの
 # メール連携) — a mutual pair; mail-gateway already exists in prod/staging, so the order above still holds.
 deploy member-service  services/member-service/wrangler.free.toml
-# drive-share-service binds SVC_IDENTITY (step 1) + SVC_MEMBER (just above); api-gateway binds it
-# (SVC_DRIVE_SHARE, step 4), so it lands before the gateway. Owns a driveshare_* namespace on
-# shared dub-core D1. SQLite-DO alarm (MeetingSyncDO, hourly meeting sync), no cron slot.
-deploy drive-share-service services/drive-share-service/wrangler.free.toml
+# chat-service lands BEFORE drive-share-service: drive-share binds it (SVC_CHAT = the 定例 Meeting
+# reminder posts to Slack through POST /internal/slack-post), and a binding to a Worker that does
+# not exist yet fails the deploy (CF 10143). chat-service binds SVC_MEMBER (just above).
 deploy chat-service    services/chat-service/wrangler.free.toml
+# drive-share-service binds SVC_IDENTITY (step 1) + SVC_MEMBER (just above) + SVC_CHAT (just above);
+# api-gateway binds it (SVC_DRIVE_SHARE, step 4), so it lands before the gateway. Owns a driveshare_*
+# namespace on shared dub-core D1. SQLite-DO alarms (MeetingSyncDO hourly meeting sync, TeireiReminderDO
+# daily 12:00 JST 定例 reminder), no cron slot.
+deploy drive-share-service services/drive-share-service/wrangler.free.toml
 deploy mail-gateway    services/mail-gateway/wrangler.free.toml
 # mail-automation (自動返信) binds mail-gateway (just above), identity-roster and event-service;
 # freeq-drain binds it (SVC_MAIL_AUTOMATION) so it must land before freeq-drain. It was never in

@@ -157,3 +157,38 @@ describe("Slack bot routes", () => {
     expect((await call(a, "POST", "/chat/events/event_x/slack-bots", { userId: ADMIN, body: input })).status).toBe(404);
   });
 });
+
+describe("POST /internal/slack-post (定例リマインドなど、ほかのサービスからの 1 件投稿)", () => {
+  const app = () => createApp(makeDeps({ slackBots: bots, authz: fakeAuthz(new Set()) }));
+  const body = { channelId: "C0ANNOUNCE1", text: "<!channel>\n本日の定例です", username: "定例リマインド" };
+
+  it("posts the fixed text for an internal caller and answers the Slack ts", async () => {
+    const res = await call(app(), "POST", "/internal/slack-post", { internal: true, body });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, ts: "17000.1" });
+    expect(slack.posts).toEqual([{ channel: "C0ANNOUNCE1", text: "<!channel>\n本日の定例です", username: "定例リマインド" }]);
+  });
+
+  it("refuses a caller without x-dub-internal and never posts", async () => {
+    const res = await call(app(), "POST", "/internal/slack-post", { userId: ADMIN, body });
+    expect(res.status).toBe(403);
+    expect(slack.posts).toEqual([]);
+  });
+
+  it("joins a public channel once on not_in_channel; a Slack failure is 200 + ok:false", async () => {
+    slack.failPost.push("not_in_channel");
+    expect((await call(app(), "POST", "/internal/slack-post", { internal: true, body })).json.ok).toBe(true);
+    expect(slack.joins).toEqual(["C0ANNOUNCE1"]);
+    slack.failPost.push("channel_not_found");
+    const failed = await call(app(), "POST", "/internal/slack-post", { internal: true, body });
+    expect(failed.status).toBe(200);
+    expect(failed.json).toMatchObject({ ok: false, error: { code: "channel_not_found" } });
+  });
+
+  it("rejects a bad channel id or an empty text; 412 when no Slack token", async () => {
+    expect((await call(app(), "POST", "/internal/slack-post", { internal: true, body: { ...body, channelId: "general" } })).status).toBe(400);
+    expect((await call(app(), "POST", "/internal/slack-post", { internal: true, body: { ...body, text: "  " } })).status).toBe(400);
+    const off = createApp(makeDeps({ slackBots: build({ slack: null }), authz: fakeAuthz(new Set()) }));
+    expect((await call(off, "POST", "/internal/slack-post", { internal: true, body })).status).toBe(412);
+  });
+});

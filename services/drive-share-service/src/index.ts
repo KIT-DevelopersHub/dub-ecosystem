@@ -29,6 +29,8 @@ import { buildAttendanceService, buildGoogleLinkService, buildMeetingsService, b
 import { MeetingSyncDO } from "./meeting-sync-do";
 import { createGoogleDocsClient, createMockDocsClient, type DocsClient } from "./docs-client";
 import { createD1TeireiStore, createTeireiService } from "./teirei-service";
+import { TeireiReminderDO } from "./teirei-reminder-do";
+import { buildReminderService, kickReminder } from "./teirei-reminder-wiring";
 
 /** Pick the Drive client: real when an account is available (connected from Drive共有 > 設定, or
  *  the secret token), mock otherwise or when DRIVESHARE_MOCK forces it. */
@@ -124,12 +126,14 @@ async function buildApp(env: Env, reqCtx: ReqCtx, background: (work: Promise<unk
       now: nowIso,
     });
 
-  return createApp({ service, roleGrants, authz, googleAccount, meetings, attendance, googleLink, roleFollow, teirei });
+  const reminder = () => buildReminderService(env, { requestId: reqCtx.requestId });
+
+  return createApp({ service, roleGrants, authz, googleAccount, meetings, attendance, googleLink, roleFollow, teirei, reminder, kickReminder: () => kickReminder(env) });
 }
 
 // The entry module exports ONLY the default handler and the Durable Object class (workerd
 // refuses to start a Worker whose entry exports anything else).
-export { MeetingSyncDO };
+export { MeetingSyncDO, TeireiReminderDO };
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
