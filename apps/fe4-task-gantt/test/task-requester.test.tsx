@@ -17,6 +17,8 @@ const USERS = [
   { id: ME, displayName: "自分" },
   { id: "usr_rita", displayName: "依頼さん" },
 ] as identity.UserSummary[];
+// 担当は必須なので、フォームには担当を入れておく。
+const ASSIGNED_TO_ME = { assigneeId: ME, assigneeTeamId: null };
 
 const mkTask = (over: Partial<task.Task> = {}): task.Task => ({
   id: "t1", eventId: "evt_1", title: "T", description: null, status: "todo",
@@ -29,7 +31,7 @@ describe("依頼者 in the create forms", () => {
   it("タスク作成: defaults to me, and a cleared 依頼者 is sent as null", async () => {
     const onCreate = vi.fn(async () => true);
     render(
-      <TaskCreateModal open onClose={() => {}} users={USERS} teams={[]} parentOptions={[]} scopeTasks={[]} onCreate={onCreate} currentUserId={ME} />,
+      <TaskCreateModal open onClose={() => {}} users={USERS} teams={[]} parentOptions={[]} scopeTasks={[]} onCreate={onCreate} currentUserId={ME} defaultAssignee={ASSIGNED_TO_ME} />,
     );
     const sel = screen.getByTestId("fe4-create-requester") as HTMLSelectElement;
     expect(sel.value).toBe(ME);
@@ -43,7 +45,7 @@ describe("依頼者 in the create forms", () => {
   it("タスク発行: defaults to me, and another 依頼者 can be chosen", async () => {
     const onCreate = vi.fn(async () => {});
     render(
-      <MyTaskCreateModal open onClose={() => {}} people={USERS} teams={[]} parentOptions={[]} scopeTasks={[]} onCreate={onCreate} currentUserId={ME} />,
+      <MyTaskCreateModal open onClose={() => {}} people={USERS} teams={[]} parentOptions={[]} scopeTasks={[]} onCreate={onCreate} currentUserId={ME} defaultAssignee={ASSIGNED_TO_ME} />,
     );
     const sel = screen.getByTestId("fe4-mytask-create-requester") as HTMLSelectElement;
     expect(sel.value).toBe(ME);
@@ -59,7 +61,7 @@ describe("依頼者 in the detail panel", () => {
   it("changing / clearing the 依頼者 auto-saves requesterId", async () => {
     const onSave = vi.fn();
     render(
-      <TaskDetailPanel task={mkTask({ requesterId: ME })} users={USERS} canWrite canDelete onSave={onSave} onDelete={() => {}} onClose={() => {}} autosaveDebounceMs={0} />,
+      <TaskDetailPanel task={mkTask({ requesterId: ME, assigneeId: ME })} users={USERS} canWrite canDelete onSave={onSave} onDelete={() => {}} onClose={() => {}} autosaveDebounceMs={0} />,
     );
     fireEvent.change(screen.getByTestId("fe4-detail-requester"), { target: { value: "" } });
     await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -83,7 +85,7 @@ describe("requesterOf / mock-client persistence", () => {
 
   it("the mock persists set / clear like task-service", async () => {
     const client = new MockApiClient({ tasks: [], currentUserId: ME });
-    const created = await client.request<task.Task>({ method: "POST", path: "/api/v1/tasks", body: { eventId: "evt_1", title: "T" } });
+    const created = await client.request<task.Task>({ method: "POST", path: "/api/v1/tasks", body: { eventId: "evt_1", title: "T", assigneeId: ME } });
     expect(created.requesterId).toBe(ME);
     const set = await client.request<task.Task>({ method: "PATCH", path: `/api/v1/tasks/${created.id}`, body: { version: 1, requesterId: "usr_rita" } });
     expect(set.requesterId).toBe("usr_rita");
