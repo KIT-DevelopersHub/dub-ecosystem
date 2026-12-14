@@ -67,14 +67,14 @@ export const POLICY_TABLE = definePolicyTable({
   "POST /driveshare/google-account/active": GOOGLE_ACCOUNT_EDIT,
   "DELETE /driveshare/google-account/accounts/:id": GOOGLE_ACCOUNT_EDIT,
 
-  // ---- 定例 Meeting (未公開・identity 0042 で admin のみ) ----
-  // カレンダーの定例を読むので calendar:meetings_view も要る。議事録・資料の作成 / 紐付け / 外す / テンプレート設定は
+  // ---- 定例 Meeting (見るのは全メンバー・編集は統括/Organizer/Lead: identity 0044) ----
+  // 読む・書くとも app:teirei:* だけで足りる (見るのが全メンバーなので calendar:meetings_view は重ねない)。議事録・資料の作成 / 紐付け / 外す / テンプレート設定は
   // 編集。ファイルは Drive共有 の Google アカウントで作り、置き場フォルダの共有と対象ロールへの role-grant に従う。
-  "GET /meetings/teirei": appLevel("teirei", "view", "calendar:meetings_view"),
-  "PUT /meetings/teirei/:meetingId/settings": appLevel("teirei", "edit", "calendar:meetings_view"),
-  "POST /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),
-  "PUT /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),
-  "DELETE /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit", "calendar:meetings_view"),
+  "GET /meetings/teirei": appLevel("teirei", "view"),
+  "PUT /meetings/teirei/:meetingId/settings": appLevel("teirei", "edit"),
+  "POST /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit"),
+  "PUT /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit"),
+  "DELETE /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit"),
 
   // ---- カレンダー > ミーティング ----
   "GET /meetings": MEETINGS_VIEW,

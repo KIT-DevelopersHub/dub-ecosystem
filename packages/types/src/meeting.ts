@@ -93,6 +93,8 @@ export interface Meeting {
   id: string;
   title: string;
   description: string | null;
+  /** 場所 (a room, an address or a URL). null = none. Absent from an older server. */
+  location?: string | null;
   /** The calendar the event is on: calendarTargetOf(targets) (roleId, "all" or "people"). */
   targetId: string;
   /** Every target's name, joined with "、". */
@@ -144,9 +146,18 @@ export interface MeetingAccountState {
   calendarReady: boolean;
 }
 
+/** What the calendar sync is doing now (shown on the ミーティング screen). */
+export interface MeetingSyncStatus {
+  /** Set while a Google usage limit holds every write that mails people (a create / edit / delete /
+   *  re-sync answers 409 until then). null = running. */
+  pausedUntil: ISODateTime | null;
+}
+
 export interface ListMeetingsResponse {
   items: Meeting[];
   account: MeetingAccountState;
+  /** Absent from an older server. */
+  sync?: MeetingSyncStatus;
 }
 
 /** An active member who can be added as a person target. */
@@ -164,6 +175,8 @@ export interface ListMeetingTargetsResponse {
 export interface CreateMeetingRequest {
   title: string;
   description?: string | null;
+  /** 場所 (up to 500 characters); empty / null = none. */
+  location?: string | null;
   /** Who to invite (one or more). Wins over targetId. */
   targets?: MeetingTargetRef[];
   /** Legacy single target (a roleId or "all"): read when `targets` is absent. */

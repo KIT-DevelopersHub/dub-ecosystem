@@ -99,6 +99,12 @@ export function MeetingDetailDialog({
             // This occurrence's answers (they can differ per occurrence of a series).
             <MeetingAttendees meetingId={m.id} date={m.recurrence === "none" ? undefined : jstParts(occurrence.startsAt)?.date} canResync={canEdit} />
           )}
+          {m.location ? (
+            <div style={row}>
+              <span style={label}>場所</span>
+              <span style={{ ...value, whiteSpace: "pre-wrap" }} data-testid={`${tid}-location`}>{m.location}</span>
+            </div>
+          ) : null}
           {m.description ? (
             <div style={{ ...row, flexDirection: "column", gap: "var(--dub-space-1)" }}>
               <span style={label}>メモ</span>

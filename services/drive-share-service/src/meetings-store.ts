@@ -26,6 +26,8 @@ export interface MeetingRow {
   googleEventId: string;
   title: string;
   description: string | null;
+  /** 場所 (0008). */
+  location: string | null;
   startsAt: string;
   durationMinutes: number;
   recurrence: meeting.MeetingRecurrence;
@@ -94,6 +96,7 @@ interface MeetingDbRow {
   google_event_id: string;
   title: string;
   description: string | null;
+  location: string | null;
   starts_at: string;
   duration_minutes: number;
   recurrence: string;
@@ -117,6 +120,7 @@ function toMeetingRow(r: MeetingDbRow, targets: meeting.MeetingTargetRef[] | und
     googleEventId: r.google_event_id,
     title: r.title,
     description: r.description,
+    location: r.location ?? null,
     startsAt: r.starts_at,
     durationMinutes: Number(r.duration_minutes),
     recurrence: r.recurrence as meeting.MeetingRecurrence,
@@ -211,11 +215,11 @@ export function createD1MeetingStore(db: DbClient): MeetingStore {
       await db.batch([
         {
           sql: `INSERT INTO driveshare_meetings
-                  (id, org_id, target_id, account_id, calendar_id, google_event_id, title, description, starts_at,
+                  (id, org_id, target_id, account_id, calendar_id, google_event_id, title, description, location, starts_at,
                    duration_minutes, recurrence, until, meet_url, html_link, created_by, created_at, updated_at, synced_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           binds: [
-            m.id, m.orgId, m.targetId, m.accountId, m.calendarId, m.googleEventId, m.title, m.description, m.startsAt,
+            m.id, m.orgId, m.targetId, m.accountId, m.calendarId, m.googleEventId, m.title, m.description, m.location, m.startsAt,
             m.durationMinutes, m.recurrence, m.until, m.meetUrl, m.htmlLink, m.createdBy, m.createdAt, m.updatedAt, m.syncedAt,
           ],
         },
@@ -226,12 +230,12 @@ export function createD1MeetingStore(db: DbClient): MeetingStore {
       await db.batch([
         {
           sql: `UPDATE driveshare_meetings SET
-                  target_id = ?, account_id = ?, calendar_id = ?, google_event_id = ?, title = ?, description = ?,
+                  target_id = ?, account_id = ?, calendar_id = ?, google_event_id = ?, title = ?, description = ?, location = ?,
                   starts_at = ?, duration_minutes = ?, recurrence = ?, until = ?, meet_url = ?, html_link = ?,
                   updated_at = ?, synced_at = ?
                 WHERE id = ?`,
           binds: [
-            m.targetId, m.accountId, m.calendarId, m.googleEventId, m.title, m.description,
+            m.targetId, m.accountId, m.calendarId, m.googleEventId, m.title, m.description, m.location,
             m.startsAt, m.durationMinutes, m.recurrence, m.until, m.meetUrl, m.htmlLink,
             m.updatedAt, m.syncedAt, m.id,
           ],
@@ -243,11 +247,11 @@ export function createD1MeetingStore(db: DbClient): MeetingStore {
     async updateMeetingIf(m, expectedUpdatedAt) {
       const r = await db.run(
         `UPDATE driveshare_meetings SET
-           target_id = ?, account_id = ?, calendar_id = ?, google_event_id = ?, title = ?, description = ?,
+           target_id = ?, account_id = ?, calendar_id = ?, google_event_id = ?, title = ?, description = ?, location = ?,
            starts_at = ?, duration_minutes = ?, recurrence = ?, until = ?, meet_url = ?, html_link = ?,
            updated_at = ?, synced_at = ?
          WHERE id = ? AND updated_at = ?`,
-        m.targetId, m.accountId, m.calendarId, m.googleEventId, m.title, m.description,
+        m.targetId, m.accountId, m.calendarId, m.googleEventId, m.title, m.description, m.location,
         m.startsAt, m.durationMinutes, m.recurrence, m.until, m.meetUrl, m.htmlLink,
         m.updatedAt, m.syncedAt, m.id, expectedUpdatedAt,
       );

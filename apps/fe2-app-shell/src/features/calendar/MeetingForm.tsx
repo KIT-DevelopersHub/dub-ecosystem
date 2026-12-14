@@ -197,6 +197,10 @@ export function MeetingForm({
         ) : null}
       </div>
 
+      <FormField label="場所（任意）" htmlFor={`${tid}-location`} error={errors.location} help="会議室・住所・URL など。Google カレンダーの予定の「場所」に入ります">
+        <TextField id={`${tid}-location`} value={form.location} onChange={(v) => set("location", v)} placeholder="例: 渋谷オフィス 3F／オンライン" testId={`${tid}-location`} />
+      </FormField>
+
       <FormField label="メモ" htmlFor={`${tid}-description`} help="Google カレンダーの予定の説明欄に入ります">
         <Textarea id={`${tid}-description`} value={form.description} onChange={(v) => set("description", v)} rows={3} testId={`${tid}-description`} />
       </FormField>

@@ -37,6 +37,7 @@ function row(over: Partial<MeetingRow>): MeetingRow {
     googleEventId: "ev",
     title: "全体定例",
     description: null,
+    location: null,
     startsAt: "2026-10-05T12:00:00.000Z", // 月 21:00 JST, weekly, 60 min
     durationMinutes: 60,
     recurrence: "weekly",

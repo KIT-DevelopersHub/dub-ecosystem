@@ -55,7 +55,7 @@ import { GoogleQuotaError, isCalendarQuota } from "./drive-client";
 import type { AttendanceStore } from "./attendance-store";
 import type { MemberDirectory, MemberGoogleInfo } from "./member-directory";
 import type { MeetingRow, MeetingStore } from "./meetings-store";
-import { DESCRIPTION_MAX, DURATION_MAX, DURATION_MIN, endsAt, fromRecurrence, lastEndMs, TITLE_MAX, toRecurrence, validateMeeting, type MeetingFields } from "./meeting-rules";
+import { DESCRIPTION_MAX, LOCATION_MAX, DURATION_MAX, DURATION_MIN, endsAt, fromRecurrence, lastEndMs, TITLE_MAX, toRecurrence, validateMeeting, type MeetingFields } from "./meeting-rules";
 import { createInMemorySyncState, type CalendarAclState, type MeetingSyncSnapshot, type MeetingSyncState } from "./meeting-sync-state";
 import { meetingRoleIds, type ActiveUser, type RoleMembership } from "./role-membership";
 
@@ -272,6 +272,8 @@ function fieldsFromEvent(m: MeetingRow, ev: CalendarEvent): Partial<MeetingField
   // Google Calendar's editor stores HTML; Dub shows and writes back plain text, so leave such a description alone.
   const d = ev.description;
   if (d !== undefined && d !== m.description && !/<[a-z/][^>]*>/i.test(d ?? "") && (d?.length ?? 0) <= DESCRIPTION_MAX) out.description = d;
+  const loc = ev.location;
+  if (loc !== undefined && loc !== m.location && (loc?.length ?? 0) <= LOCATION_MAX) out.location = loc;
   if (startsAt !== m.startsAt) out.startsAt = startsAt;
   const minutes = Math.round((endMs - startMs) / 60_000);
   if (minutes >= DURATION_MIN && minutes <= DURATION_MAX && minutes !== m.durationMinutes) out.durationMinutes = minutes;
@@ -310,6 +312,7 @@ function fieldsOf(m: MeetingRow): MeetingFields {
   return {
     title: m.title,
     description: m.description,
+    location: m.location,
     targets: m.targets,
     startsAt: m.startsAt,
     durationMinutes: m.durationMinutes,
@@ -322,6 +325,7 @@ function eventInput(f: MeetingFields): Omit<CalendarEventInput, "attendees"> {
   return {
     summary: f.title,
     description: f.description,
+    location: f.location,
     start: f.startsAt,
     end: endsAt(f),
     timeZone: meeting.MEETING_TIME_ZONE,
@@ -343,6 +347,7 @@ function toMeeting(m: MeetingRow, targets: meeting.MeetingTargetInfo[], attendee
     id: m.id,
     title: m.title,
     description: m.description,
+    location: m.location,
     targetId: m.targetId,
     targetName: targetsLabel(targets),
     targets,
@@ -918,9 +923,19 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       } catch (err) {
         log("meeting_account_state_failed", { message: err instanceof Error ? err.message : String(err) });
       }
+      // A Google usage limit holds every write that mails people (create / edit / delete / re-sync answer 409):
+      // say so on the screen instead of leaving the failure to be found by trying.
+      let pausedUntil: string | null = null;
+      try {
+        const until = (await syncState.load()).pausedUntil;
+        if (until !== null && until > nowMs) pausedUntil = new Date(until).toISOString();
+      } catch (err) {
+        log("meeting_sync_state_failed", { message: err instanceof Error ? err.message : String(err) });
+      }
       return {
         items: rows.map((r) => toMeeting(r, describeTargets(r.targets, names, userNames), counts.get(r.id) ?? 0, regulars.has(r.id))),
         account,
+        sync: { pausedUntil },
       };
     },
 
@@ -972,6 +987,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         googleEventId: eventIdFor(id),
         title: f.title,
         description: f.description,
+        location: f.location,
         startsAt: f.startsAt,
         durationMinutes: f.durationMinutes,
         recurrence: f.recurrence,
@@ -1056,7 +1072,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       } else {
         // Only what changed: a time change must not write back a title or description edited in
         // Google Calendar that the sync has not pulled yet (or never will: HTML descriptions).
-        const { summary, description, recurrence, ...when } = eventInput(f);
+        const { summary, description, location, recurrence, ...when } = eventInput(f);
         // Targets changed on the same calendar: re-invite now (the sync would only within a minute).
         // Guests added by hand stay, and only invites we made are removed, as in the sync.
         let invites: { attendees: CalendarAttendee[]; ledger: { meetingId: string; email: string; userId: string | null }[]; reserved: number; added: number } | null = null;
@@ -1090,6 +1106,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
             ...when,
             ...(f.title !== row.title ? { summary } : {}),
             ...(f.description !== row.description ? { description } : {}),
+            ...(f.location !== row.location ? { location } : {}),
             // Always the whole rule (no UNTIL when cleared) onto the series itself: a save in Dub
             // puts back whatever Google holds, and an end date cleared in Dub is cleared in Google.
             recurrence,

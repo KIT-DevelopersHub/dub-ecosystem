@@ -60,6 +60,7 @@ import {
   isMeetingVisible,
   meetingFormForTab,
   meetingFormFromDraft,
+  meetingPausedText,
   meetingToForm,
   parseMeetingTargetChoices,
   type MeetingFormValues,
@@ -229,6 +230,9 @@ export function CalendarScreen(): JSX.Element {
   const [selectedMeeting, setSelectedMeeting] = useState<MeetingOccurrence | null>(null);
   const account = meetingsQ.data?.account ?? null;
   const accountReady = !!account?.email && account.calendarReady;
+  // A Google usage limit holds every meeting write for a while (the server answers 409): say so up front.
+  const pausedUntilIso = meetingsQ.data?.sync?.pausedUntil ?? null;
+  const meetingsPausedUntil = pausedUntilIso && Date.parse(pausedUntilIso) > Date.now() ? pausedUntilIso : null;
   /** 繰り返し in the 作成 dialog: only where a 定例ミーティング can be set up. */
   const repeatOffered = access.canEdit && accountReady;
   /** 作成: 予定 write permission, or meetings_edit alone (the dialog then opens on the ミーティング tab). */
@@ -648,6 +652,10 @@ export function CalendarScreen(): JSX.Element {
         Drive共有 の設定を開く
       </Button>
     </div>
+  ) : meetingsPausedUntil ? (
+    <div className={styles.meetingNotice} role="status" data-testid={`${tid}-paused`}>
+      {meetingPausedText(meetingsPausedUntil)}
+    </div>
   ) : null;
   const meetingNotice = meetingNoticeFor("calendar-meetings");
 
@@ -942,8 +950,8 @@ export function CalendarScreen(): JSX.Element {
                       // Tabs other than ミーティング need 予定 write permission.
                       kindSwitch={canWrite ? kindSwitch : null}
                       // Not connected yet: same fields, 登録 off and why (the former button was disabled).
-                      notice={accountReady ? null : meetingNoticeFor("calendar-meeting-form")}
-                      blocked={!accountReady}
+                      notice={accountReady && !meetingsPausedUntil ? null : meetingNoticeFor("calendar-meeting-form")}
+                      blocked={!accountReady || !!meetingsPausedUntil}
                       saving={createMeeting.isPending}
                       onSubmit={(body) => submitMeeting(body, null)}
                       onCancel={close}
@@ -1033,6 +1041,8 @@ export function CalendarScreen(): JSX.Element {
               people={meetingPeople}
               targetsLoading={targetsQ.isPending}
               accountEmail={account?.email ?? null}
+              notice={meetingsPausedUntil ? meetingNoticeFor("calendar-meeting-form") : null}
+              blocked={!!meetingsPausedUntil}
               onSubmit={(body) => submitMeeting(body, panel.editing)}
               onCancel={close}
             />

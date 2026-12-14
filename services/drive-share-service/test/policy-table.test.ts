@@ -93,10 +93,17 @@ const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
   "hr-viewer": ["app:hr:view", "hr:read"],
   // 人事 at 編集 (identity/0025 gives role_sys_admin these; others opt in).
   "hr-editor": ["app:hr:view", "app:hr:edit", "hr:read", "hr:write"],
-  // 定例 Meeting at 閲覧 without ミーティング: the calendar key is required too, so nothing opens.
+  // 定例 Meeting at 閲覧 alone opens the 定例 list: it no longer also needs the ミーティング key
+  // (見るのは全メンバー, identity 0044).
   "teirei-viewer-without-meetings": ["app:teirei:view"],
   // 定例 Meeting at 閲覧 + ミーティング「見る」: the list only.
   "teirei-viewer": ["app:teirei:view", "calendar:meetings_view"],
+  // What identity 0044 gives every member: 見るだけ (the カレンダー key is there, but the edit one is not).
+  "member-after-0044": ["app:teirei:view", "app:calendar:view", "calendar:meetings_view"],
+  // What 0044 gives 統括チーム / 役職 Organizer / 役職 Lead: 見る + 編集 (the same keys as 'admin' for this part).
+  "meetings-lead-after-0044": [
+    "app:teirei:view", "app:teirei:edit", "app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_edit",
+  ],
 };
 
 /**
@@ -187,8 +194,10 @@ describe("role x endpoint matrix (frozen)", () => {
     "meetings-editor": [...NONE, ...MEETINGS_READ, ...MEETINGS_WRITE].sort(),
     "hr-viewer": [...NONE, ...ATTENDANCE_READ].sort(),
     "hr-editor": [...NONE, ...ATTENDANCE_READ, ...ATTENDANCE_WRITE].sort(),
-    "teirei-viewer-without-meetings": NONE,
+    "teirei-viewer-without-meetings": [...NONE, ...TEIREI_READ].sort(),
     "teirei-viewer": [...NONE, ...TEIREI_READ].sort(),
+    "member-after-0044": [...NONE, ...MEETINGS_READ, ...TEIREI_READ].sort(),
+    "meetings-lead-after-0044": [...NONE, ...MEETINGS_READ, ...MEETINGS_WRITE, ...TEIREI_READ, ...TEIREI_WRITE].sort(),
   };
 
   it("matches the committed matrix for every role", () => {

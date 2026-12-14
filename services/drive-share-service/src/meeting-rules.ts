@@ -8,6 +8,7 @@ const BYDAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
 
 export const TITLE_MAX = 200;
 export const DESCRIPTION_MAX = 5000;
+export const LOCATION_MAX = 500;
 export const DURATION_MIN = 5;
 export const DURATION_MAX = 720;
 const LAST_OCCURRENCE_WINDOW_MS = 62 * 24 * 60 * 60 * 1000;
@@ -16,6 +17,8 @@ const LAST_OCCURRENCE_WINDOW_MS = 62 * 24 * 60 * 60 * 1000;
 export interface MeetingFields {
   title: string;
   description: string | null;
+  /** 場所 (Google Calendar's event location: a room, an address or a URL). null = none. */
+  location: string | null;
   /** Who is invited (never empty). The event's calendar is calendarTargetOf(targets). */
   targets: meeting.MeetingTargetRef[];
   /** UTC ISO (toISOString). */
@@ -129,6 +132,15 @@ export function validateMeeting(body: unknown, base?: MeetingFields): MeetingFie
     throw errors.validationFailed([{ field: "description", reason: "too_long" }], `説明は ${DESCRIPTION_MAX} 文字以内で入力してください。`);
   }
 
+  const rawLocation = pick("location");
+  if (rawLocation !== undefined && rawLocation !== null && typeof rawLocation !== "string") {
+    throw errors.validationFailed([{ field: "location", reason: "invalid" }], "場所の形式が正しくありません。");
+  }
+  const location = typeof rawLocation === "string" && rawLocation.trim().length > 0 ? rawLocation.trim() : null;
+  if (location && location.length > LOCATION_MAX) {
+    throw errors.validationFailed([{ field: "location", reason: "too_long" }], `場所は ${LOCATION_MAX} 文字以内で入力してください。`);
+  }
+
   // targets[] (or the legacy single targetId) from the body, else the stored ones.
   const targets = "targets" in b || "targetId" in b ? meeting.parseMeetingTargets(b) : base?.targets ?? meeting.parseMeetingTargets(b);
   if (!targets) {
@@ -170,6 +182,7 @@ export function validateMeeting(body: unknown, base?: MeetingFields): MeetingFie
   return {
     title: title.trim(),
     description,
+    location,
     targets,
     startsAt,
     durationMinutes,
