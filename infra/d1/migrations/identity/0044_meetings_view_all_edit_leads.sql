@@ -16,12 +16,14 @@ INSERT OR IGNORE INTO identity_role_permissions (role_id, permission_key)
 SELECT r.id, k.permission_key
   FROM identity_roles r
   CROSS JOIN (
-    SELECT 'app:teirei:view' AS permission_key
-    UNION ALL SELECT 'app:teirei:edit'
-    UNION ALL SELECT 'app:calendar:view'
-    UNION ALL SELECT 'app:calendar:edit'
-    UNION ALL SELECT 'calendar:meetings_view'
-    UNION ALL SELECT 'calendar:meetings_edit'
+    SELECT column1 AS permission_key FROM (VALUES
+      ('app:teirei:view'),
+      ('app:teirei:edit'),
+      ('app:calendar:view'),
+      ('app:calendar:edit'),
+      ('calendar:meetings_view'),
+      ('calendar:meetings_edit')
+    )
   ) k
  WHERE r.id IN ('role_auto_position_organizer', 'role_auto_position_leader')
     OR r.name LIKE 'チーム: 統括%';
