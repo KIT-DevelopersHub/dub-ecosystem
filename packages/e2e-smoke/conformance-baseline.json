@@ -60,6 +60,7 @@
       "POST /chat/slack-import/jobs/{}/step",
       "POST /chat/times/bulk",
       "POST /internal/events-async",
+      "POST /internal/slack-post",
       "PUT /chat/events/{}/slack-bots/{}"
     ],
     "missingInCode": []
