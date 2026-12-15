@@ -6,6 +6,8 @@ import { read } from "./helpers.ts";
 
 const SHARE = "drive-share-service";
 const VIEW = { keys: ["calendar:meetings_view"], appLevel: { app: "calendar", level: "view" } } as const;
+// 自分のミーティング (T-411 PR-1): 作成・変更・削除は「閲覧 + meetings_own」で通る (drive-share-service の policy-table と同じ)。
+const OWN = { keys: ["calendar:meetings_own"], appLevel: { app: "calendar", level: "view" } } as const;
 const EDIT = { keys: ["calendar:meetings_edit"], appLevel: { app: "calendar", level: "edit" } } as const;
 const MAIL_NOTE = "Google から参加者に招待・変更・取消のメールが届き、送ったメールは取り消せません。";
 
@@ -45,7 +47,7 @@ export const MEETING: AreaSpec = {
       method: "POST",
       path: "/meetings",
       service: SHARE,
-      requires: EDIT,
+      requires: OWN,
       kind: "write",
       reversible: false,
       risk: "high",
@@ -78,7 +80,7 @@ export const MEETING: AreaSpec = {
       method: "PATCH",
       path: "/meetings/:id",
       service: SHARE,
-      requires: EDIT,
+      requires: OWN,
       kind: "write",
       reversible: true,
       risk: "high",
@@ -108,7 +110,7 @@ export const MEETING: AreaSpec = {
       method: "DELETE",
       path: "/meetings/:id",
       service: SHARE,
-      requires: EDIT,
+      requires: OWN,
       kind: "delete",
       reversible: false,
       risk: "high",
