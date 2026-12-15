@@ -116,10 +116,21 @@ export const ACL_WRITE_INTERVAL_MS = 15 * 60 * 1000;
 export const ENDED_SYNC_GRACE_MS = 24 * 60 * 60 * 1000;
 /** Org-domain mailboxes that are routing aliases / bots, not a person's Google account. */
 const ORG_MAIL_DOMAIN = "developershub.jp";
-const NON_PERSONAL_LOCAL_PARTS = new Set(["member", "maintainer", "commander-bot", "bot"]);
+const NON_PERSONAL_LOCAL_PARTS = new Set([
+  "member",
+  "maintainer",
+  "commander-bot",
+  "bot",
+  // System / shared mailboxes seen in production identity_users (T-418, T-432): no Google account of a person.
+  "admin", // Demo Admin
+  "account",
+  "gcp-admin",
+  "info",
+  "dev-monitor", // メール監視（システム）
+]);
 /** An org mailbox that is no person (shared / bot): never invited, never listed as 「未招待」. */
-const isOrgNonPerson = (email: string): boolean => {
-  const [local, domain] = email.split("@");
+export const isOrgNonPerson = (email: string): boolean => {
+  const [local, domain] = email.trim().toLowerCase().split("@");
   return domain === ORG_MAIL_DOMAIN && (NON_PERSONAL_LOCAL_PARTS.has(local ?? "") || /(^|[-_.])bot$/.test(local ?? ""));
 };
 const NO_CALENDAR_SCOPE =
