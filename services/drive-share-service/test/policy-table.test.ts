@@ -63,7 +63,7 @@ describe("route coverage (POLICY_TABLE <-> router)", () => {
 const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
   admin: [
     "app:driveshare:view", "app:driveshare:edit", "drive:read", "drive:write", "identity:admin", "drive:settings_view", "drive:settings_edit",
-    "app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_edit",
+    "app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_own", "calendar:meetings_edit",
     "app:hr:view", "app:hr:edit", "hr:read", "hr:write", "hr:admin",
     "app:teirei:view", "app:teirei:edit",
   ],
@@ -88,7 +88,13 @@ const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
   // ミーティング「設定」 on a 閲覧-only カレンダー: the app tier caps it at reading.
   "meetings-edit-on-view-tier": ["app:calendar:view", "calendar:meetings_view", "calendar:meetings_edit"],
   // Full ミーティング without any Drive共有 key: meetings never open Drive.
-  "meetings-editor": ["app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_edit"],
+  "meetings-editor": ["app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_own", "calendar:meetings_edit"],
+  // member after identity/0044: カレンダー 閲覧 + ミーティング「見る」「自分の」. NOT 編集 (= 予定を足せる鍵), NOT meetings_edit.
+  "member-own-meetings": ["app:calendar:view", "calendar:meetings_view", "calendar:meetings_own"],
+  // 「自分の」 alone (a hand-built role): the gate needs 閲覧 + meetings_own, nothing else. Reads need meetings_view.
+  "own-without-view-key": ["app:calendar:view", "calendar:meetings_own"],
+  // meetings_edit 持ち (ミーティング「設定」) on a 閲覧-only カレンダー、 own つき: 自分の分だけ書ける (全体の同期は編集が要る)。
+  "meetings-edit-and-own-on-view-tier": ["app:calendar:view", "calendar:meetings_view", "calendar:meetings_own", "calendar:meetings_edit"],
   // 人事 at 閲覧 (hr:read): sees the 定例 attendance report, cannot correct it.
   "hr-viewer": ["app:hr:view", "hr:read"],
   // 人事 at 編集 (identity/0025 gives role_sys_admin these; others opt in).
@@ -141,7 +147,11 @@ const SETTINGS_WRITE = [
 ];
 // カレンダー > ミーティング.
 const MEETINGS_READ = ["GET /meetings", "GET /meetings/:id/attendees", "GET /meetings/targets"];
-const MEETINGS_WRITE = ["DELETE /meetings/:id", "PATCH /meetings/:id", "POST /meetings", "POST /meetings/:id/sync", "POST /meetings/sync"];
+// 自分のミーティング (calendar:meetings_own): 作成・変更・削除・1件の再同期。誰のものかは handler が見る (MeetingsActor)。
+const MEETINGS_OWN_WRITE = ["DELETE /meetings/:id", "PATCH /meetings/:id", "POST /meetings", "POST /meetings/:id/sync"];
+// 全員の同期は meetings_edit (+ カレンダー 編集) のまま。
+const MEETINGS_SYNC_ALL = ["POST /meetings/sync"];
+const MEETINGS_WRITE = [...MEETINGS_OWN_WRITE, ...MEETINGS_SYNC_ALL];
 // 定例の出席: the caller's own join + their own 定例 list (AUTHENTICATED; join asserts target membership).
 const SELF = ["GET /meetings/me/regulars", "POST /meetings/:id/join", "POST /meetings/me/google-link/callback", "POST /meetings/me/google-link/start"];
 // 定例の出席 report / corrections (人事).
@@ -185,6 +195,9 @@ describe("role x endpoint matrix (frozen)", () => {
     "meetings-view": [...NONE, ...MEETINGS_READ].sort(),
     "meetings-edit-on-view-tier": [...NONE, ...MEETINGS_READ].sort(),
     "meetings-editor": [...NONE, ...MEETINGS_READ, ...MEETINGS_WRITE].sort(),
+    "member-own-meetings": [...NONE, ...MEETINGS_READ, ...MEETINGS_OWN_WRITE].sort(),
+    "own-without-view-key": [...NONE, ...MEETINGS_OWN_WRITE].sort(),
+    "meetings-edit-and-own-on-view-tier": [...NONE, ...MEETINGS_READ, ...MEETINGS_OWN_WRITE].sort(),
     "hr-viewer": [...NONE, ...ATTENDANCE_READ].sort(),
     "hr-editor": [...NONE, ...ATTENDANCE_READ, ...ATTENDANCE_WRITE].sort(),
     "teirei-viewer-without-meetings": NONE,

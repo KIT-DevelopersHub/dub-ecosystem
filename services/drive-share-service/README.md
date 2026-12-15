@@ -139,11 +139,21 @@ with a Google Meet link, and the target's members are invited automatically. Con
 
 | Route | Permission |
 |---|---|
-| `GET /meetings`, `GET /meetings/targets` | カレンダー 閲覧 + `calendar:meetings_view` |
-| `POST /meetings`, `PATCH /meetings/:id`, `DELETE /meetings/:id`, `POST /meetings/sync`, `POST /meetings/:id/sync` | カレンダー 編集 + `calendar:meetings_edit` |
+| `GET /meetings`, `GET /meetings/targets`, `GET /meetings/:id/attendees` | カレンダー 閲覧 + `calendar:meetings_view` |
+| `POST /meetings`, `PATCH /meetings/:id`, `DELETE /meetings/:id`, `POST /meetings/:id/sync` | カレンダー 閲覧 + `calendar:meetings_own` (the handler then decides, below) |
+| `POST /meetings/sync` (every meeting) | カレンダー 編集 + `calendar:meetings_edit` |
 
-Both keys are toggles in ロール管理 > カレンダー > 細かい権限; migration `identity/0019` gives them
-to the system admin role only.
+The three keys are toggles in ロール管理 > カレンダー > 細かい権限; migration `identity/0019` gives view / edit
+to the system admin role only. `identity/0044` adds `calendar:meetings_own` (T-411 PR-1): admin, every role that
+holds `meetings_edit` (edit ⇒ own ⇒ view, `policy.normalizeAppAccessKeys`), and `role_sys_member` (with
+`app:calendar:view` + `meetings_view`). Member gets NO `app:calendar:edit`, so 予定 stay closed to them.
+
+- **Who may do how much** (`app.ts` `meetingsScope`): a caller with カレンダー 編集 + `meetings_edit` changes any
+  meeting, any target. Anyone else let in by `meetings_own` is an *owner*: targets are individual members only
+  (no 全体 / role), at most `OWN_MAX_PEOPLE` (10) including themselves (added when left out), no 出席 tracking, at
+  most `OWN_DAILY_MAX` (5) created per JST day; PATCH / DELETE / `:id/sync` only for a meeting they made that is
+  no 定例 and has no role / 全体 in it (`403 own_not_editable` / `not_yours`). Their `GET /meetings` and
+  `/attendees` show only meetings they made or are invited to (a 全体 / role target counts).
 
 - **Targets**: each role, plus `all` (全体 = every active member). Each target owns ONE secondary
   calendar on the shared account (named after the role / 全体), created on the first meeting.
@@ -151,7 +161,7 @@ to the system admin role only.
   old account can only be deleted (Dub row only) — recreate them.
 - **Invite address**: the member's 名簿 Gmail (member-service `POST /members/internal/google-emails`,
   binding `SVC_MEMBER`). Members without one, and the shared group / bot addresses
-  (`member@` / `maintainer@` / `commander-bot@developershub.jp`), are neither invited nor shared
+  (`member@` / `maintainer@` / `commander-bot@` / `bot@` / `*-bot@developershub.jp`), are neither invited nor shared
   with (no Google account: mail to them bounced). Members without a Gmail are reported in
   `POST /meetings/sync` → `withoutGoogleAccount`, and per meeting in
   `GET /meetings/:id/attendees` → `notInvited` (`no_email` = メールアドレス未連携, `pending` = 未招待;
