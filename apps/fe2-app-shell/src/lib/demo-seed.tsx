@@ -98,6 +98,7 @@ const DEMO_PERMISSIONS: identity.PermissionKey[] = [
   "calendar:schedule_edit",
   // カレンダー > ミーティング: 定例の設定・編集・削除・招待同期まで demo で触れるように。
   "calendar:meetings_view",
+  "calendar:meetings_own",
   "calendar:meetings_edit",
   // 人事: 応募者の閲覧・選考の操作・参加確定 (admin は identity/0025 で全部持つ)。
   "hr:read",

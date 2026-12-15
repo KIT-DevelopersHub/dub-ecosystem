@@ -22,6 +22,8 @@ const ME = "usr_test" as common.UserId;
 
 const EDIT: identity.PermissionKey[] = editorPermissions("calendar", ["task:read", "calendar:meetings_view", "calendar:meetings_edit"]);
 const VIEW: identity.PermissionKey[] = editorPermissions("calendar", ["task:read", "calendar:meetings_view"]);
+// A member after identity/0044: カレンダー 閲覧 + ミーティング「見る」「自分の」, NOT カレンダー 編集 (予定), NOT meetings_edit.
+const OWN: identity.PermissionKey[] = viewerPermissions("calendar", ["task:read", "calendar:meetings_view", "calendar:meetings_own"]);
 const NONE: identity.PermissionKey[] = editorPermissions("calendar", ["task:read"]);
 
 function mtg(over: Partial<meeting.Meeting>): meeting.Meeting {
@@ -407,7 +409,7 @@ describe("対象を複数選ぶ", () => {
     await userEvent.click(within(dialog).getByRole("option", { name: /花子/ }));
     expect(chips()).toEqual(["all:all", "role:role_lead", "person:usr_hana"]);
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "全体 を外す" }));
+    await userEvent.click(within(within(dialog).getAllByTestId("calendar-meeting-form-target-chip")[0]!).getByRole("button", { name: "外す" }));
     expect(chips()).toEqual(["role:role_lead", "person:usr_hana"]);
     await userEvent.keyboard("{Backspace}");
     expect(chips()).toEqual(["role:role_lead"]);
@@ -604,6 +606,85 @@ describe("ミーティングの入口を1つに (#884)", () => {
     await userEvent.click(within(panel).getByRole("tab", { name: /ミーティング/ }));
     expect(within(panel).getByTestId("calendar-event-form")).toBeInTheDocument();
     expect(within(panel).queryByTestId("calendar-meeting-form")).not.toBeInTheDocument();
+  });
+});
+
+describe("自分のミーティング (meetings_own・member)", () => {
+  const MINE = mtg({
+    id: "mtg_mine",
+    title: "自分の会",
+    targetId: "people",
+    targetName: "花子",
+    targets: [{ kind: "person", id: ME, name: "自分" }],
+    createdBy: ME,
+  });
+  const OTHERS = mtg({ id: "mtg_theirs", title: "他人の会", targetId: "people", targets: [{ kind: "person", id: ME, name: "自分" }], createdBy: "user_other" as meeting.Meeting["createdBy"] });
+  const TEIREI = mtg({ id: "mtg_teirei", title: "全体定例", trackAttendance: true });
+  const apiOwn = () =>
+    fakeApi({
+      listMeetings: vi.fn(() => Promise.resolve({ items: [MINE, OTHERS, TEIREI], account: { email: "hackit.dub@gmail.com", calendarReady: true } })),
+      listMeetingTargets: vi.fn(() =>
+        Promise.resolve({ items: TARGETS, people: [{ id: "usr_hana" as meeting.MeetingPersonOption["id"], name: "花子" }, { id: ME as unknown as meeting.MeetingPersonOption["id"], name: "自分" }] }),
+      ),
+    });
+  const NO_WRITE = { canWrite: false, canDelete: false };
+
+  it("作成 opens straight on a 個人だけ form: no 全体 / role to pick, no 出席, the caller already in, and no 招待を同期", async () => {
+    const api = apiOwn();
+    render(wrap(<CalendarScreen />, api, OWN, NO_WRITE));
+    await waitFor(() => expect(chipsOf("mtg_mine").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("calendar-meetings-sync")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("calendar-create"));
+    const panel = await screen.findByTestId("calendar-create-panel");
+    const form = within(panel).getByTestId("calendar-meeting-form");
+    expect(within(panel).queryByTestId("calendar-kind-switch")).not.toBeInTheDocument();
+    expect(within(form).queryByTestId("calendar-meeting-form-track")).not.toBeInTheDocument();
+    expect(within(form).getAllByTestId("calendar-meeting-form-target-chip").map((c) => c.getAttribute("data-value"))).toEqual([`person:${ME}`]);
+    // Only members can be added: typing a role name offers nothing.
+    await userEvent.type(within(form).getByTestId("calendar-meeting-form-target"), "統括");
+    expect(screen.queryByRole("option", { name: /統括|全体/ })).not.toBeInTheDocument();
+    await userEvent.clear(within(form).getByTestId("calendar-meeting-form-target"));
+    await userEvent.type(within(form).getByTestId("calendar-meeting-form-target"), "花");
+    await userEvent.click(within(document.body).getByRole("option", { name: /花子/ }));
+    await userEvent.type(within(form).getByTestId("calendar-meeting-form-title"), "1on1");
+    await userEvent.click(within(form).getByTestId("calendar-meeting-form-submit"));
+    await waitFor(() => expect(api.createMeeting).toHaveBeenCalledTimes(1));
+    const body = (api.createMeeting as ReturnType<typeof vi.fn>).mock.calls[0]![0] as meeting.CreateMeetingRequest;
+    expect(body.targets).toEqual([{ kind: "person", id: ME }, { kind: "person", id: "usr_hana" }]);
+    expect(body.trackAttendance).toBeFalsy();
+  });
+
+  it("edit / delete show only on a meeting of one's own with individual members: not on another's, not on a 定例", async () => {
+    render(wrap(<CalendarScreen />, apiOwn(), OWN, NO_WRITE));
+    await waitFor(() => expect(chipsOf("mtg_mine").length).toBeGreaterThan(0));
+    await userEvent.click(chipsOf("mtg_mine")[0]!);
+    let detail = await screen.findByTestId("calendar-meeting-detail");
+    expect(within(detail).getByTestId("calendar-meeting-detail-edit")).toBeInTheDocument();
+    expect(within(detail).getByTestId("calendar-meeting-detail-delete")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(chipsOf("mtg_theirs")[0]!);
+    detail = await screen.findByTestId("calendar-meeting-detail");
+    expect(within(detail).getByTestId("calendar-meeting-detail-join")).toBeInTheDocument();
+    expect(screen.queryByTestId("calendar-meeting-detail-edit")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("calendar-meeting-detail-delete")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(chipsOf("mtg_teirei")[0]!);
+    detail = await screen.findByTestId("calendar-meeting-detail");
+    expect(screen.queryByTestId("calendar-meeting-detail-edit")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("calendar-meeting-detail-delete")).not.toBeInTheDocument();
+  });
+
+  it("meetings_edit holders keep the full form (全体・ロール・出席) and the 招待を同期 button", async () => {
+    const api = apiOwn();
+    render(wrap(<CalendarScreen />, api, [...EDIT, "calendar:meetings_own"], NO_WRITE));
+    await waitFor(() => expect(chipsOf("mtg_teirei").length).toBeGreaterThan(0));
+    expect(screen.getByTestId("calendar-meetings-sync")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("calendar-create"));
+    const form = within(await screen.findByTestId("calendar-create-panel")).getByTestId("calendar-meeting-form");
+    expect(within(form).getByTestId("calendar-meeting-form-track")).toBeInTheDocument();
+    expect(within(form).getAllByTestId("calendar-meeting-form-target-chip").map((c) => c.getAttribute("data-value"))).toEqual(["all:all"]);
   });
 });
 

@@ -11,12 +11,31 @@ import { useCalendarApi } from "./CalendarProvider.tsx";
 export const MEETINGS_KEY = ["calendar", "meetings"] as const;
 export const MEETING_TARGETS_KEY = ["calendar", "meeting-targets"] as const;
 
-/** Same gate as the server: view = カレンダー 閲覧 + meetings_view, edit = カレンダー 編集 + meetings_edit. */
-export function useMeetingsAccess(): { canView: boolean; canEdit: boolean } {
+export interface MeetingsAccess {
+  canView: boolean;
+  /** カレンダー 編集 + meetings_edit: any meeting, any target (全体・ロール), 出席, 招待を同期. */
+  canEdit: boolean;
+  /** 閲覧 + meetings_own (a member): make a meeting of one's own, individual members only. */
+  canOwn: boolean;
+  /** 作成: canEdit, or canOwn. A form for canOwn alone is the 個人だけ one (MeetingForm `limited`). */
+  canCreate: boolean;
+}
+
+/** Same gate as the server: view = カレンダー 閲覧 + (meetings_view | meetings_own), edit = カレンダー 編集 + meetings_edit,
+ *  own = カレンダー 閲覧 + meetings_own (never カレンダー 編集, which is what adds 予定). */
+export function useMeetingsAccess(): MeetingsAccess {
   const { can } = usePermissions();
   const app = useAppCapability("calendar");
   const canEdit = app.canEdit && can("calendar:meetings_edit");
-  return { canView: canEdit || (app.canView && can("calendar:meetings_view")), canEdit };
+  const canOwn = app.canView && can("calendar:meetings_own");
+  return { canView: canEdit || (app.canView && (can("calendar:meetings_view") || canOwn)), canEdit, canOwn, canCreate: canEdit || canOwn };
+}
+
+/** Whether the caller may change / delete / re-sync this meeting: any with meetings_edit, else only one they made
+ *  that is no 定例 and invites individual members only (what the server accepts, see assertOwnedBy). */
+export function canManageMeeting(access: Pick<MeetingsAccess, "canEdit" | "canOwn">, m: meeting.Meeting, userId: string | null): boolean {
+  if (access.canEdit) return true;
+  return access.canOwn && userId !== null && m.createdBy === userId && !m.trackAttendance && meetingValues.targetsOfMeeting(m).every((t) => t.kind === "person");
 }
 
 /** Google Calendar is the source of truth; each list pulls the server sync close, so re-read

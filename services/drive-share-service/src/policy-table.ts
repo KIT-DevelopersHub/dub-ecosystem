@@ -21,6 +21,11 @@ const GOOGLE_ACCOUNT_EDIT = appLevel("driveshare", "edit", "drive:settings_edit"
 // keys to the system admin role only; every other role starts off.
 const MEETINGS_VIEW = appLevel("calendar", "view", "calendar:meetings_view");
 const MEETINGS_EDIT = appLevel("calendar", "edit", "calendar:meetings_edit");
+// 自分のミーティング (T-411 PR-1): member も持つ「閲覧 + calendar:meetings_own」で、メンバー個人だけを招待するミーティングを
+// 作り、自分が作ったものだけ変更・削除・再同期できる。「カレンダー 編集」(= 予定を足せる鍵) は要らない。meetings_edit は
+// meetings_own を含む (identity/0044・policy.normalizeAppAccessKeys) ので、これまで書けた人はそのまま通る。
+// 門はここまで。誰のものか・全体/ロールを対象にできるか・1日の上限は handler の MeetingsActor が決める (app.ts)。
+const MEETINGS_OWN = appLevel("calendar", "view", "calendar:meetings_own");
 
 export const POLICY_TABLE = definePolicyTable({
   // Liveness. INTERNAL, deliberately NOT PUBLIC.
@@ -79,11 +84,11 @@ export const POLICY_TABLE = definePolicyTable({
   // ---- カレンダー > ミーティング ----
   "GET /meetings": MEETINGS_VIEW,
   "GET /meetings/targets": MEETINGS_VIEW,
-  "POST /meetings": MEETINGS_EDIT,
+  "POST /meetings": MEETINGS_OWN,
   "POST /meetings/sync": MEETINGS_EDIT,
-  "POST /meetings/:id/sync": MEETINGS_EDIT,
-  "PATCH /meetings/:id": MEETINGS_EDIT,
-  "DELETE /meetings/:id": MEETINGS_EDIT,
+  "POST /meetings/:id/sync": MEETINGS_OWN,
+  "PATCH /meetings/:id": MEETINGS_OWN,
+  "DELETE /meetings/:id": MEETINGS_OWN,
   "GET /meetings/:id/attendees": MEETINGS_VIEW,
 
   // ---- 定例の出席 ----

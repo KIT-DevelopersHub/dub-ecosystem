@@ -149,7 +149,10 @@ export function foldRetiredAppAccessKeys(granted: readonly PermissionKey[]): Per
 /** Fine-grained toggle pairs where the change key is useless without the read key. */
 const IMPLIED_DETAIL_KEYS: readonly (readonly [PermissionKey, PermissionKey])[] = [
   ["drive:settings_edit", "drive:settings_view"],
+  // 上位の鍵から順に: edit ⇒ own ⇒ view（自分のミーティングを作れる人は、ミーティングを見られる）。
+  ["calendar:meetings_edit", "calendar:meetings_own"],
   ["calendar:meetings_edit", "calendar:meetings_view"],
+  ["calendar:meetings_own", "calendar:meetings_view"],
   ["chat:create_private", "chat:create"],
   // 運営メンバーの範囲は積み上げ式。1 周で閉じるよう上位の鍵から順に並べる。
   ["members:mail_edit", "members:mail_view"],

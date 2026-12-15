@@ -177,3 +177,26 @@ export function validateMeeting(body: unknown, base?: MeetingFields): MeetingFie
     until,
   };
 }
+
+/** 自分のミーティング (calendar:meetings_own, T-411 PR-1): 招待できるのは、本人を含めて何人までか。 */
+export const OWN_MAX_PEOPLE = 10;
+/** 自分のミーティング: 1人が JST の1日に作れる数。 */
+export const OWN_DAILY_MAX = 5;
+
+/**
+ * The fields of a meeting written by someone who holds only meetings_own: targets are individual members
+ * only (no 全体, no role), at most OWN_MAX_PEOPLE of them, and the author is always one of them (added when
+ * left out). Everything else (title, time, repeat) is free. Throws a 403 with a reason the form can show.
+ */
+export function restrictToOwn(f: MeetingFields, userId: string): MeetingFields {
+  if (f.targets.some((t) => t.kind !== "person")) {
+    throw errors.forbidden("全体やロールへの招待は、「ミーティングを設定」の権限が必要です。メンバーを1人ずつ選んでください。", { reason: "own_people_only" });
+  }
+  const targets = f.targets.some((t) => t.id === userId)
+    ? f.targets
+    : [{ kind: "person", id: userId } as meeting.MeetingTargetRef, ...f.targets];
+  if (targets.length > OWN_MAX_PEOPLE) {
+    throw errors.forbidden(`招待できるのは自分を含めて ${OWN_MAX_PEOPLE} 人までです。`, { reason: "own_too_many_people", max: OWN_MAX_PEOPLE });
+  }
+  return { ...f, targets };
+}
