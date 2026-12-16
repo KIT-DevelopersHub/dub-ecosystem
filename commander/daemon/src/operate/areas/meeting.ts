@@ -162,6 +162,8 @@ export const MEETING: AreaSpec = {
     { service: SHARE, route: "PUT /meetings/attendance/settings" },
     // ミーティング単位の再同期 (/meetings/:id/sync) は新設したばかり。全体の meetings.sync と同じく招待メールが出るので、開けるかはオーナーが決める。
     { service: SHARE, route: "POST /meetings/:id/sync" },
+    // 議事録 (/meetings/:id/minutes) は新設したばかり。本文は D1 だけにあり、招待された人・作った人・編集権限者だけが読める。Commander から読ませるかは後で決める。
+    { service: SHARE, route: "GET /meetings/:id/minutes" },
   ],
   ownerOpenedIrreversible: {
     "meetings.create": "作成は削除で取り消せるが、参加者への招待メールは取り消せない。オーナーが「ミーティングを1件ずつ追加する」ために名指しで開放",
