@@ -5,6 +5,7 @@ import { Button, ConfirmDialog, Modal } from "@dub/ui";
 import type { meeting } from "@dub/types";
 import { formatOccurrence, jstParts, recurrenceLabel } from "./meeting-occurrences";
 import { MeetingAttendees } from "./MeetingAttendees.tsx";
+import { MeetingMinutes } from "./MeetingMinutes.tsx";
 
 const row = { display: "flex", gap: "var(--dub-space-4)", padding: "var(--dub-space-2) 0", alignItems: "baseline" } as const;
 const label = { color: "var(--dub-color-text-muted)", minWidth: "5.5rem", fontSize: "var(--dub-font-size-sm)" } as const;
@@ -99,6 +100,7 @@ export function MeetingDetailDialog({
             // This occurrence's answers (they can differ per occurrence of a series).
             <MeetingAttendees meetingId={m.id} date={m.recurrence === "none" ? undefined : jstParts(occurrence.startsAt)?.date} canResync={canEdit} />
           )}
+          {pending ? null : <MeetingMinutes meetingId={m.id} />}
           {m.description ? (
             <div style={{ ...row, flexDirection: "column", gap: "var(--dub-space-1)" }}>
               <span style={label}>メモ</span>

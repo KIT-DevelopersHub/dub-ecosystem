@@ -3783,6 +3783,14 @@ function createMeetingsDemoStore() {
       if (!found) return problem("NOT_FOUND", "meeting not found", 404);
       return json(demoMeetingAttendees(found, url?.searchParams.get("date") ?? null));
     }
+    const minutesM = /^\/api\/v1\/meetings\/([^/]+)\/minutes$/.exec(pathname);
+    if (method === "GET" && minutesM) {
+      const found = read().find((m) => m.id === decodeURIComponent(minutesM[1]!));
+      if (!found) return problem("NOT_FOUND", "meeting not found", 404);
+      // The demo has no Meet behind it: nothing read yet (the empty state of the 議事録 section).
+      const res: meeting.ListMeetingMinutesResponse = { items: [] };
+      return json(res);
+    }
     const syncOneM = /^\/api\/v1\/meetings\/([^/]+)\/sync$/.exec(pathname);
     if (method === "POST" && syncOneM) {
       const found = read().find((m) => m.id === decodeURIComponent(syncOneM[1]!));

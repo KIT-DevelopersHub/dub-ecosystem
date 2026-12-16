@@ -80,6 +80,7 @@ function fakeApi(over: Partial<CalendarApi> = {}, account: meeting.MeetingAccoun
     syncMeeting: vi.fn(),
     joinMeeting: vi.fn(async () => ({ meetUrl: "https://meet.google.com/abc-defg-hij", recordedFor: null })),
     listMeetingAttendees: vi.fn(async () => ({ items: [], responsesAvailable: true, notInvited: [] })),
+    listMeetingMinutes: vi.fn(async () => ({ items: [] })),
     ...over,
   };
   return api;
@@ -155,6 +156,50 @@ describe("カレンダー > ミーティング permissions", () => {
     // A weekly meeting asks for the clicked occurrence (its JST date, from the chip id).
     const day = chip.getAttribute("data-testid")!.split(":").pop();
     expect(api.listMeetingAttendees).toHaveBeenCalledWith("mtg_all", day);
+  });
+
+  it("詳細の議事録欄: 空のときは案内を出して崩れない", async () => {
+    const api = fakeApi();
+    render(wrap(<CalendarScreen />, api, VIEW));
+    await waitFor(() => expect(chipsOf("mtg_all").length).toBeGreaterThan(0));
+    await userEvent.click(chipsOf("mtg_all")[0]!);
+    const section = await screen.findByTestId("calendar-meeting-minutes");
+    await within(section).findByTestId("calendar-meeting-minutes-empty");
+    expect(api.listMeetingMinutes).toHaveBeenCalledWith("mtg_all");
+    expect(screen.getByTestId("calendar-meeting-attendees")).toBeInTheDocument();
+  });
+
+  it("詳細の議事録欄: 回ごとにメモを先に出し、全文は折りたたむ。読み込み失敗でも詳細は開く", async () => {
+    const api = fakeApi({
+      listMeetingMinutes: vi.fn(async () => ({
+        items: [
+          { date: "2026-01-12", conferenceRecord: "conferenceRecords/c2", notes: "決定: 来週リリース", transcript: "山田：始めます\n佐藤：了解です", pending: false },
+          { date: "2026-01-05", conferenceRecord: "conferenceRecords/c1", notes: null, transcript: "山田：途中", pending: true },
+        ],
+      })),
+    });
+    render(wrap(<CalendarScreen />, api, VIEW));
+    await waitFor(() => expect(chipsOf("mtg_all").length).toBeGreaterThan(0));
+    await userEvent.click(chipsOf("mtg_all")[0]!);
+    const section = await screen.findByTestId("calendar-meeting-minutes");
+    const items = await within(section).findAllByTestId("calendar-meeting-minutes-item");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("2026/01/12 の回");
+    expect(within(items[0]!).getByTestId("calendar-meeting-minutes-notes")).toHaveTextContent("決定: 来週リリース");
+    const folded = within(items[0]!).getByTestId("calendar-meeting-minutes-transcript") as HTMLDetailsElement;
+    expect(folded.open).toBe(false);
+    expect(folded).toHaveTextContent("山田：始めます");
+    expect(within(items[1]!).getByTestId("calendar-meeting-minutes-pending")).toBeInTheDocument();
+    expect(within(items[1]!).queryByTestId("calendar-meeting-minutes-notes")).not.toBeInTheDocument();
+  });
+
+  it("詳細の議事録欄: 読み込めなくても参加者などは出る", async () => {
+    const api = fakeApi({ listMeetingMinutes: vi.fn(async () => Promise.reject(new Error("403"))) });
+    render(wrap(<CalendarScreen />, api, VIEW));
+    await waitFor(() => expect(chipsOf("mtg_all").length).toBeGreaterThan(0));
+    await userEvent.click(chipsOf("mtg_all")[0]!);
+    await screen.findByTestId("calendar-meeting-minutes-error");
+    expect(screen.getByTestId("calendar-meeting-attendees")).toBeInTheDocument();
   });
 
   it("answers Google could not provide are hidden, the invitee list still shows", async () => {

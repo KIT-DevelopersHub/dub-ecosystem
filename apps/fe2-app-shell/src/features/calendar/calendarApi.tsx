@@ -72,6 +72,8 @@ export interface CalendarApi {
   joinMeeting(id: string): Promise<meeting.JoinMeetingResponse>;
   /** Invitees + their answers in Google Calendar; `date` (JST) = one occurrence of a series. */
   listMeetingAttendees(id: string, date?: string): Promise<meeting.ListMeetingAttendeesResponse>;
+  /** 議事録: the Meet transcript / notes read after each occurrence (newest first). */
+  listMeetingMinutes(id: string): Promise<meeting.ListMeetingMinutesResponse>;
 }
 
 export function createCalendarApi(api: ApiClient): CalendarApi {
@@ -195,5 +197,6 @@ export function createCalendarApi(api: ApiClient): CalendarApi {
     joinMeeting: (id) => api.request<meeting.JoinMeetingResponse>({ method: "POST", path: `${m(id)}/join` }),
     listMeetingAttendees: (id, date) =>
       api.request<meeting.ListMeetingAttendeesResponse>({ method: "GET", path: `${m(id)}/attendees`, ...(date ? { query: { date } } : {}) }),
+    listMeetingMinutes: (id) => api.request<meeting.ListMeetingMinutesResponse>({ method: "GET", path: `${m(id)}/minutes` }),
   };
 }

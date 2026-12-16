@@ -18,7 +18,7 @@
 import type { DurableObjectState } from "@cloudflare/workers-types";
 import { newRequestId } from "@dub/http";
 import { createStorageSyncState, type MeetingSyncState } from "./meeting-sync-state";
-import { buildMeetingsService, runScheduledMeetIngest, runScheduledRoleShareSync } from "./meetings-wiring";
+import { buildMeetingsService, runScheduledMeetIngest, runScheduledMinutesIngest, runScheduledRoleShareSync } from "./meetings-wiring";
 import type { SyncResult } from "./meetings-service";
 import type { RoleSyncResume } from "./role-grants-service";
 import type { Env } from "./env";
@@ -36,7 +36,9 @@ const ALARM_TIME_LIMIT_MS = 5 * 60 * 1000;
  *  phase gets its own invocation, so each has the whole subrequest allowance. */
 const PHASE_KEY = "phase";
 const INGEST_AFTER_SYNC_MS = 60 * 1000;
-/** Drive共有 follows role membership in a third phase of the same hourly loop. */
+/** The 議事録 (Meet transcript / notes) read follows the attendance ingest, in its own invocation. */
+const MINUTES_AFTER_INGEST_MS = 60 * 1000;
+/** Drive共有 follows role membership in a later phase of the same hourly loop. */
 const ROLE_SHARES_AFTER_INGEST_MS = 60 * 1000;
 /** Storage key: where an unfinished Drive共有 follow continues. */
 const ROLE_RESUME_KEY = "roleShareResume";
@@ -112,6 +114,10 @@ export class MeetingSyncDO {
       await this.ingest();
       return;
     }
+    if (phase === "minutes") {
+      await this.minutes();
+      return;
+    }
     if (phase === "roleShares") {
       await this.roleShares();
       return;
@@ -181,6 +187,22 @@ export class MeetingSyncDO {
       console.log(JSON.stringify({ service: "drive-share-service", event: "meet_ingest_alarm", skipped: r === null, occurrences: r?.occurrences ?? 0, participants: r?.participants ?? 0 }));
     } catch (err) {
       console.warn(JSON.stringify({ service: "drive-share-service", event: "meet_ingest_alarm_failed", message: err instanceof Error ? err.message : String(err) }));
+    }
+    await this.state.storage.put(PHASE_KEY, "minutes");
+    await this.state.storage.setAlarm(Date.now() + MINUTES_AFTER_INGEST_MS);
+  }
+
+  /** カレンダー > ミーティング: read the 議事録 of every ended Meeting (retried hourly until read). */
+  private async minutes(): Promise<void> {
+    try {
+      const r = await runScheduledMinutesIngest(this.env, { budget: ALARM_GOOGLE_BUDGET, deadline: Date.now() + ALARM_TIME_LIMIT_MS });
+      if (r && !r.complete) {
+        await this.state.storage.setAlarm(Date.now() + CONTINUE_MS); // still phase "minutes"
+        return;
+      }
+      console.log(JSON.stringify({ service: "drive-share-service", event: "meet_minutes_alarm", skipped: r === null, occurrences: r?.occurrences ?? 0 }));
+    } catch (err) {
+      console.warn(JSON.stringify({ service: "drive-share-service", event: "meet_minutes_alarm_failed", message: err instanceof Error ? err.message : String(err) }));
     }
     await this.state.storage.put(PHASE_KEY, "roleShares");
     await this.state.storage.setAlarm(Date.now() + ROLE_SHARES_AFTER_INGEST_MS);

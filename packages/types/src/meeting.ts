@@ -208,6 +208,26 @@ export interface ListMeetingAttendeesResponse {
   notInvited: MeetingNotInvitedMember[];
 }
 
+/** One conference (回) of an occurrence, as 議事録 shows it. The text is read from Meet after the
+ *  meeting and kept in Dub only (never shared on Drive). */
+export interface MeetingMinutesItem {
+  /** JST date of the occurrence. */
+  date: string;
+  /** "conferenceRecords/{id}" */
+  conferenceRecord: string;
+  /** Gemini のメモ (shown first); null = none (yet). */
+  notes: string | null;
+  /** 文字起こし「話者名：発言」 の全文; null = none (yet). */
+  transcript: string | null;
+  /** true = still being read (partial text, or not available yet); it fills in on its own. */
+  pending: boolean;
+}
+
+/** GET /meetings/:id/minutes — newest occurrence first. */
+export interface ListMeetingMinutesResponse {
+  items: MeetingMinutesItem[];
+}
+
 /** no_email = no 名簿 Gmail (or no 名簿 row linked to the account): Dub cannot invite them;
  *  pending   = invitable, but the invitation has not been sent yet (参加者を再同期 sends it now). */
 export type MeetingNotInvitedReason = "no_email" | "pending";

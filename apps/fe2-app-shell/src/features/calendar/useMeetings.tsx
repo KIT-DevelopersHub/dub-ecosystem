@@ -44,6 +44,17 @@ export function useMeetingAttendeesQuery(meetingId: string | null, date: string 
   });
 }
 
+/** 議事録 appear after the meeting, hourly: re-read on open, not on every re-render. */
+export function useMeetingMinutesQuery(meetingId: string | null) {
+  const api = useCalendarApi();
+  return useQuery({
+    queryKey: ["calendar", "meeting-minutes", meetingId] as const,
+    queryFn: () => api.listMeetingMinutes(meetingId!),
+    enabled: meetingId !== null && !meetingId.startsWith("tmp_"),
+    staleTime: 60_000,
+  });
+}
+
 /** 参加者を再同期 (one meeting). The attendee list is re-read with the answer. */
 export function useResyncMeetingMutation(meetingId: string) {
   const api = useCalendarApi();

@@ -77,6 +77,9 @@ function fakeMeet(data: {
       calls.push(`sess ${part}`);
       return data.sessions?.[part] ?? [];
     },
+    listTranscripts: async () => [],
+    listTranscriptEntries: async () => [],
+    listSmartNotes: async () => [],
   };
   return { client, calls };
 }

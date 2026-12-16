@@ -14,6 +14,9 @@ import { createD1GoogleAccountStore } from "./google-account-store";
 import { CALENDAR_SCOPE, MEET_RECORDS_SCOPE, MEET_SCOPE, reconnectRequired, resolveDriveCredentials, type ResolvedCredentials } from "./google-account";
 import { createEmptyMeetRecordsClient, createGoogleMeetRecordsClient } from "./google/meet-records-client";
 import { runMeetIngest, type IngestResult } from "./meet-ingest";
+import { runMinutesIngest, type MinutesIngestResult } from "./meet-minutes";
+import { createD1MinutesStore } from "./minutes-store";
+import { createGoogleDocsClient, createMockDocsClient } from "./docs-client";
 import { createGoogleLinkService, type GoogleLinkService } from "./google-link";
 import { createMemberDirectory } from "./member-directory";
 import { createD1MeetingStore } from "./meetings-store";
@@ -173,6 +176,23 @@ export async function runScheduledMeetIngest(env: Env, opts: { budget: number; d
   const db = createDbClient(env.DB, { namespace: "driveshare", requestId });
   return runMeetIngest(
     { meetings: createD1MeetingStore(db), store: createD1AttendanceStore(db), client: access.client, orgId: common.DUB_DEFAULT_ORG_ID, now: nowIso },
+    opts,
+  );
+}
+
+/** The scheduled 議事録 read (MeetingSyncDO alarm, its own phase). null = skipped (scope missing). */
+export async function runScheduledMinutesIngest(env: Env, opts: { budget: number; deadline: number }): Promise<MinutesIngestResult | null> {
+  const requestId = newId("req");
+  const db = createDbClient(env.DB, { namespace: "driveshare", requestId });
+  const accountStore = createD1GoogleAccountStore(db);
+  const key = await importTokenKey(env.DRIVESHARE_TOKEN_ENC_KEY);
+  const resolved = await resolveDriveCredentials({ env, store: accountStore, orgId: common.DUB_DEFAULT_ORG_ID, key });
+  const access = await resolveMeetRecords(env, resolved);
+  if (!access.ready) return null;
+  const live = !(mockForced(env) || resolved.source === "none" || resolved.source === "unusable");
+  const docs = live ? createGoogleDocsClient({ token: createTokenProvider({ credentials: resolved.credentials }) }) : createMockDocsClient();
+  return runMinutesIngest(
+    { meetings: createD1MeetingStore(db), store: createD1MinutesStore(db), client: access.client, docs, orgId: common.DUB_DEFAULT_ORG_ID, now: nowIso },
     opts,
   );
 }

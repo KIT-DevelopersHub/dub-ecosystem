@@ -143,7 +143,7 @@ const SETTINGS_WRITE = [
 const MEETINGS_READ = ["GET /meetings", "GET /meetings/:id/attendees", "GET /meetings/targets"];
 const MEETINGS_WRITE = ["DELETE /meetings/:id", "PATCH /meetings/:id", "POST /meetings", "POST /meetings/:id/sync", "POST /meetings/sync"];
 // 定例の出席: the caller's own join + their own 定例 list (AUTHENTICATED; join asserts target membership).
-const SELF = ["GET /meetings/me/regulars", "POST /meetings/:id/join", "POST /meetings/me/google-link/callback", "POST /meetings/me/google-link/start"];
+const SELF = ["GET /meetings/:id/minutes", "GET /meetings/me/regulars", "POST /meetings/:id/join", "POST /meetings/me/google-link/callback", "POST /meetings/me/google-link/start"];
 // 定例の出席 report / corrections (人事).
 const ATTENDANCE_READ = ["GET /meetings/attendance"];
 const ATTENDANCE_WRITE = [
