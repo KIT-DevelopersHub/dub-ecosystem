@@ -18,6 +18,8 @@ export interface DocsClient {
   getFile(fileId: string): Promise<DocFile>;
   copyFile(fileId: string, p: { name: string; folderId: string | null }): Promise<DocFile>;
   createFile(p: { name: string; mimeType: string; folderId: string | null }): Promise<DocFile>;
+  /** A Google Doc's text (files.export, text/plain). Needs only the drive scope. */
+  exportText(fileId: string): Promise<string>;
 }
 
 const DRIVE_BASE = "https://www.googleapis.com/drive/v3";
@@ -47,12 +49,31 @@ export function createGoogleDocsClient(deps: { token: TokenProvider; fetchImpl?:
     return (await res.json()) as T;
   }
 
+  async function exportText(fileId: string): Promise<string> {
+    const url = new URL(`${DRIVE_BASE}/files/${encodeURIComponent(fileId)}/export`);
+    url.searchParams.set("mimeType", "text/plain");
+    const attempt = async (forceRefresh: boolean): Promise<Response> => {
+      const token = await deps.token.getAccessToken(forceRefresh ? { forceRefresh: true } : undefined);
+      try {
+        return await doFetch(url.toString(), { method: "GET", headers: { authorization: `Bearer ${token}` } });
+      } catch (cause) {
+        const aborted = cause instanceof Error && cause.name === "AbortError";
+        throw aborted ? errors.upstreamTimeout("google", cause) : errors.upstreamUnavailable("google", cause);
+      }
+    };
+    let res = await attempt(false);
+    if (res.status === 401) res = await attempt(true);
+    if (!res.ok) throw mapGoogleError(res.status, await res.json().catch(() => null));
+    return await res.text();
+  }
+
   const parents = (folderId: string | null) => (folderId ? { parents: [folderId] } : {});
   return {
     getFile: (fileId) => call<DocFile>(new URL(`${DRIVE_BASE}/files/${encodeURIComponent(fileId)}`), { method: "GET" }),
     copyFile: (fileId, p) =>
       call<DocFile>(new URL(`${DRIVE_BASE}/files/${encodeURIComponent(fileId)}/copy`), { method: "POST", body: JSON.stringify({ name: p.name, ...parents(p.folderId) }) }),
     createFile: (p) => call<DocFile>(new URL(`${DRIVE_BASE}/files`), { method: "POST", body: JSON.stringify({ name: p.name, mimeType: p.mimeType, ...parents(p.folderId) }) }),
+    exportText,
   };
 }
 
@@ -89,6 +110,9 @@ export function createMockDocsClient(files: Map<string, DocFile> = mockFiles): D
     },
     async createFile(p) {
       return add(p.name, p.mimeType);
+    },
+    async exportText() {
+      return "";
     },
   };
 }

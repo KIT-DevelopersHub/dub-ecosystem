@@ -19,8 +19,9 @@ import type { MeetingsService } from "./meetings-service";
 import type { AttendanceService } from "./attendance-service";
 import type { GoogleLinkService } from "./google-link";
 import type { RoleFollowService } from "./role-follow";
+import type { MinutesService } from "./meet-minutes";
 import type { TeireiService } from "./teirei-service";
-import { identity } from "@dub/types";
+import { common, identity } from "@dub/types";
 import { POLICY_TABLE } from "./policy-table";
 import type {
   CompleteGoogleConnectRequest,
@@ -50,6 +51,8 @@ export interface AppDeps {
   /** Role follow (called synchronously by identity) + the role-grant backfill. Lazy, like meetings. Absent (tests that
    *  do not exercise it) = those two routes answer 503. */
   roleFollow?: () => RoleFollowService;
+  /** 議事録 (GET /meetings/:id/minutes). Absent = that route answers 503. */
+  minutes?: () => MinutesService;
   /** 定例 Meeting (/meetings/teirei): カレンダーの定例 × Drive の議事録・資料。Absent = those routes answer 503. */
   teirei?: () => TeireiService;
 }
@@ -251,6 +254,15 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
 
   // Who is invited and their answers in Google Calendar (?date= one occurrence of a series).
   app.get("/meetings/:id/attendees", async (c) => c.json(await (await deps.meetings()).attendees(c.req.param("id"), c.req.query("date"))));
+
+  // The Meet transcript / notes read after the meeting (本文は D1 だけ。Drive では共有しない).
+  // Route is AUTHENTICATED; the instance check (creator / invited / meetings_edit holder) is the service's.
+  app.get("/meetings/:id/minutes", async (c) => {
+    if (!deps.minutes) throw errors.upstreamUnavailable("minutes");
+    const userId = c.get("userId");
+    const held = await deps.authz(userId, common.DUB_DEFAULT_ORG_ID, ["calendar:meetings_edit"]);
+    return c.json(await deps.minutes().list(userId, c.req.param("id"), { editor: held.includes("calendar:meetings_edit") }));
+  });
 
   // ---- 定例の出席 (same gateway segment /meetings) ----
   // The caller opens the Meet from Dub: recorded present when it is a 定例 within its window.

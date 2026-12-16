@@ -35,11 +35,41 @@ export interface MeetSession {
   endTime: string | null;
 }
 
+/** A conference's transcript / Gemini note: the artifact and where Meet saved its Doc. */
+export interface MeetArtifact {
+  /** "conferenceRecords/{id}/transcripts/{id}" or ".../smartNotes/{id}" */
+  name: string;
+  /** STARTED / ENDED / FILE_GENERATED (transcripts), STARTED / ENDED / FILE_GENERATED (notes); null when absent. */
+  state: string | null;
+  /** docsDestination.document: the Drive file id of the saved Doc. */
+  docId: string | null;
+}
+
+export interface MeetTranscriptEntry {
+  /** "conferenceRecords/{id}/participants/{id}" */
+  participant: string | null;
+  text: string;
+  startTime: string | null;
+}
+
 export interface MeetRecordsClient {
   /** Conferences of the Meet with this meeting code that started within [fromIso, toIso]. */
   listConferences(meetingCode: string, fromIso: string, toIso: string): Promise<MeetConference[]>;
   listParticipants(conference: string): Promise<MeetParticipantRecord[]>;
   listSessions(participant: string): Promise<MeetSession[]>;
+  listTranscripts(conference: string): Promise<MeetArtifact[]>;
+  /** Spoken lines of one transcript, in order. Google drops them 30 days after the meeting. */
+  listTranscriptEntries(transcript: string): Promise<MeetTranscriptEntry[]>;
+  listSmartNotes(conference: string): Promise<MeetArtifact[]>;
+}
+
+interface RawArtifact {
+  name?: string;
+  state?: string;
+  docsDestination?: { document?: string };
+}
+export function mapArtifact(r: RawArtifact): MeetArtifact | null {
+  return r.name ? { name: r.name, state: r.state ?? null, docId: r.docsDestination?.document ?? null } : null;
 }
 
 interface RawParticipant {
@@ -120,10 +150,23 @@ export function createGoogleMeetRecordsClient(deps: { token: TokenProvider; fetc
       all<{ startTime?: string; endTime?: string }, MeetSession>(`${participant}/participantSessions`, {}, "participantSessions", (r) =>
         r.startTime ? { startTime: r.startTime, endTime: r.endTime ?? null } : null,
       ),
+    listTranscripts: (conference) => all<RawArtifact, MeetArtifact>(`${conference}/transcripts`, {}, "transcripts", mapArtifact),
+    listTranscriptEntries: (transcript) =>
+      all<{ participant?: string; text?: string; startTime?: string }, MeetTranscriptEntry>(`${transcript}/entries`, {}, "transcriptEntries", (r) =>
+        r.text ? { participant: r.participant ?? null, text: r.text, startTime: r.startTime ?? null } : null,
+      ),
+    listSmartNotes: (conference) => all<RawArtifact, MeetArtifact>(`${conference}/smartNotes`, {}, "smartNotes", mapArtifact),
   };
 }
 
 /** No Google behind it (mock / nothing connected): every Meet reads as "no conference". */
 export function createEmptyMeetRecordsClient(): MeetRecordsClient {
-  return { listConferences: async () => [], listParticipants: async () => [], listSessions: async () => [] };
+  return {
+    listConferences: async () => [],
+    listParticipants: async () => [],
+    listSessions: async () => [],
+    listTranscripts: async () => [],
+    listTranscriptEntries: async () => [],
+    listSmartNotes: async () => [],
+  };
 }

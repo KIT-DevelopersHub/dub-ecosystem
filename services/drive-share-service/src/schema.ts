@@ -264,3 +264,25 @@ CREATE TABLE driveshare_teirei_settings (
 );
 `.trim(),
 };
+
+// Physical twin: infra/d1/migrations/driveshare/0010_meeting_minutes.sql (lockstep test).
+// Meet の議事録 (文字起こし・Gemini メモ) の本文。
+export const DRIVESHARE_MEETING_MINUTES_MIGRATION: Migration = {
+  namespace: "driveshare",
+  id: "0010_meeting_minutes",
+  up: `
+CREATE TABLE driveshare_meeting_minutes (
+  meeting_id         TEXT NOT NULL,
+  occurrence_date    TEXT NOT NULL,
+  conference_record  TEXT NOT NULL,
+  kind               TEXT NOT NULL CHECK (kind IN ('transcript','notes')),
+  text               TEXT NOT NULL DEFAULT '',
+  docs_document_id   TEXT,
+  status             TEXT NOT NULL CHECK (status IN ('pending','done','none','no_conference','gave_up')),
+  attempts           INTEGER NOT NULL DEFAULT 0,
+  fetched_at         TEXT NOT NULL,
+  PRIMARY KEY (meeting_id, occurrence_date, conference_record, kind)
+);
+CREATE INDEX idx_driveshare_meeting_minutes_date ON driveshare_meeting_minutes(occurrence_date);
+`.trim(),
+};

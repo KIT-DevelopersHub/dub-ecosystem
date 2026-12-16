@@ -6,11 +6,13 @@ import type { Env } from "../src/env";
 const wiring = vi.hoisted(() => ({
   sync: vi.fn(),
   ingest: vi.fn(),
+  minutes: vi.fn(),
   roleShares: vi.fn(),
 }));
 vi.mock("../src/meetings-wiring", () => ({
   buildMeetingsService: async () => ({ sync: wiring.sync }),
   runScheduledMeetIngest: wiring.ingest,
+  runScheduledMinutesIngest: wiring.minutes,
   runScheduledRoleShareSync: wiring.roleShares,
 }));
 
@@ -43,6 +45,7 @@ describe("MeetingSyncDO phases", () => {
   beforeEach(() => {
     wiring.sync.mockReset().mockResolvedValue(DONE);
     wiring.ingest.mockReset().mockResolvedValue({ complete: true, occurrences: 0, participants: 0 });
+    wiring.minutes.mockReset().mockResolvedValue({ complete: true, occurrences: 0 });
     wiring.roleShares.mockReset().mockResolvedValue(ROLE_DONE);
   });
 
@@ -62,6 +65,11 @@ describe("MeetingSyncDO phases", () => {
 
     await dob.alarm();
     expect(wiring.ingest).toHaveBeenCalledTimes(1);
+    expect(wiring.minutes).not.toHaveBeenCalled();
+    expect(untilNext()).toBeLessThanOrEqual(MIN);
+
+    await dob.alarm();
+    expect(wiring.minutes).toHaveBeenCalledTimes(1);
     expect(wiring.roleShares).not.toHaveBeenCalled();
     expect(untilNext()).toBeLessThanOrEqual(MIN);
 
@@ -78,13 +86,35 @@ describe("MeetingSyncDO phases", () => {
     await dob.alarm();
     await dob.alarm();
     await dob.alarm();
+    await dob.alarm();
     expect(wiring.roleShares).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failing minutes read does not stop the role follow", async () => {
+    wiring.minutes.mockRejectedValue(new Error("docs down"));
+    const { dob } = build();
+    for (let i = 0; i < 4; i++) await dob.alarm();
+    expect(wiring.roleShares).toHaveBeenCalledTimes(1);
+  });
+
+  it("an unfinished minutes read continues in two minutes, in its own phase", async () => {
+    wiring.minutes.mockResolvedValueOnce({ complete: false, occurrences: 1 });
+    const { dob, fake, untilNext } = build();
+    await dob.alarm();
+    await dob.alarm();
+    await dob.alarm();
+    expect(fake.kv.get("phase")).toBe("minutes");
+    expect(untilNext()).toBeLessThanOrEqual(2 * MIN);
+    await dob.alarm();
+    expect(wiring.minutes).toHaveBeenCalledTimes(2);
+    expect(wiring.roleShares).not.toHaveBeenCalled();
   });
 
   it("an unfinished role follow continues from its resume point, then clears it", async () => {
     const resume = { grantId: "g1", cursor: "b@gmail.com" };
     wiring.roleShares.mockResolvedValueOnce({ ...ROLE_DONE, resume });
     const { dob, fake } = build();
+    await dob.alarm();
     await dob.alarm();
     await dob.alarm();
 
@@ -103,6 +133,7 @@ describe("MeetingSyncDO phases", () => {
     await dob.alarm();
     await dob.alarm();
     await dob.alarm();
+    await dob.alarm();
     expect(fake.kv.get("phase")).toBe("sync");
     expect(fake.alarm()).not.toBeNull();
 
@@ -116,6 +147,7 @@ describe("MeetingSyncDO phases", () => {
     await dob.alarm();
     expect(fake.kv.get("phase")).toBe("ingest");
     expect(untilNext()).toBeLessThanOrEqual(MIN);
+    await dob.alarm();
     await dob.alarm();
     await dob.alarm();
     expect(wiring.ingest).toHaveBeenCalledTimes(1);
@@ -171,6 +203,7 @@ describe("MeetingSyncDO phases", () => {
 
       await dob.alarm();
       await fire(dob, fake.alarm); // ingest
+      await fire(dob, fake.alarm); // minutes
       await fire(dob, fake.alarm); // role follow
       expect(wiring.ingest).toHaveBeenCalledTimes(1);
       expect(wiring.roleShares).toHaveBeenCalledTimes(1);
@@ -188,6 +221,7 @@ describe("MeetingSyncDO phases", () => {
       wiring.sync.mockResolvedValueOnce({ ...DONE, aclContinueMs: PACE });
       const { dob, fake } = build();
       await dob.alarm();
+      await fire(dob, fake.alarm);
       await fire(dob, fake.alarm);
       await fire(dob, fake.alarm);
       const cycleAt = (fake.kv.get("cycleAt") as number);
@@ -209,6 +243,7 @@ describe("MeetingSyncDO phases", () => {
       await dob.alarm();
       await fire(dob, fake.alarm);
       await fire(dob, fake.alarm);
+      await fire(dob, fake.alarm);
       await dob.fetch(new Request("https://meeting-sync/kick", { method: "POST", body: JSON.stringify({ soonMs: 15_000 }) }));
       await fire(dob, fake.alarm);
       expect(wiring.sync).toHaveBeenLastCalledWith({ system: true });
@@ -221,6 +256,7 @@ describe("MeetingSyncDO phases", () => {
       await dob.alarm();
       await fire(dob, fake.alarm);
       await fire(dob, fake.alarm);
+      await fire(dob, fake.alarm);
       wiring.sync.mockRejectedValueOnce(new Error("identity down"));
       await fire(dob, fake.alarm);
       expect(fake.kv.get("phase")).toBe("sync");
@@ -231,6 +267,7 @@ describe("MeetingSyncDO phases", () => {
   it("skips quietly when there is no usable Google account", async () => {
     wiring.roleShares.mockResolvedValue(null);
     const { dob, fake } = build();
+    await dob.alarm();
     await dob.alarm();
     await dob.alarm();
     await dob.alarm();

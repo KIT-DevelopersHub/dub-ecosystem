@@ -85,6 +85,10 @@ export const POLICY_TABLE = definePolicyTable({
   "PATCH /meetings/:id": MEETINGS_EDIT,
   "DELETE /meetings/:id": MEETINGS_EDIT,
   "GET /meetings/:id/attendees": MEETINGS_VIEW,
+  // 議事録 (Meet の文字起こし・メモ). Members hold no カレンダー key, so the route only needs a session
+  // and the handler decides per meeting: the creator, someone the meeting invites, or a holder of
+  // calendar:meetings_edit (admins) — the /join shape. The text is never shared on Drive.
+  "GET /meetings/:id/minutes": AUTHENTICATED,
 
   // ---- 定例の出席 ----
   // Joining a 定例 from Dub records ONLY the caller's own attendance, and the handler asserts the

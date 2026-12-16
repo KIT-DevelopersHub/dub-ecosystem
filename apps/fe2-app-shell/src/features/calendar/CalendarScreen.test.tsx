@@ -89,6 +89,7 @@ function memoryApi(seed: task.Task[], teamRows: task.Task[] = [], peopleRows: ta
     syncMeeting: vi.fn(),
     joinMeeting: vi.fn(),
     listMeetingAttendees: vi.fn(async () => ({ items: [], responsesAvailable: true, notInvited: [] })),
+    listMeetingMinutes: vi.fn(async () => ({ items: [] })),
   };
   return api;
 }

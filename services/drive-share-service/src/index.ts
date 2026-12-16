@@ -28,6 +28,9 @@ import { mockForced, parseConfig, type Env } from "./env";
 import { buildAttendanceService, buildGoogleLinkService, buildMeetingsService, buildRoleFollowService, kickMeetingSync } from "./meetings-wiring";
 import { MeetingSyncDO } from "./meeting-sync-do";
 import { createGoogleDocsClient, createMockDocsClient, type DocsClient } from "./docs-client";
+import { createMinutesService } from "./meet-minutes";
+import { createD1MinutesStore } from "./minutes-store";
+import { createD1MeetingStore } from "./meetings-store";
 import { createD1TeireiStore, createTeireiService } from "./teirei-service";
 
 /** Pick the Drive client: real when an account is available (connected from Drive共有 > 設定, or
@@ -124,7 +127,10 @@ async function buildApp(env: Env, reqCtx: ReqCtx, background: (work: Promise<unk
       now: nowIso,
     });
 
-  return createApp({ service, roleGrants, authz, googleAccount, meetings, attendance, googleLink, roleFollow, teirei });
+  const minutesDb = createDbClient(env.DB, { namespace: "driveshare", requestId: reqCtx.requestId });
+  const minutes = () => createMinutesService({ meetings: createD1MeetingStore(minutesDb), store: createD1MinutesStore(minutesDb), roster, orgId });
+
+  return createApp({ service, roleGrants, authz, googleAccount, meetings, attendance, googleLink, roleFollow, teirei, minutes });
 }
 
 // The entry module exports ONLY the default handler and the Durable Object class (workerd
