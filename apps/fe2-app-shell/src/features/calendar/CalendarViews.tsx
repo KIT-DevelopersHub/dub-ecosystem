@@ -20,6 +20,7 @@ import {
   layoutTimedDay,
   minutesToHHMM,
   monthGridDays,
+  pickMonthTimed,
   startOfMonthDay,
   timedItemsOn,
   type CalendarItem,
@@ -547,7 +548,7 @@ function MonthWeek({
 
       {perDay.map(({ d, col, timed, total, lanesUsed }) => {
         const limit = rowLimit(col);
-        const shownTimed = timed.slice(0, Math.max(0, limit - lanesUsed));
+        const shownTimed = pickMonthTimed(timed, limit - lanesUsed);
         const shownBars = shownSpans.filter((s) => s.col <= col && s.col + s.span - 1 >= col).length;
         const hidden = total - shownBars - shownTimed.length;
         const left = `calc(${(col / 7) * 100}% + 4px)`;

@@ -277,6 +277,21 @@ export function timedItemsOn(items: readonly CalendarItem[], day: number): Calen
     .sort((a, b) => a.start!.getTime() - b.start!.getTime() || a.task.title.localeCompare(b.task.title, "ja"));
 }
 
+/**
+ * Which of a day's timed items fit in a month cell with `slots` free rows. When they don't all
+ * fit, meetings (e.g. the evening 全体定例) are kept first so they are not always pushed into
+ * 「他 N 件」 just because they start late; the kept ones are still drawn in start-time order.
+ */
+export function pickMonthTimed(timed: readonly CalendarItem[], slots: number): CalendarItem[] {
+  const n = Math.max(0, slots);
+  if (timed.length <= n) return [...timed];
+  const order = new Map(timed.map((it, i) => [it, i]));
+  const kept = [...timed]
+    .sort((a, b) => Number(isMeetingTask(b.task)) - Number(isMeetingTask(a.task)) || order.get(a)! - order.get(b)!)
+    .slice(0, n);
+  return kept.sort((a, b) => order.get(a)! - order.get(b)!);
+}
+
 /** Every item touching `day` (banners first), for the スケジュール list and "他N件". */
 export function itemsOnDay(items: readonly CalendarItem[], day: number): CalendarItem[] {
   const banners = items.filter((it) => isBannerItem(it) && it.startDay <= day && it.endDay >= day).sort(compareItems);
