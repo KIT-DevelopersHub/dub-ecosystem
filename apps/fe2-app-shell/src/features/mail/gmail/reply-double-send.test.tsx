@@ -44,6 +44,8 @@ function fakeApi(over: Partial<MailApi> = {}): MailApi {
     registerForward: vi.fn(),
     updateForward: vi.fn(),
     removeForward: vi.fn(),
+    getPrivateMailbox: vi.fn(),
+    setPrivateMailbox: vi.fn(),
     avatars: vi.fn().mockResolvedValue({ avatars: {} }),
     removeBlock: vi.fn(),
     counts: vi.fn().mockRejectedValue(new Error("no counts")),

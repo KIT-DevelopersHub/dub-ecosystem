@@ -159,6 +159,10 @@ export const POLICY_TABLE = definePolicyTable({
   "PUT /mail/forward": appLevel("mail", "view", "mail:read"),
   "PATCH /mail/forward": appLevel("mail", "view", "mail:read"),
   "DELETE /mail/forward": appLevel("mail", "view", "mail:read"),
+  // 本人だけが読める受信箱 (T-914, 0030): the caller's OWN switch (ownerOf only), so the same
+  // tier as forward. Narrows who can see the caller's mail; never widens anyone's view.
+  "GET /mail/private-mailbox": appLevel("mail", "view", "mail:read"),
+  "PUT /mail/private-mailbox": appLevel("mail", "view", "mail:read"),
 
   // ---- mail administration: the bare `mail:admin` key, no app tier ----
   // WHY no `appLevel("mail", ...)` here: these are not the メール app's own surface. The

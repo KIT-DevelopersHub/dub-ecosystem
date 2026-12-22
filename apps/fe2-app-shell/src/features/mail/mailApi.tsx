@@ -137,6 +137,9 @@ export interface MailApi {
   updateForward(patch: mail.MailForwardPatch): Promise<mail.MailForwardSetting>;
   /** Stop and forget the personal address. */
   removeForward(): Promise<mail.MailForwardSetting>;
+  /** 本人だけが読める受信箱 (T-914): the signed-in user's own switch. */
+  getPrivateMailbox(): Promise<mail.MailPrivateMailboxSetting>;
+  setPrivateMailbox(enabled: boolean): Promise<mail.MailPrivateMailboxSetting>;
 }
 
 const MAIL = "/api/v1/mail";
@@ -220,6 +223,8 @@ export function createManagedMailApi(api: ApiClient, userId: string): MailApi {
     registerForward: denied,
     updateForward: denied,
     removeForward: denied,
+    getPrivateMailbox: denied,
+    setPrivateMailbox: denied,
   };
 }
 
@@ -310,6 +315,9 @@ export function createMailApi(api: ApiClient): MailApi {
     registerForward: (req) => api.request<mail.MailForwardSetting, mail.MailForwardRegisterRequest>({ method: "PUT", path: `${MAIL}/forward`, body: req }),
     updateForward: (patch) => api.request<mail.MailForwardSetting, mail.MailForwardPatch>({ method: "PATCH", path: `${MAIL}/forward`, body: patch }),
     removeForward: () => api.request<mail.MailForwardSetting>({ method: "DELETE", path: `${MAIL}/forward` }),
+    getPrivateMailbox: () => api.request<mail.MailPrivateMailboxSetting>({ method: "GET", path: `${MAIL}/private-mailbox` }),
+    setPrivateMailbox: (enabled) =>
+      api.request<mail.MailPrivateMailboxSetting, { enabled: boolean }>({ method: "PUT", path: `${MAIL}/private-mailbox`, body: { enabled } }),
   };
 }
 

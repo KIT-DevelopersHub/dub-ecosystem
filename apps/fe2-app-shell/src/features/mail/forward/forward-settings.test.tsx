@@ -13,7 +13,7 @@ const PENDING: mail.MailForwardSetting = { ...NONE, target: "me@gmail.com", stat
 const VERIFIED: mail.MailForwardSetting = { ...PENDING, status: "verified", active: true, verifiedAt: "2026-11-02T00:01:00.000Z" };
 
 function apiWith(over: Partial<MailApi>): MailApi {
-  return { getForward: vi.fn().mockResolvedValue(NONE), registerForward: vi.fn(), updateForward: vi.fn(), removeForward: vi.fn(), ...over } as unknown as MailApi;
+  return { getForward: vi.fn().mockResolvedValue(NONE), registerForward: vi.fn(), updateForward: vi.fn(), removeForward: vi.fn(), getPrivateMailbox: vi.fn().mockResolvedValue({ enabled: false, since: null }), setPrivateMailbox: vi.fn(), ...over } as unknown as MailApi;
 }
 const renderDialog = (api: MailApi) =>
   render(

@@ -50,6 +50,7 @@ import { deriveRateLimitStatus, parseCooldownSec } from "./rate-limit";
 import { getAttachment, getInboundDetail, getInboundForAutomation, getSentDetail, latestFailedSend, listInbound, listSent, listMailboxes, listThread, listUserFlags, markInboundRead, setInboundReadState, upsertMailbox, upsertUserFlags, cancelScheduled, getScheduledDetail, insertScheduled, listScheduled, newScheduledId, updateScheduled, findScheduledRow, type InboundScope, type MailScope } from "./repo";
 import { parseBulkRequest, parseListMessagesQuery, parseReadStateRequest, parseScheduleMailPatch, parseScheduleMailRequest, parseSendMailRequest } from "./validation";
 import { applyBulkAction, countFolders, listInboundFolder } from "./folders";
+import { getPrivateMailbox, parsePrivateMailboxPut, setPrivateMailbox } from "./private-mailbox";
 import { assertTargetAllowed, getForwardSetting, parseForwardPatch, parseRegisterRequest, registerForwardTarget, removeForwardSetting, setForwardEnabled } from "./user-forward";
 import { addBlock, assertBlockAllowed, listBlocks, loadMatcher, markBlocked, normalizeBlockValue, parseBlockRequest, removeBlock } from "./blocks";
 
@@ -143,7 +144,7 @@ export function createApp() {
       { permission: "mail:read_all" },
       { requestId: ctxOf(c).requestId },
     );
-    return readAll ? { readAll: true } : userId;
+    return readAll ? { readAll: true, viewer: userId } : userId;
   };
   // INBOUND read scope: `scopeOf` widened by role sharing. A caller whose org-wide role
   // carries `mail:read_role_shared` also sees inbound mail owned by the other holders of
@@ -161,7 +162,7 @@ export function createApp() {
         `/internal/users/${encodeURIComponent(scope)}/mail-visible-users`,
       );
       const peers = Array.isArray(res?.userIds) ? res.userIds.filter((id): id is string => typeof id === "string" && id !== scope) : [];
-      return peers.length > 0 ? { userIds: [scope, ...peers] } : scope;
+      return peers.length > 0 ? { userIds: [scope, ...peers], viewer: scope } : scope;
     } catch {
       return scope;
     }
@@ -610,6 +611,22 @@ export function createApp() {
     return audited(c, "mail.user_forward.delete", "mail_user_forward", owner, async () =>
       c.json((await removeForwardSetting(dbOf(c), c.env, owner)) satisfies mail.MailForwardSetting),
     );
+  });
+
+  // ---- 本人だけが読める受信箱 (T-914, 0030). PERSONAL: `ownerOf` only, so nobody — admin
+  // included — can switch another account's mailbox back to visible. Mutations are audited.
+  ext.get("/private-mailbox", async (c) => {
+    return c.json((await getPrivateMailbox(dbOf(c), ownerOf(c))) satisfies mail.MailPrivateMailboxSetting);
+  });
+
+  ext.put("/private-mailbox", async (c) => {
+    const owner = ownerOf(c);
+    const body: unknown = await c.req.json().catch(() => null);
+    return audited(c, "mail.private_mailbox.update", "mail_private_mailbox", owner, async () => {
+      const { enabled } = parsePrivateMailboxPut(body);
+      const email = enabled ? await ownAddressOf(c, owner) : null;
+      return c.json((await setPrivateMailbox(dbOf(c), owner, email, enabled)) satisfies mail.MailPrivateMailboxSetting);
+    });
   });
 
   // ---- mailbox admin: the bare `mail:admin` key in the table (org infrastructure, not the

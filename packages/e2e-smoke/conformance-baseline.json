@@ -151,6 +151,7 @@
       "GET /mail/mailboxes",
       "GET /mail/messages",
       "GET /mail/messages/{}",
+      "GET /mail/private-mailbox",
       "GET /mail/scheduled",
       "GET /mail/scheduled/{}",
       "GET /mail/sent",
@@ -170,7 +171,8 @@
       "POST /mail/outbox",
       "POST /mail/read-state",
       "POST /mail/scheduled",
-      "PUT /mail/forward"
+      "PUT /mail/forward",
+      "PUT /mail/private-mailbox"
     ],
     "missingInCode": [
       "DELETE /admin/email-routing/addresses/{}",

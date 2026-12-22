@@ -249,11 +249,26 @@ function parseHeaderMeta(json: string | null | undefined): mail.MailHeaderMeta |
  *  supervisor / info@ / admin@ account sees EVERY row (owner filter dropped, including
  *  NULL-owner archive/system rows). Callers resolve which variant to pass from the
  *  caller's permissions — the repo never decides policy, only applies the given scope. */
-export type MailScope = string | { readAll: true };
+export type MailScope = string | { readAll: true; viewer?: string };
 
 /** True when the scope is the mail:read_all oversight bypass (no owner filter). */
-function isReadAll(scope: MailScope): scope is { readAll: true } {
+function isReadAll(scope: MailScope): scope is { readAll: true; viewer?: string } {
   return typeof scope === "object";
+}
+
+/** Owners whose mailbox is PRIVATE (T-914, mail_private_mailbox), minus the viewer: their mail
+ *  is hidden from every OTHER account — read_all oversight, role sharing, cross-role
+ *  visibility — while the owner keeps seeing it. Binds the viewer once ('' = no viewer, so
+ *  every private owner is excluded). */
+const PRIVATE_OWNERS = "SELECT owner_user_id FROM mail_private_mailbox WHERE disabled_at IS NULL AND owner_user_id <> ?";
+const PRIVATE_EMAILS = "SELECT email FROM mail_private_mailbox WHERE disabled_at IS NULL AND owner_user_id <> ?";
+
+/** Owner predicate for the Sent / Scheduled tables (single owner column). A plain userId
+ *  scopes to that owner; read_all drops the owner filter EXCEPT for private mailboxes of
+ *  other users (NULL-owner system rows stay visible to oversight, as before). */
+export function ownerColumnClause(scope: MailScope, col = "owner_user_id"): { sql: string; binds: string[] } {
+  if (!isReadAll(scope)) return { sql: `${col} = ?`, binds: [scope] };
+  return { sql: `(${col} IS NULL OR ${col} NOT IN (${PRIVATE_OWNERS}))`, binds: [scope.viewer ?? ""] };
 }
 
 /** Read scope for INBOUND mail only. Adds the shared variant: the caller plus the users whose
@@ -261,7 +276,7 @@ function isReadAll(scope: MailScope): scope is { readAll: true } {
  *  visibility (`{ userIds }`, resolved by the route via identity-roster). Kept a
  *  separate type so Sent / Scheduled can never be handed a shared scope. `viewer` is the
  *  caller — it only drives the `mine` flag on the returned items, never the filter. */
-export type InboundScope = MailScope | { userIds: string[] };
+export type InboundScope = MailScope | { userIds: string[]; viewer?: string };
 
 /** Visibility predicate for an inbound scope, or null for the read_all bypass. A message is
  *  in scope when one of its deliveries (0018: one per envelope recipient, so To + Cc + Bcc
@@ -277,15 +292,32 @@ export function inboundOwnerClause(scope: InboundScope): { sql: string; binds: s
       binds: [scope, scope],
     };
   }
-  if ("readAll" in scope) return null;
+  if ("readAll" in scope) {
+    // Oversight sees every row EXCEPT mail of another user's private mailbox (T-914): a message
+    // delivered to a private owner, legacy-owned by one, or sent by one (the archive@ auto-CC
+    // copy of their sends, matched by From). The viewer's own deliveries always stay visible.
+    const v = scope.viewer ?? "";
+    return {
+      sql:
+        "((id NOT IN (SELECT inbound_id FROM mail_inbound_delivery WHERE owner_user_id IN (" + PRIVATE_OWNERS + "))" +
+        " AND COALESCE(owner_user_id, '') NOT IN (" + PRIVATE_OWNERS + ")" +
+        " AND LOWER(COALESCE(CASE WHEN json_valid(from_json) THEN json_extract(from_json, '$.email') END, '')) NOT IN (" + PRIVATE_EMAILS + "))" +
+        " OR id IN (SELECT inbound_id FROM mail_inbound_delivery WHERE owner_user_id = ?))",
+      binds: [v, v, v, v],
+    };
+  }
+  const viewer = scope.viewer ?? scope.userIds[0] ?? "";
   const ids = [...new Set(scope.userIds)];
   if (ids.length === 0) return { sql: "1 = 0", binds: [] };
   const json = JSON.stringify(ids);
+  // Role sharing / cross-role visibility never reaches a private mailbox (T-914): the owner
+  // list is narrowed to non-private users, the viewer always kept.
+  const owners = `SELECT value FROM json_each(?) WHERE value NOT IN (${PRIVATE_OWNERS})`;
   return {
     sql:
-      "(owner_user_id IN (SELECT value FROM json_each(?))" +
-      " OR id IN (SELECT inbound_id FROM mail_inbound_delivery WHERE owner_user_id IN (SELECT value FROM json_each(?))))",
-    binds: [json, json],
+      `(owner_user_id IN (${owners})` +
+      ` OR id IN (SELECT inbound_id FROM mail_inbound_delivery WHERE owner_user_id IN (${owners})))`,
+    binds: [json, viewer, json, viewer],
   };
 }
 
@@ -360,9 +392,10 @@ export async function listSent(
   // Oversight (mail:read_all) drops the owner filter entirely and returns every send.
   const where: string[] = ["status = 'sent'"];
   const binds: unknown[] = [];
-  if (!isReadAll(q.ownerUserId)) {
-    where.push("owner_user_id = ?");
-    binds.push(q.ownerUserId);
+  {
+    const own = ownerColumnClause(q.ownerUserId);
+    where.push(own.sql);
+    binds.push(...own.binds);
   }
   if (q.q !== undefined) {
     // Bcc is deliberately NOT searched: it is sender-only, and a read_all viewer must not
@@ -403,11 +436,9 @@ export async function getSentDetail(db: DbClient, id: string, scope: MailScope, 
   // not-found (fail-closed 404), never a 403 that would confirm the row exists. Oversight
   // (mail:read_all) drops the owner filter so a supervisor can open any delivered send.
   const binds: unknown[] = [id];
-  let sql = `SELECT * FROM mail_send_log WHERE id = ? AND status = 'sent'`;
-  if (!isReadAll(scope)) {
-    sql += ` AND owner_user_id = ?`;
-    binds.push(scope);
-  }
+  const own = ownerColumnClause(scope);
+  const sql = `SELECT * FROM mail_send_log WHERE id = ? AND status = 'sent' AND ${own.sql}`;
+  binds.push(...own.binds);
   const row = await db.first<SendLogRow>(sql, ...binds);
   return row ? sendRowToDetail(row, viewer) : null;
 }
@@ -464,8 +495,9 @@ export async function attachSentConversations(
   // Two index lookups (thread_id / id) joined by UNION. An OR across the two columns made
   // SQLite walk every sent row; CROSS JOIN pins json_each as the driving table so each key
   // is an index probe (idx_mail_send_log_thread / the id PK).
-  const ownerSql = isReadAll(scope.sent) ? "" : " AND s.owner_user_id = ?";
-  const ownerBinds: unknown[] = isReadAll(scope.sent) ? [] : [scope.sent];
+  const sentOwn = ownerColumnClause(scope.sent, "s.owner_user_id");
+  const ownerSql = ` AND ${sentOwn.sql}`;
+  const ownerBinds: unknown[] = sentOwn.binds;
   const sentBy = (col: "thread_id" | "id") =>
     `SELECT s.id, s.thread_id, s.from_address, s.updated_at FROM json_each(?) j CROSS JOIN mail_send_log s ON s.${col} = j.value WHERE s.status = 'sent'${ownerSql}`;
   const sent = await db.all<{ id: string; thread_id: string | null; from_address: string | null; updated_at: string }>(
@@ -1214,9 +1246,10 @@ export async function listScheduled(
 ): Promise<common.Paginated<mail.ScheduledSendListItem>> {
   const where: string[] = ["status = 'scheduled'"];
   const binds: unknown[] = [];
-  if (!isReadAll(q.ownerUserId)) {
-    where.push("owner_user_id = ?");
-    binds.push(q.ownerUserId);
+  {
+    const own = ownerColumnClause(q.ownerUserId);
+    where.push(own.sql);
+    binds.push(...own.binds);
   }
   if (q.cursor !== undefined) {
     where.push("id > ?");
@@ -1239,11 +1272,9 @@ export async function listScheduled(
 /** Read one scheduled send (any status) scoped to its owner (fail-closed 404). */
 export async function getScheduledDetail(db: DbClient, id: string, scope: MailScope): Promise<mail.ScheduledSendDetail | null> {
   const binds: unknown[] = [id];
-  let sql = `SELECT * FROM mail_scheduled WHERE id = ?`;
-  if (!isReadAll(scope)) {
-    sql += ` AND owner_user_id = ?`;
-    binds.push(scope);
-  }
+  const own = ownerColumnClause(scope);
+  const sql = `SELECT * FROM mail_scheduled WHERE id = ? AND ${own.sql}`;
+  binds.push(...own.binds);
   const row = await db.first<ScheduledRow>(sql, ...binds);
   if (!row) return null;
   const [detail] = await withScheduledAttachments(db, [scheduledRowToDetail(row)]);
@@ -1253,11 +1284,9 @@ export async function getScheduledDetail(db: DbClient, id: string, scope: MailSc
 /** Raw scheduled row (owner-scoped) — used by edit/cancel to check current status. */
 export async function findScheduledRow(db: DbClient, id: string, scope: MailScope): Promise<ScheduledRow | null> {
   const binds: unknown[] = [id];
-  let sql = `SELECT * FROM mail_scheduled WHERE id = ?`;
-  if (!isReadAll(scope)) {
-    sql += ` AND owner_user_id = ?`;
-    binds.push(scope);
-  }
+  const own = ownerColumnClause(scope);
+  const sql = `SELECT * FROM mail_scheduled WHERE id = ? AND ${own.sql}`;
+  binds.push(...own.binds);
   return db.first<ScheduledRow>(sql, ...binds);
 }
 
@@ -1291,7 +1320,7 @@ export async function updateScheduled(
 
   const where: string[] = ["id = ?", "status = 'scheduled'"];
   binds.push(id);
-  if (!isReadAll(scope)) { where.push("owner_user_id = ?"); binds.push(scope); }
+  { const own = ownerColumnClause(scope); where.push(own.sql); binds.push(...own.binds); }
 
   const res = await db.run(`UPDATE mail_scheduled SET ${sets.join(", ")} WHERE ${where.join(" AND ")}`, ...binds);
   return res.meta.changes;
@@ -1301,7 +1330,7 @@ export async function updateScheduled(
 export async function cancelScheduled(db: DbClient, id: string, scope: MailScope): Promise<number> {
   const binds: unknown[] = [nowIso(), id];
   let sql = `UPDATE mail_scheduled SET status = 'canceled', updated_at = ? WHERE id = ? AND status = 'scheduled'`;
-  if (!isReadAll(scope)) { sql += ` AND owner_user_id = ?`; binds.push(scope); }
+  { const own = ownerColumnClause(scope); sql += ` AND ${own.sql}`; binds.push(...own.binds); }
   const res = await db.run(sql, ...binds);
   return res.meta.changes;
 }
