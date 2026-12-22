@@ -74,4 +74,4 @@ new_sqlite_classes = ["EventDigestHub"]   # SQLite-backed DO is available on the
 
 [vars]
 DUB_DEFAULT_ORG_ID = "org_devhub"
-EVENT_AI_DIGEST_ENABLED = "0"   # #879: OFF until the Mac mini is installed
+EVENT_AI_DIGEST_ENABLED = "1"   # #879: ON（T-1060。Mac mini の agent がつながった後に出す）
