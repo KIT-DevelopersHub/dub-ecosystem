@@ -237,6 +237,19 @@ export interface AskEventResponse {
   sources: { label: string; link: string }[];
 }
 
+/**
+ * The header AI panel's question (T-1020): any signed-in member, from any screen.
+ * Only the question and the NAME of the screen (e.g. "タスク") travel to the Mac mini —
+ * no record from any app (mail bodies / roster / ticket buyers never reach an LLM).
+ */
+export interface AskAssistantRequest {
+  question: string;
+  screen?: string;
+}
+export const ASSISTANT_SCREEN_MAX = 40;
+/** Same status set as the event question: disabled = 「AI機能は使えません」, offline = 「サーバーが停止しているため使えません」. */
+export type AskAssistantResponse = AskEventResponse;
+
 // ── Per-event enabled apps ───────────────────────────────────────────────────
 // Each event chooses which launcher apps it uses. SINGLE source of truth for the
 // wire shapes, the default set and the normalizer; event-service validates with

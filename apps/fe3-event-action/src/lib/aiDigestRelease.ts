@@ -1,6 +1,6 @@
 // Release state of the event AI digest (#879). The date / flag / 文言 live in @dub/app-ui
 // (shared with the shell's AI side panel) — change them there, not here.
-export { AI_RELEASE_DATE_LABEL, AI_CHAT_AVAILABLE, AI_UNAVAILABLE_MESSAGE } from "@dub/app-ui";
+export { AI_CHAT_AVAILABLE, AI_UNAVAILABLE_MESSAGE, AI_SERVER_STOPPED_MESSAGE } from "@dub/app-ui";
 
 const SOURCE_LABELS: Record<string, string> = {
   event: "イベント",

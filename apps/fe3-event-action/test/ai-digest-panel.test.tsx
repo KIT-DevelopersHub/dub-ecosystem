@@ -8,7 +8,6 @@ import { EventAiDigestPanel, EventAiDigestSummary } from "../src/components/Even
 import { parseCapacityInput } from "../src/components/EventEditForm";
 import { createMockEventApi } from "../src/api/mockData";
 import type { EventApi } from "../src/api/eventApi";
-import { AI_RELEASE_DATE_LABEL } from "../src/lib/aiDigestRelease";
 import { renderWithProviders, resetAuth, setAuth } from "./util";
 
 const ADMIN = ["identity:admin", "event:read", "event:write", "event:admin"] as const;
@@ -53,8 +52,7 @@ describe("EventAiDigestPanel", () => {
     renderWithProviders(<EventAiDigestPanel eventId="evt_1" canRun={false} />, { api: apiWith({ ...OFF, preview: PREVIEW }) });
     expect(screen.getByTestId("fe3-ai-digest")).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("fe3-ai-ask")).toBeTruthy());
-    expect(screen.getByTestId("fe3-ai-chat-unavailable").textContent).toBe(`現在は利用できません。${AI_RELEASE_DATE_LABEL} 公開予定です。`);
-    expect(AI_RELEASE_DATE_LABEL).toBe("12/3");
+    expect(screen.getByTestId("fe3-ai-chat-unavailable").textContent).toBe("AI機能は使えません");
     const input = screen.getByTestId("fe3-ai-ask-input") as HTMLTextAreaElement;
     expect(input.disabled).toBe(true);
     fireEvent.change(input, { target: { value: "会場は？" } });
@@ -67,7 +65,7 @@ describe("EventAiDigestPanel", () => {
     renderWithProviders(<EventAiDigestPanel eventId="evt_1" canRun={false} />, { api: apiWith({ ...OFF, preview: PREVIEW }) });
     await waitFor(() => expect(screen.getByTestId("fe3-ai-preview-lines")).toBeTruthy());
     expect(screen.getByTestId("fe3-ai-discrepancy").textContent).toContain("250");
-    expect(screen.getByTestId("fe3-ai-preview-meta").textContent).toContain("12/3 公開予定です。");
+    expect(screen.getByTestId("fe3-ai-preview-meta").textContent).toContain("AI機能は使えません");
     expect(screen.queryByTestId("fe3-ai-stopped")).toBeNull();
     expect(screen.queryByTestId("fe3-ai-digest-coming-soon")).toBeNull();
     expect(screen.queryByText("AI が作った要約です")).toBeNull();
@@ -77,7 +75,7 @@ describe("EventAiDigestPanel", () => {
     setAuth([...MEMBER]);
     renderWithProviders(<EventAiDigestPanel eventId="evt_1" canRun={false} />, { api: apiWith(OFF) });
     await waitFor(() => expect(screen.getByTestId("fe3-ai-digest-coming-soon")).toBeTruthy());
-    expect(screen.getByTestId("fe3-ai-digest-coming-soon").textContent).toContain("現在は利用できません。12/3 公開予定です。");
+    expect(screen.getByTestId("fe3-ai-digest-coming-soon").textContent).toContain("AI機能は使えません");
   });
 
   it("admin: skeleton first, then flag OFF keeps 今すぐ要約 and the chat disabled", async () => {
@@ -96,7 +94,7 @@ describe("EventAiDigestPanel", () => {
     renderWithProviders(<EventAiDigestPanel eventId="evt_1" canRun />, {
       api: apiWith({ enabled: true, provider: { id: "local:mac-mini", status: "offline" }, digest: DIGEST }),
     });
-    await waitFor(() => expect(screen.getByTestId("fe3-ai-stopped").textContent).toContain("Mac mini"));
+    await waitFor(() => expect(screen.getByTestId("fe3-ai-stopped").textContent).toBe("サーバーが停止しているため使えません"));
     expect(screen.getByTestId("fe3-ai-lines")).toBeTruthy();
   });
 
@@ -149,7 +147,7 @@ describe("EventAiDigestSummary (shell AI panel)", () => {
     setAuth(["event:read"]);
     renderWithProviders(<EventAiDigestSummary eventId="evt_1" idPrefix="side" />, { api: apiWith({ ...OFF, preview: PREVIEW }) });
     await waitFor(() => expect(screen.getByTestId("side-preview-lines").textContent).toContain("定員 300人"));
-    expect(screen.getByTestId("side-preview-meta").textContent).toContain("12/3 公開予定です。");
+    expect(screen.getByTestId("side-preview-meta").textContent).toContain("AI機能は使えません");
     expect(screen.queryByTestId("fe3-ai-run")).toBeNull();
     expect(screen.queryByTestId("fe3-ai-ask")).toBeNull();
   });

@@ -26,6 +26,7 @@ import type {
   Keyset,
 } from "./types";
 import { ProviderOfflineError } from "./digest/types";
+import { redactPii, safeText } from "./digest/pii";
 import { collectAll, eventFacts, MAX_DIGEST_LINES, runDigest } from "./digest/runner";
 import { mapActions, mapEvent } from "./digest/collectors";
 import { findDiscrepancies } from "./digest/discrepancy";
@@ -577,6 +578,30 @@ export class EventService {
         },
       });
       return { status: "answered", answer: out.answer, sources: out.sources.filter((s) => typeof s.link === "string" && s.link !== "") };
+    } catch (err) {
+      if (err instanceof ProviderOfflineError) return { status: "offline", answer: null, sources: [] };
+      throw err;
+    }
+  }
+
+  /**
+   * Header AI panel (T-1020). Any signed-in member, any screen. Reads no app data: the
+   * question and the screen's name are the whole payload (both redacted like collector text).
+   */
+  async askAssistant(_ctx: ReqCtx, body: event.AskAssistantRequest): Promise<event.AskAssistantResponse> {
+    const question = typeof body?.question === "string" ? body.question.trim() : "";
+    if (question === "" || question.length > eventNs.EVENT_ASK_QUESTION_MAX) {
+      throw errors.validationFailed([{ field: "question", reason: question === "" ? "required" : "too_long" }]);
+    }
+    const screen = safeText(body?.screen, eventNs.ASSISTANT_SCREEN_MAX);
+    const d = this.digestOn();
+    if (!d) return { status: "disabled", answer: null, sources: [] };
+    if ((await d.provider.status()) !== "online") return { status: "offline", answer: null, sources: [] };
+    try {
+      const out = await d.provider.chat({ question: redactPii(question), screen });
+      const answer = out.answer.trim();
+      if (answer === "") return { status: "offline", answer: null, sources: [] };
+      return { status: "answered", answer, sources: [] };
     } catch (err) {
       if (err instanceof ProviderOfflineError) return { status: "offline", answer: null, sources: [] };
       throw err;

@@ -3019,6 +3019,8 @@ function matchDemoRoute(method: string, pathname: string, url: URL, body?: unkno
     if (runId && method === "POST") return json({ error: { code: "EVENT_AI_DIGEST_DISABLED", message: "AI digest is disabled" } }, 409);
     const askId = seg(/^\/api\/v1\/events\/([^/]+)\/ask$/);
     if (askId && method === "POST") return json({ status: "disabled", answer: null, sources: [] } satisfies event.AskEventResponse);
+    // Header AI panel (T-1020): the demo has no Mac mini → 「AI機能は使えません」.
+    if (pathname === "/api/v1/ai/ask" && method === "POST") return json({ status: "disabled", answer: null, sources: [] } satisfies event.AskAssistantResponse);
   }
 
   // 使うアプリ save — full replace, unknown ids rejected like event-service.

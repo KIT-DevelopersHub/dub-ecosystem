@@ -190,11 +190,14 @@ const WRITES = [
 const ADMIN_ONLY = ["DELETE /events/:id", "POST /events/:id/digest/run"];
 // Not reachable by ANY role: INTERNAL is a different axis from permissions entirely.
 const INTERNAL_ROUTES = ["GET /health"];
+// Signed in is enough (T-1020, owner decision M-9: every member may use the header AI
+// panel). It reads no app data, so even a role with イベント set to 無効 reaches it.
+const SIGNED_IN = ["POST /ai/ask"];
 
-const FULL_SURFACE = [...READS, ...WRITES, ...ADMIN_ONLY].sort();
-const READ_WRITE = [...READS, ...WRITES].sort();
-const READ_ONLY = [...READS].sort();
-const NONE: string[] = [];
+const FULL_SURFACE = [...READS, ...WRITES, ...ADMIN_ONLY, ...SIGNED_IN].sort();
+const READ_WRITE = [...READS, ...WRITES, ...SIGNED_IN].sort();
+const READ_ONLY = [...READS, ...SIGNED_IN].sort();
+const NONE: string[] = [...SIGNED_IN];
 
 describe("role x endpoint matrix (frozen)", () => {
   // Loosening a rule adds a route to one of these arrays — a visible diff in review.
@@ -224,7 +227,7 @@ describe("role x endpoint matrix (frozen)", () => {
     expect(everyRoute).toEqual(protectableRouteKeys(createApp(makeDeps())).sort());
   });
 
-  it("a caller holding nothing reaches nothing — there is no public route here", () => {
+  it("a caller holding nothing reaches only the signed-in AI panel route — there is no public route here", () => {
     expect(allowedRoutes([])).toEqual(NONE);
   });
 

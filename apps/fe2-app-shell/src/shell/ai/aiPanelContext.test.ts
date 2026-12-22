@@ -28,14 +28,27 @@ describe("aiPanelContext", () => {
 });
 
 describe("aiChatSender", () => {
-  const eventApi = { askEvent: () => Promise.resolve({ status: "answered", answer: "a", sources: [] }) } as unknown as EventApi;
-  it("sends nothing while the AI chat is closed", () => {
-    expect(pickAiPanelSender({ kind: "event", eventId: "evt_1" }, eventApi)).toBeUndefined();
+  const calls: unknown[] = [];
+  const eventApi = {
+    askAssistant: (req: unknown) => {
+      calls.push(req);
+      return Promise.resolve({ status: "answered", answer: "a", sources: [] });
+    },
+  } as unknown as EventApi;
+  it("sends nothing while the AI panel is closed, or without an API client", () => {
+    expect(pickAiPanelSender({ kind: "event", eventId: "evt_1" }, eventApi, false)).toBeUndefined();
+    expect(pickAiPanelSender({ kind: "home" }, undefined, true)).toBeUndefined();
   });
-  it("once available, an event context is wired to the event question API", async () => {
-    const send = pickAiPanelSender({ kind: "event", eventId: "evt_1" }, eventApi, true);
-    expect(send).toBeDefined();
-    await expect(send!("会場は？")).resolves.toMatchObject({ status: "answered" });
-    expect(pickAiPanelSender({ kind: "home" }, eventApi, true)).toBeUndefined();
+  it("every screen goes to the shared question API with only the screen's name (no ids / titles)", async () => {
+    calls.length = 0;
+    for (const target of [{ kind: "event", eventId: "evt_1" }, { kind: "app", label: "タスク" }, { kind: "home" }] as const) {
+      const send = pickAiPanelSender(target, eventApi, true);
+      await expect(send!("使い方は？")).resolves.toMatchObject({ status: "answered" });
+    }
+    expect(calls).toEqual([
+      { question: "使い方は？", screen: "イベント" },
+      { question: "使い方は？", screen: "タスク" },
+      { question: "使い方は？", screen: "ホーム" },
+    ]);
   });
 });

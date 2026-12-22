@@ -4,7 +4,7 @@
 //   fake     — deterministic, for tests and the demo (no model at all)
 //   relay    — the Mac mini local model behind the EventDigestHub DO (relay-provider.ts)
 import type { event } from "@dub/types";
-import { ProviderOfflineError, type AskInput, type AskOutput, type LlmProvider, type SummarizeInput } from "./types";
+import { ProviderOfflineError, type AskInput, type AskOutput, type ChatInput, type ChatOutput, type LlmProvider, type SummarizeInput } from "./types";
 
 export function createOfflineProvider(id = "local:mac-mini"): LlmProvider {
   return {
@@ -16,6 +16,9 @@ export function createOfflineProvider(id = "local:mac-mini"): LlmProvider {
       throw new ProviderOfflineError();
     },
     async ask(): Promise<AskOutput> {
+      throw new ProviderOfflineError();
+    },
+    async chat(): Promise<ChatOutput> {
       throw new ProviderOfflineError();
     },
   };
@@ -39,6 +42,9 @@ export function createFakeProvider(): LlmProvider {
         .slice(0, 3);
       if (hits.length === 0) return { answer: "手元の情報には見つかりませんでした。", sources: [] };
       return { answer: hits.map((h) => h.text).join(" / "), sources: hits.map((h) => ({ label: h.text.slice(0, 40), link: h.link })) };
+    },
+    async chat(input: ChatInput): Promise<ChatOutput> {
+      return { answer: `（テスト用の答え）${input.screen ? `「${input.screen}」の画面で` : ""}「${input.question.slice(0, 50)}」と聞かれました。` };
     },
   };
 }

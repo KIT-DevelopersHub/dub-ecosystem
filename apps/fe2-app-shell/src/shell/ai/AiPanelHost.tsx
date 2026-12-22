@@ -3,7 +3,14 @@
 // injects the send function (aiChatSender — undefined while the AI chat is closed).
 import { useMemo, useState, type ReactNode } from "react";
 import { Icon, useMediaQuery, NARROW_VIEWPORT_QUERY } from "@dub/ui";
-import { AI_CHAT_AVAILABLE, AI_UNAVAILABLE_MESSAGE, AiSidePanel, type AiPanelContext } from "@dub/app-ui";
+import {
+  AI_ASSISTANT_AVAILABLE,
+  AI_SERVER_STOPPED_MESSAGE,
+  AI_UNAVAILABLE_MESSAGE,
+  AiSidePanel,
+  type AiPanelContext,
+} from "@dub/app-ui";
+import type { event } from "@dub/types";
 import {
   EventAiDigestSummary,
   EventApiProvider,
@@ -23,13 +30,21 @@ export interface AiPanelHostProps {
   onClose: () => void;
   onNavigate?: (path: string) => void;
   eventApi?: EventApi;
-  /** Test seam: override the sender (else chosen from AI_CHAT_AVAILABLE + context). */
+  /** Test seam: override the sender (else chosen from AI_ASSISTANT_AVAILABLE + context). */
   sender?: AiPanelSender;
 }
 
 interface Exchange {
   question: string;
   answer: string;
+  stopped: boolean;
+}
+
+/** What the panel shows for one reply. Stopped wording is the owner's (M-9 / T-1021). */
+export function answerText(res: event.AskAssistantResponse | null): { text: string; stopped: boolean } {
+  if (res?.status === "answered" && res.answer) return { text: res.answer, stopped: false };
+  if (res?.status === "disabled") return { text: AI_UNAVAILABLE_MESSAGE, stopped: true };
+  return { text: AI_SERVER_STOPPED_MESSAGE, stopped: true };
 }
 
 function EventTitle({ eventId, children }: { eventId: string; children: (ctx: AiPanelContext) => ReactNode }) {
@@ -64,10 +79,14 @@ export function AiPanelHost({ pathname, navEntries, onClose, onNavigate, eventAp
     ? async (question: string) => {
         setSending(true);
         try {
-          const res = await send(question);
-          const answer =
-            res.status === "answered" && res.answer ? res.answer : "今は答えられません（AI が止まっているか、つながっていません）。";
-          setExchanges((xs) => [...xs, { question, answer }]);
+          let res: event.AskAssistantResponse | null = null;
+          try {
+            res = await send(question);
+          } catch {
+            res = null; // network / 5xx: the same as a stopped server for the member
+          }
+          const { text, stopped } = answerText(res);
+          setExchanges((xs) => [...xs, { question, answer: text, stopped }]);
         } finally {
           setSending(false);
         }
@@ -78,11 +97,11 @@ export function AiPanelHost({ pathname, navEntries, onClose, onNavigate, eventAp
     <AiSidePanel
       onClose={onClose}
       context={context}
-      chatAvailable={AI_CHAT_AVAILABLE || sender !== undefined}
+      chatAvailable={(AI_ASSISTANT_AVAILABLE && send !== undefined) || sender !== undefined}
       unavailableMessage={AI_UNAVAILABLE_MESSAGE}
       {...(onSend ? { onSend } : {})}
       sending={sending}
-      placeholder={target.kind === "event" ? "例: 会場の予約は済んでいますか？" : "この画面について質問する"}
+      placeholder="AI に質問する"
       testId="fe2-ai-panel"
     >
       {body}
@@ -91,7 +110,9 @@ export function AiPanelHost({ pathname, navEntries, onClose, onNavigate, eventAp
           {exchanges.map((x, i) => (
             <li key={i} className={styles.exchange}>
               <p className={styles.question}>{x.question}</p>
-              <p className={styles.answer}>{x.answer}</p>
+              <p className={styles.answer} data-stopped={x.stopped ? "true" : undefined}>
+                {x.answer}
+              </p>
             </li>
           ))}
         </ol>

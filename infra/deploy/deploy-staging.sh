@@ -134,6 +134,12 @@ for dir in "${STAGING_WORKER_DIRS[@]}"; do
   # deploy — production's auth-service has no DEMO_AUTOLOGIN, so /auth/demo-login 404s.
   extra_args=()
   if [ "${dir}" = "services/auth-service" ]; then extra_args=(--var "DEMO_AUTOLOGIN:1"); fi
+  # STAGING ONLY: the AI panel answers with the fake provider (no model, no Mac mini) so the
+  # whole path screen -> gateway -> event-service -> provider can be checked on staging
+  # (T-1020). Production keeps EVENT_AI_DIGEST_ENABLED="0" from the committed config.
+  if [ "${dir}" = "services/event-service" ]; then
+    extra_args=(--var "EVENT_AI_DIGEST_ENABLED:1" --var "EVENT_AI_DIGEST_PROVIDER:fake")
+  fi
   # STAGING ONLY: point LP管理's public links (e.g. /tickets) at the preview LP, not prod.
   if [ "${dir}" = "services/lp-analytics" ] || [ "${dir}" = "services/lp-tickets" ]; then
     extra_args=(--var "LP_BASE_URL:https://lp-conference-next-preview.developershub-site.workers.dev")

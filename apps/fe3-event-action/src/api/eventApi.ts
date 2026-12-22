@@ -50,6 +50,8 @@ export interface EventApi {
   getEventDigest(id: common.EventId): Promise<event.GetEventDigestResponse>;
   runEventDigest(id: common.EventId): Promise<event.RunEventDigestResponse>;
   askEvent(id: common.EventId, req: event.AskEventRequest): Promise<event.AskEventResponse>;
+  /** Header AI panel (T-1020): any screen, any member. Served by event-service (POST /api/v1/ai/ask). */
+  askAssistant(req: event.AskAssistantRequest): Promise<event.AskAssistantResponse>;
 
   // assignee display-name batch resolution (theme2 B1; N+1 avoidance, max 50).
   getUsers(ids: readonly common.UserId[]): Promise<common.Paginated<identity.UserSummary>>;
@@ -142,6 +144,12 @@ export function createHttpEventApi(client: ApiClient): EventApi {
       client.request<event.AskEventResponse, event.AskEventRequest>({
         method: "POST",
         path: `/api/v1/events/${id}/ask`,
+        body: req,
+      }),
+    askAssistant: (req) =>
+      client.request<event.AskAssistantResponse, event.AskAssistantRequest>({
+        method: "POST",
+        path: "/api/v1/ai/ask",
         body: req,
       }),
     getUsers: (ids) =>
