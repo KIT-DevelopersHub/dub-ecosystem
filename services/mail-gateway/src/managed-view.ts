@@ -30,6 +30,7 @@ import { getAttachment, getInboundDetail, getSentDetail, listInbound, listSent, 
 import { parseListMessagesQuery } from "./validation";
 import { countFolders, listInboundFolder } from "./folders";
 import { loadMatcher, markBlocked } from "./blocks";
+import { privateMailboxOwners } from "./private-mailbox";
 
 type C = Context<AppBindings>;
 
@@ -45,17 +46,22 @@ export const MANAGED_VIEW_AUDIT_ACTION = "mail.managed_view.open";
 export async function listManagedMailboxes(c: C, viewer: string): Promise<mail.MailManagedMailbox[]> {
   const member = c.env.SVC_MEMBER;
   if (!member) return [];
+  let range: mail.MailManagedMailbox[];
   try {
     const client = createServiceClient(member, { service: "member-service", caller: SERVICE_NAME });
     const res = await client.get<{ items?: unknown }>(c.get("dubCtx"), `/members/internal/managed-mailboxes?userId=${encodeURIComponent(viewer)}`);
     const items = Array.isArray(res?.items) ? res.items : [];
-    return items.filter(
+    range = items.filter(
       (i): i is mail.MailManagedMailbox =>
         !!i && typeof i === "object" && typeof (i as mail.MailManagedMailbox).userId === "string" && (i as mail.MailManagedMailbox).userId !== viewer,
     );
   } catch (err) {
     throw errors.upstreamUnavailable("member-service", err);
   }
+  // 本人だけが読める受信箱 (T-914): a private mailbox is never in anyone's range — it is neither
+  // listed nor openable (assertManaged reads this same list, so it 403s).
+  const hidden = await privateMailboxOwners(buildDb(c.env, c.get("dubCtx").requestId), range.map((m) => m.userId));
+  return hidden.size > 0 ? range.filter((m) => !hidden.has(m.userId)) : range;
 }
 
 /** Layer 2: :userId is in the caller's range, else 403. Returns the target's userId. */

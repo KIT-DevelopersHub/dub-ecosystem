@@ -86,6 +86,7 @@ export function allSchemas(): string[] {
     sqlFile("../../../services/mail-gateway/db/0027_shared_mailbox.sql"),
     sqlFile("../../../services/mail-gateway/db/0028_send_log_status_created_idx.sql"),
     sqlFile("../../../services/mail-gateway/db/0029_mail_monitor_state.sql"),
+    sqlFile("../../../services/mail-gateway/db/0030_private_mailbox.sql"),
   ];
 }
 

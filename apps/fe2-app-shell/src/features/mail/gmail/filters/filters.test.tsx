@@ -58,6 +58,8 @@ function fakeApi(listInbox: MailApi["listInbox"], over: Partial<MailApi> = {}): 
     registerForward: vi.fn(),
     updateForward: vi.fn(),
     removeForward: vi.fn(),
+    getPrivateMailbox: vi.fn(),
+    setPrivateMailbox: vi.fn(),
     avatars: vi.fn().mockResolvedValue({ avatars: {} }),
     removeBlock: vi.fn().mockImplementation((value: string) => Promise.resolve({ value, blocked: false })),
     counts: vi.fn().mockRejectedValue(new Error("no counts")),

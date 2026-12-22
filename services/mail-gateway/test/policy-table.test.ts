@@ -119,6 +119,7 @@ const READS = [
   "GET /mail/drafts/:id/attachments/:attId",
   "GET /mail/flags",
   "GET /mail/forward",
+  "GET /mail/private-mailbox",
   "GET /mail/messages",
   "GET /mail/messages/:id",
   "GET /mail/messages/:id/attachments/:attId",
@@ -138,6 +139,7 @@ const READS = [
   "POST /mail/read-state",
   "PATCH /mail/forward",
   "PUT /mail/forward",
+  "PUT /mail/private-mailbox",
 ].sort();
 // 編集 on メール + mail:send — everything that puts or queues a message on the wire.
 const WRITES = [
@@ -237,7 +239,7 @@ describe("role x endpoint matrix (frozen)", () => {
     const everyRoute = sorted(PUBLIC_ROUTES, INTERNAL_ROUTES, READS, WRITES, ADMIN, MANAGED);
     expect(everyRoute).toEqual(Object.keys(POLICY_TABLE).sort());
     expect(everyRoute).toEqual(protectableRouteKeys(createApp()).sort());
-    expect(everyRoute).toHaveLength(84);
+    expect(everyRoute).toHaveLength(86);
   });
 
   // THE boundary this service's admin console depends on: mail administration (issuing

@@ -86,6 +86,8 @@ function fakeServer(initialBlocks: string[]) {
     registerForward: vi.fn(),
     updateForward: vi.fn(),
     removeForward: vi.fn(),
+    getPrivateMailbox: vi.fn(),
+    setPrivateMailbox: vi.fn(),
     avatars: vi.fn().mockResolvedValue({ avatars: {} }),
     removeBlock: vi.fn().mockImplementation((value: string) => {
       blocks.delete(value);

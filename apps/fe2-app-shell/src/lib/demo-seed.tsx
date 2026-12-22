@@ -1785,6 +1785,17 @@ function createMailStore() {
       }
     }
 
+    // 本人だけが読める受信箱 (T-914): the demo keeps the switch in memory only (no other
+    // accounts read the demo mailbox, so it changes nothing else here).
+    if (pathname === "/api/v1/mail/private-mailbox") {
+      if (method === "PUT") {
+        const enabled = (body as { enabled?: unknown } | null)?.enabled;
+        if (typeof enabled !== "boolean") return json({ error: { code: "MAIL_INVALID_REQUEST", message: "enabled (boolean) required", retryable: false } }, 400);
+        demoPrivateMailbox = enabled ? { enabled: true, since: demoPrivateMailbox.since ?? new Date().toISOString() } : { enabled: false, since: null };
+      }
+      return json(demoPrivateMailbox);
+    }
+
     // Gmail への自動転送 (0023): per-account opt-in setting in localStorage. The demo has no
     // Cloudflare, so a pending address counts as "verified" DEMO_FORWARD_VERIFY_MS after it was
     // registered (stands in for clicking the verification link) — the next GET flips it.
@@ -1881,6 +1892,8 @@ export const DEMO_FORWARD_VERIFY_MS = 5000;
 function demoForwardNone(): mail.MailForwardSetting {
   return { target: null, status: "none", enabled: false, active: false, available: true, requestedAt: null, verifiedAt: null, lastResult: null, lastError: null, lastAt: null };
 }
+let demoPrivateMailbox: { enabled: boolean; since: string | null } = { enabled: false, since: null };
+
 function loadForward(): mail.MailForwardSetting | null {
   try {
     const raw = globalThis.localStorage?.getItem(`${FORWARD_KEY}:${currentAccount().id}`);

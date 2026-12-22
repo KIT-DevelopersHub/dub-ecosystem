@@ -468,6 +468,14 @@ export const MAIL_AVATAR_LOOKUP_LIMIT = 50;
 // address it owns (typically Gmail) as a backup. Ownership is proven by the verification
 // link Cloudflare Email Routing mails to that address; nothing is forwarded before that.
 /** none = not registered, pending = verification mail sent / not clicked yet, verified = ready. */
+/** GET / PUT /mail/private-mailbox (T-914): 本人だけが読める受信箱. While enabled, the owner's
+ *  mail is hidden from every other account (read_all oversight, role sharing, 班・チームの閲覧). */
+export interface MailPrivateMailboxSetting {
+  enabled: boolean;
+  /** When it was turned on (null = off). */
+  since: ISODateTime | null;
+}
+
 export type MailForwardStatus = "none" | "pending" | "verified";
 /** GET /mail/forward (and every mutation's response). */
 export interface MailForwardSetting {
