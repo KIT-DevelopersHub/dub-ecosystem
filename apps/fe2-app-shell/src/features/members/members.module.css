@@ -217,6 +217,7 @@
 /* horizontal scroll for many teams; page body never scrolls sideways */
 .orgScroll {
   overflow-x: auto;
+  cursor: grab; /* T-762: つかんで横に動かせる */
   padding-bottom: var(--dub-space-2);
 }
 /* 中身の幅まで広がる(画面より広い時は .orgScroll が横スクロール)。中央寄せでも左端が切れない。 */
@@ -830,4 +831,10 @@
   padding: var(--dub-space-1) var(--dub-space-2);
   border-radius: var(--dub-radius-sm);
   background: var(--dub-color-surface-sunken);
+}
+
+/* T-762: つかんで動かしている間は文字を選ばない */
+.orgScroll[data-dragging="true"] {
+  cursor: grabbing;
+  user-select: none;
 }

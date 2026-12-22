@@ -13,6 +13,7 @@ import type { MemberTeam, OrgMember } from "./contracts.ts";
 import { tierOf, type Tier } from "./orgChartOrder.ts";
 import { activityRank, statusGroup, statusLabel } from "./memberStatus.ts";
 import { ORG_CHART_PAGE_CSS, useFitChartToPrintedPage } from "./orgChartPrint.ts";
+import { useDragToScroll } from "./useDragToScroll.ts";
 import styles from "./orgChartLegacy.module.css";
 
 const HQ_NAVY = "#1e3a5f";
@@ -160,6 +161,8 @@ function Connector({ n }: { n: number }): JSX.Element {
 export function OrgChartLegacyView({ teams: allTeams, members }: { teams: MemberTeam[]; members: OrgMember[] }): JSX.Element {
   const chartRef = useRef<HTMLDivElement>(null);
   useFitChartToPrintedPage(chartRef);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useDragToScroll(scrollRef);
   const teams = allTeams.filter((t) => !isCorporateTeam(t));
   const corporateIds = new Set(allTeams.filter(isCorporateTeam).map((t) => t.id));
   // 法人チームにしか所属しない人は載せない。他チームにも居る人はそのチームの列に残す。
@@ -217,7 +220,7 @@ export function OrgChartLegacyView({ teams: allTeams, members }: { teams: Member
         </div>
       </div>
 
-      <div className={styles.orgScroll}>
+      <div className={styles.orgScroll} ref={scrollRef} data-testid="members-orgchart-scroll">
         <div className={styles.orgCanvas}>
           {reps.length > 0 ? (
             <div className={styles.topbox} style={{ ["--hq" as string]: HQ_NAVY } as CSSProperties} data-testid="members-orgchart-reps">
