@@ -70,6 +70,17 @@ export interface AskOutput {
   sources: { label: string; link: string }[];
 }
 
+/** Header AI panel question (T-1020). Nothing but these two strings reaches the model. */
+export interface ChatInput {
+  question: string;
+  /** Name of the screen the member is on (e.g. "タスク"), already bounded + redacted. */
+  screen: string;
+}
+
+export interface ChatOutput {
+  answer: string;
+}
+
 /**
  * The pluggable LLM seam. Target implementation = the Mac mini local model behind the
  * relay DO (relay-provider.ts). NO external LLM provider exists in this codebase by
@@ -81,6 +92,7 @@ export interface LlmProvider {
   status(): Promise<"online" | "offline">;
   summarize(input: SummarizeInput): Promise<event.EventDigestLine[]>;
   ask(input: AskInput): Promise<AskOutput>;
+  chat(input: ChatInput): Promise<ChatOutput>;
 }
 
 export class ProviderOfflineError extends Error {

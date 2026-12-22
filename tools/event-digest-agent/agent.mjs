@@ -60,6 +60,20 @@ async function ask(payload) {
   return { answer: `まだ質問には答えられません（ローカル索引は準備中）: ${String(payload?.question ?? "").slice(0, 50)}`, sources: [] };
 }
 
+// chat: { question, screen } from the header AI panel (T-1020). Only these two strings
+// arrive — no app data. A failing local model (crashed, out of memory) throws, which goes
+// back as ok:false and the member sees 「サーバーが停止しているため使えません」.
+const CHAT_SYSTEM =
+  "あなたは学生団体の運営ツール「Dub」の AI アシスタントです。日本語で、短く、やさしく答えます。分からないことは分からないと言い、作り話をしません。";
+async function chat(payload) {
+  const question = String(payload?.question ?? "").slice(0, 500);
+  const screen = String(payload?.screen ?? "").slice(0, 40);
+  const user = screen ? `（いま見ている画面: ${screen}）\n${question}` : question;
+  const text = await complete(CHAT_SYSTEM, user);
+  if (text === null) return { answer: `（AI モデル未設定のため、聞かれた文をそのまま返します）${question.slice(0, 50)}` };
+  return { answer: String(text).trim() };
+}
+
 function connect() {
   const ws = new WebSocket(HUB, { headers: { Authorization: `Bearer ${SECRET}` } });
   let ping;
@@ -78,7 +92,11 @@ function connect() {
     }
     if (f?.t !== "req" || typeof f.id !== "string") return;
     try {
-      const body = f.op === "summarize" ? await summarize(f.payload) : f.op === "ask" ? await ask(f.payload) : { error: "unknown_op" };
+      const body =
+        f.op === "summarize" ? await summarize(f.payload)
+        : f.op === "ask" ? await ask(f.payload)
+        : f.op === "chat" ? await chat(f.payload)
+        : { error: "unknown_op" };
       ws.send(JSON.stringify({ t: "res", id: f.id, ok: true, body }));
     } catch (err) {
       ws.send(JSON.stringify({ t: "res", id: f.id, ok: false, body: { error: String(err?.message ?? err) } }));

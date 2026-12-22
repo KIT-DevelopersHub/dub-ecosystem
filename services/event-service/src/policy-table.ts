@@ -44,7 +44,7 @@
 //      /events, DELETE /events/:id and digest/run are NOT in that list on purpose: an
 //      event-scoped assignment still does nothing there. Do not widen the list casually; the
 //      test in test/event-scope.test.ts pins it.
-import { definePolicyTable, appLevel, INTERNAL } from "@dub/policy-gate";
+import { definePolicyTable, appLevel, AUTHENTICATED, INTERNAL } from "@dub/policy-gate";
 
 export const POLICY_TABLE = definePolicyTable({
   // Liveness. INTERNAL, deliberately NOT PUBLIC.
@@ -98,6 +98,10 @@ export const POLICY_TABLE = definePolicyTable({
   "GET /events/:id/digest": appLevel("events", "view", "event:read"),
   "POST /events/:id/digest/run": appLevel("events", "edit", "event:admin"),
   "POST /events/:id/ask": appLevel("events", "view", "event:read"),
+  // Header AI panel (T-1020). Owner decision (M-9): every member may use it, from any
+  // screen. It reads NO app data — only the question and the screen's name go to the
+  // Mac mini — so there is no app key to pair with; signing in is the whole gate.
+  "POST /ai/ask": AUTHENTICATED,
 
   // ---- actions under an event ----
   "GET /events/:id/actions": appLevel("events", "view", "event:read"),

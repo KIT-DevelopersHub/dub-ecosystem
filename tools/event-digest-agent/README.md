@@ -8,8 +8,11 @@
 - Mac mini から Cloudflare へ **外向き** に WebSocket でつなぐ（家のポートは開けない）。形は `services/commander-relay` と同じ。
 - つなぐ先は event-service の Durable Object `EventDigestHub`（`services/event-service/src/digest-hub.ts`）。
   - `/agent/event-digest/ws` に `Authorization: Bearer <DIGEST_AGENT_SECRET>` で接続。フラグ OFF の間は 401。
-  - DO から `{t:"req", id, op:"summarize"|"ask", payload}` が来るので `{t:"res", id, ok, body}` で返す。
-  - つながっていない・60 秒で返事が無い → 画面は「停止中」。外部 LLM への切り替えはしない（オーナー決定）。
+  - DO から `{t:"req", id, op:"summarize"|"ask"|"chat", payload}` が来るので `{t:"res", id, ok, body}` で返す。
+    `chat` はヘッダーの AI パネル（T-1020）からの質問で、中身は `{question, screen}`（質問と画面の名前）だけ。
+  - DO は Mac mini に **1 件ずつ** 渡す（T-1021・順番待ち）。待てるのは 10 件まで。
+  - つながっていない・60 秒で返事が無い・待ちがいっぱい・モデルがエラー（メモリ不足など）→ 画面は
+    「サーバーが停止しているため使えません」。フラグ OFF → 「AI機能は使えません」。外部 LLM への切り替えはしない（オーナー決定）。
 - 定期の要約は DO のアラーム（毎日 7:00 JST・本番前の 1 週間は 3 時間ごと）。Cron は足していない（アカウントの上限 5 本が埋まっているため）。
 
 ## Mac mini が届いたら（有効化の手順）

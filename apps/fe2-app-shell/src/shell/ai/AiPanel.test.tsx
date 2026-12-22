@@ -107,11 +107,11 @@ describe("AI side panel in the shell", () => {
     expect(await screen.findByTestId("fe2-ai-panel")).toBeInTheDocument();
   });
 
-  it("while the AI is off: input disabled + 「現在は利用できません。12/3 公開予定です。」, and the open app as context", async () => {
+  it("without an API client: input disabled + 「AI機能は使えません」, and the open app as context", async () => {
     useUiStore.setState({ aiPanelOpen: true });
     renderShell("/mail");
     await screen.findByTestId("fe2-ai-panel");
-    expect(screen.getByTestId("fe2-ai-panel-unavailable")).toHaveTextContent("現在は利用できません。12/3 公開予定です。");
+    expect(screen.getByTestId("fe2-ai-panel-unavailable")).toHaveTextContent("AI機能は使えません");
     expect(screen.getByTestId("fe2-ai-panel-input")).toBeDisabled();
     expect(screen.getByTestId("fe2-ai-panel-send")).toBeDisabled();
     expect(screen.getByTestId("fe2-ai-panel-context")).toHaveTextContent("メール");
@@ -122,7 +122,8 @@ describe("AI side panel in the shell", () => {
     renderHost({ eventApi: eventApiWith("北陸ITカンファレンス 2026") });
     await waitFor(() => expect(screen.getByTestId("fe2-ai-panel-context")).toHaveTextContent("北陸ITカンファレンス 2026"));
     await waitFor(() => expect(screen.getByTestId("fe2-ai-panel-digest-preview-lines")).toHaveTextContent("定員 300人"));
-    expect(screen.getByTestId("fe2-ai-panel-input")).toBeDisabled();
+    // T-1020: the header panel is open to everyone; a stopped server answers in words instead.
+    expect(screen.getByTestId("fe2-ai-panel-input")).not.toBeDisabled();
   });
 
   it("the header-selected event is the context on the events hub", async () => {
@@ -165,4 +166,31 @@ describe("AI side panel in the shell", () => {
     expect(sender).toHaveBeenCalledWith("会場は？");
     expect(await screen.findByTestId("fe2-ai-panel-answers")).toHaveTextContent("済んでいます");
   });
+
+  it("any screen sends to the shared question API with only the screen name (T-1020)", async () => {
+    const askAssistant = vi.fn().mockResolvedValue({ status: "answered", answer: "右上の＋から作れます", sources: [] });
+    renderHost({ pathname: "/mail", eventApi: { ...eventApiWith("x"), askAssistant } });
+    const input = await screen.findByTestId("fe2-ai-panel-input");
+    fireEvent.change(input, { target: { value: "使い方は？" } });
+    await userEvent.click(screen.getByTestId("fe2-ai-panel-send"));
+    expect(askAssistant).toHaveBeenCalledWith({ question: "使い方は？", screen: "メール" });
+    expect(await screen.findByTestId("fe2-ai-panel-answers")).toHaveTextContent("右上の＋から作れます");
+  });
+
+  for (const [label, reply, text] of [
+    ["flag OFF", () => Promise.resolve({ status: "disabled", answer: null, sources: [] }), "AI機能は使えません"],
+    ["Mac mini stopped / busy / out of memory", () => Promise.resolve({ status: "offline", answer: null, sources: [] }), "サーバーが停止しているため使えません"],
+    ["network error", () => Promise.reject(new Error("502")), "サーバーが停止しているため使えません"],
+  ] as const) {
+    it(`${label}: the owner's wording appears as the reply (T-1021)`, async () => {
+      const sender = vi.fn().mockImplementation(reply);
+      renderHost({ eventApi: eventApiWith("北陸ITカンファレンス"), sender });
+      const input = await screen.findByTestId("fe2-ai-panel-input");
+      fireEvent.change(input, { target: { value: "会場は？" } });
+      await userEvent.click(screen.getByTestId("fe2-ai-panel-send"));
+      const answers = await screen.findByTestId("fe2-ai-panel-answers");
+      expect(answers).toHaveTextContent(text);
+      expect(answers.textContent).not.toContain("公開予定");
+    });
+  }
 });

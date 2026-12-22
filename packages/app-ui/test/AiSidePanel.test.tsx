@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AiSidePanel } from "../src/components/AiSidePanel";
-import { AI_CHAT_AVAILABLE, AI_RELEASE_DATE_LABEL, AI_UNAVAILABLE_MESSAGE } from "../src/ai/aiRelease";
+import { AI_CHAT_AVAILABLE, AI_UNAVAILABLE_MESSAGE } from "../src/ai/aiRelease";
 
 describe("AiSidePanel", () => {
   it("while the AI is off: the input and send are disabled and the 公開予定 notice shows", () => {
@@ -12,8 +12,8 @@ describe("AiSidePanel", () => {
       <AiSidePanel onClose={vi.fn()} context={null} chatAvailable={false} unavailableMessage={AI_UNAVAILABLE_MESSAGE} testId="p" />,
     );
     expect(AI_CHAT_AVAILABLE).toBe(false);
-    expect(AI_RELEASE_DATE_LABEL).toBe("12/3");
-    expect(screen.getByTestId("p-unavailable")).toHaveTextContent("現在は利用できません。12/3 公開予定です。");
+    expect(screen.getByTestId("p-unavailable")).toHaveTextContent("AI機能は使えません");
+    expect(screen.getByTestId("p-unavailable").textContent).not.toContain("公開予定");
     expect(screen.getByTestId("p-input")).toBeDisabled();
     expect(screen.getByTestId("p-send")).toBeDisabled();
   });

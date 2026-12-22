@@ -54,6 +54,8 @@ export const ROUTES: readonly GatewayRoute[] = [
   },
   { segment: "events", binding: "SVC_EVENT", auth: "required" },
   { segment: "actions", binding: "SVC_EVENT", auth: "required" },
+  // Header AI panel (T-1020): POST /ai/ask. Served by event-service, which owns the Mac mini relay.
+  { segment: "ai", binding: "SVC_EVENT", auth: "required" },
   { segment: "tasks", binding: "SVC_TASK", auth: "required" },
   { segment: "gantt", binding: "SVC_GANTT", auth: "required" },
   {

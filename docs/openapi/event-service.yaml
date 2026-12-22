@@ -375,6 +375,41 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /ai/ask:
+    post:
+      operationId: askAssistant
+      summary: Ask the header AI panel a question from any screen (T-1020)
+      tags:
+        - events
+      description: >-
+        Any signed-in member (no app key). Body event.AskAssistantRequest: the question and
+        the screen's name only; no app data reaches the model. status is "disabled" (flag OFF),
+        "offline" (Mac mini down / busy / out of memory; no fallback) or "answered".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question:
+                  type: string
+                  maxLength: 500
+                screen:
+                  type: string
+                  maxLength: 40
+      responses:
+        '200':
+          description: Answer state
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
   /events/{id}/actions:
     get:
       operationId: listActions

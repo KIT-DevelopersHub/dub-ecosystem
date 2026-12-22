@@ -529,6 +529,10 @@ export function createMockEventApi(seed: MockSeed = {}, latencyMs = 0): EventApi
       getEventOr404(eid);
       return { status: "offline", answer: null, sources: [] };
     },
+    async askAssistant(): Promise<event.AskAssistantResponse> {
+      await delay();
+      return { status: "offline", answer: null, sources: [] };
+    },
 
     async getUsers(ids: readonly common.UserId[]): Promise<common.Paginated<identity.UserSummary>> {
       await delay();

@@ -13,6 +13,7 @@ import { useAskEvent, useRunEventDigest } from "../hooks/useEventMutations";
 import {
   AI_CHAT_AVAILABLE,
   AI_UNAVAILABLE_MESSAGE,
+  AI_SERVER_STOPPED_MESSAGE,
   fieldLabel,
   isExternalLink,
   sourceLabel,
@@ -45,12 +46,7 @@ function StoppedNotice({ reason }: { reason: "disabled" | "offline" }) {
   return (
     <div className={styles.aiStopped} role="status" data-testid="fe3-ai-stopped">
       <Icon name="ban" />
-      <span>
-        停止中 —{" "}
-        {reason === "disabled"
-          ? "AI のまとめは Mac mini の準備ができるまで止めています。"
-          : "Mac mini とつながっていないため、今は答えられません。"}
-      </span>
+      <span>{reason === "disabled" ? AI_UNAVAILABLE_MESSAGE : AI_SERVER_STOPPED_MESSAGE}</span>
     </div>
   );
 }

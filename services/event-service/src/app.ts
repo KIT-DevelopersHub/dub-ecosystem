@@ -204,6 +204,12 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return c.json(await svc.askEvent(reqCtx(c), c.req.param("id"), body));
   });
 
+  // ---- header AI panel (T-1020): any screen, any signed-in member. Same flag + relay. ----
+  app.post("/ai/ask", async (c) => {
+    const body = await readJson<event.AskAssistantRequest>(c);
+    return c.json(await svc.askAssistant(reqCtx(c), body));
+  });
+
   // ---- actions (hierarchy: created only under an event) ----
   app.get("/events/:id/actions", async (c) => {
     const q = c.req.query();

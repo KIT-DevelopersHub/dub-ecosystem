@@ -71,4 +71,4 @@ export {
 export { ImpersonateConfirmDialog, type ImpersonateConfirmDialogProps } from "./components/ImpersonateConfirmDialog";
 
 export { AiSidePanel, type AiSidePanelProps, type AiPanelContext, type AiChatSend } from "./components/AiSidePanel";
-export { AI_RELEASE_DATE_LABEL, AI_CHAT_AVAILABLE, AI_UNAVAILABLE_MESSAGE } from "./ai/aiRelease";
+export { AI_ASSISTANT_AVAILABLE, AI_CHAT_AVAILABLE, AI_UNAVAILABLE_MESSAGE, AI_SERVER_STOPPED_MESSAGE } from "./ai/aiRelease";

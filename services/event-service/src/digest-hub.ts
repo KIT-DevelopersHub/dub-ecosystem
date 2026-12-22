@@ -18,11 +18,15 @@ import { consoleSink } from "@dub/observability";
 import { buildDeps, digestEnabled } from "./deps";
 import { EventService } from "./service";
 import { nextDigestRunAt } from "./digest/schedule";
+import { createSerialLine, LineFullError } from "./digest/line";
 import type { Env } from "./env";
 
 const AGENT_TAG = "agent";
 const OPEN = 1;
 export const RPC_TIMEOUT_MS = 60_000;
+/** How many requests may wait for the Mac mini at once (T-1021). More => 503 => 「停止中」. */
+export const MAX_IN_LINE = 10;
+const RELAY_OPS = new Set(["summarize", "ask", "chat"]);
 const MAX_FRAME_CHARS = 256 * 1024;
 const SERVICE = "event-service";
 
@@ -49,6 +53,9 @@ interface Pending {
 
 export class EventDigestHub {
   private pending = new Map<string, Pending>();
+  // One request at a time to the Mac mini (T-1021). In memory: if the object is evicted the
+  // in-flight requests are lost anyway (their callers get a 503).
+  private line = createSerialLine(MAX_IN_LINE);
 
   constructor(
     private readonly state: DurableObjectState,
@@ -137,18 +144,31 @@ export class EventDigestHub {
   }
 
   private async rpc(body: string): Promise<Response> {
-    const agent = this.liveAgent();
-    if (!agent) return json(503, { error: "agent_offline" });
-    const id = crypto.randomUUID();
+    if (!this.liveAgent()) return json(503, { error: "agent_offline" });
     let parsed: { op?: unknown; payload?: unknown };
     try {
       parsed = JSON.parse(body) as { op?: unknown; payload?: unknown };
     } catch {
       return json(400, { error: "invalid_json" });
     }
-    if (parsed.op !== "summarize" && parsed.op !== "ask") return json(400, { error: "invalid_op" });
-    const frame = JSON.stringify({ t: "req", id, op: parsed.op, payload: parsed.payload ?? null });
-    if (frame.length > MAX_FRAME_CHARS) return json(413, { error: "too_large" });
+    if (typeof parsed.op !== "string" || !RELAY_OPS.has(parsed.op)) return json(400, { error: "invalid_op" });
+    const op = parsed.op;
+    const payload = parsed.payload ?? null;
+    if (JSON.stringify({ t: "req", id: crypto.randomUUID(), op, payload }).length > MAX_FRAME_CHARS) return json(413, { error: "too_large" });
+    try {
+      return await this.line.run(() => this.sendOne(op, payload));
+    } catch (err) {
+      if (err instanceof LineFullError) return json(503, { error: "line_full" });
+      throw err;
+    }
+  }
+
+  /** One request to the agent; the 60 s timer starts when it is this request's turn. */
+  private sendOne(op: string, payload: unknown): Promise<Response> {
+    const agent = this.liveAgent(); // re-checked: the agent may have left while we waited
+    if (!agent) return Promise.resolve(json(503, { error: "agent_offline" }));
+    const id = crypto.randomUUID();
+    const frame = JSON.stringify({ t: "req", id, op, payload });
     return new Promise<Response>((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
@@ -176,6 +196,14 @@ export class EventDigestHub {
   }
 
   async webSocketClose(ws: CfWebSocket): Promise<void> {
+    // The Mac mini left: whoever is waiting on it hears 「停止中」 now, not after 60 s.
+    if (this.liveAgent() === null) {
+      for (const [id, p] of this.pending) {
+        clearTimeout(p.timer);
+        this.pending.delete(id);
+        p.resolve(json(503, { error: "agent_offline" }));
+      }
+    }
     try {
       ws.close(1000, "bye");
     } catch {
