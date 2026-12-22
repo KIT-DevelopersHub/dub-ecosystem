@@ -4,6 +4,12 @@
   flex-direction: column;
   gap: var(--dub-space-4);
 }
+/* メール設定の中の節（自分だけの受信箱 / 自動転送）どうしの間。 */
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-6);
+}
 .heading {
   margin: 0;
   font-size: var(--dub-font-size-md);

@@ -158,17 +158,19 @@ export function ForwardSettingsDialog({ open, onClose }: { open: boolean; onClos
         }
         testId="fe2-mail-forward-dialog"
       >
-        <PrivateMailboxSection open={open} />
-        <section className={styles.stack} aria-labelledby="fe2-mail-forward-heading">
-          <h3 id="fe2-mail-forward-heading" className={styles.heading}>
-            Gmail への自動転送
-          </h3>
-          <p className={styles.lead}>
-            あなた宛てに届いたメールを、ご自身の Gmail などにも自動でコピーします（バックアップ用）。オンにするかは自由です。転送されるのはあなた宛てのメールだけで、共有メールボックスは対象外です。
-          </p>
-          <FormError testId="fe2-mail-forward-failure">{f.error}</FormError>
-          {body}
-        </section>
+        <div className={styles.sections}>
+          <PrivateMailboxSection open={open} />
+          <section className={styles.stack} aria-labelledby="fe2-mail-forward-heading">
+            <h3 id="fe2-mail-forward-heading" className={styles.heading}>
+              Gmail への自動転送
+            </h3>
+            <p className={styles.lead}>
+              あなた宛てに届いたメールを、ご自身の Gmail などにも自動でコピーします（バックアップ用）。オンにするかは自由です。転送されるのはあなた宛てのメールだけで、共有メールボックスは対象外です。
+            </p>
+            <FormError testId="fe2-mail-forward-failure">{f.error}</FormError>
+            {body}
+          </section>
+        </div>
       </Modal>
       <ConfirmDialog
         open={confirmRemove}
