@@ -19,7 +19,7 @@
 
 1. Mac mini にローカル LLM（Inkling 2 Mini）を入れ、OpenAI 互換の API を `127.0.0.1` で立てる。
 2. シークレットを入れる: `wrangler secret put DIGEST_AGENT_SECRET --config services/event-service/wrangler.free.toml`
-3. 入口はゲートウェイ（T-1023）: `wss://api.developershub.jp/agent/event-digest/ws`（staging は `wss://dub-api-gateway-staging.developershub-site.workers.dev/agent/event-digest/ws`）。ゲートウェイはこのパスの WebSocket だけを event-service へ素通しし、身元のヘッダーは外す。鍵の比較は event-service。route は足さない。
+3. 入口はゲートウェイ（T-1023）: `wss://dub-api-gateway.developershub-site.workers.dev/agent/event-digest/ws`（staging は `wss://dub-api-gateway-staging.developershub-site.workers.dev/agent/event-digest/ws`）。ゲートウェイはこのパスの WebSocket だけを event-service へ素通しし、身元のヘッダーは外す。鍵の比較は event-service。route は足さない。
 4. 読み取り元の Service Binding を `wrangler.free.toml` に足す（足さなかった元は飛ばされるだけ）:
    `SVC_LP_TICKETS` / `SVC_LP_ANALYTICS` / `SVC_DRIVE_SHARE` / `SVC_CHAT` / `SVC_MAIL` / `SVC_DRIVE`。
    ドライブは `EVENT_AI_DIGEST_DRIVE_FOLDER_ID`（オーナーが決めた 1 フォルダ）を入れた時だけ読む。
