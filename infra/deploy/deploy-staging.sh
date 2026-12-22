@@ -134,11 +134,14 @@ for dir in "${STAGING_WORKER_DIRS[@]}"; do
   # deploy — production's auth-service has no DEMO_AUTOLOGIN, so /auth/demo-login 404s.
   extra_args=()
   if [ "${dir}" = "services/auth-service" ]; then extra_args=(--var "DEMO_AUTOLOGIN:1"); fi
-  # STAGING ONLY: the AI panel answers with the fake provider (no model, no Mac mini) so the
-  # whole path screen -> gateway -> event-service -> provider can be checked on staging
-  # (T-1020). Production keeps EVENT_AI_DIGEST_ENABLED="0" from the committed config.
+  # STAGING ONLY: the AI is ON with the real relay provider, so the Mac mini agent can dial
+  # in through the gateway (wss://<staging gateway>/agent/event-digest/ws, T-1023) and the
+  # whole path screen -> gateway -> event-service -> Mac mini can be checked on staging.
+  # With no agent connected the panel shows 「サーバーが停止しているため使えません」.
+  # The agent's DIGEST_AGENT_SECRET is a Worker secret (not here). Production keeps
+  # EVENT_AI_DIGEST_ENABLED="0" from the committed config.
   if [ "${dir}" = "services/event-service" ]; then
-    extra_args=(--var "EVENT_AI_DIGEST_ENABLED:1" --var "EVENT_AI_DIGEST_PROVIDER:fake")
+    extra_args=(--var "EVENT_AI_DIGEST_ENABLED:1" --var "EVENT_AI_DIGEST_PROVIDER:relay")
   fi
   # STAGING ONLY: point LP管理's public links (e.g. /tickets) at the preview LP, not prod.
   if [ "${dir}" = "services/lp-analytics" ] || [ "${dir}" = "services/lp-tickets" ]; then
