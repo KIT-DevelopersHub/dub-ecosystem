@@ -77,6 +77,7 @@ describe("route coverage (POLICY_TABLE <-> router)", () => {
     for (const key of Object.keys(POLICY_TABLE)) {
       const path = key.slice(key.indexOf(" ") + 1);
       if (path === "/healthz") continue; // root-mounted probe, deliberately outside the prefix
+      if (path === "/agent/event-digest/ws") continue; // root-mounted agent socket (T-1023)
       expect(path.startsWith(`${API_PREFIX}/`)).toBe(true);
       // ...and every one of them lives under a segment the gateway OWNS.
       expect(GATEWAY_OWNED_SEGMENTS.has(firstSegment(stripApiPrefix(path)!))).toBe(true);
@@ -286,6 +287,7 @@ function allowedRoutes(keys: identity.PermissionKey[]): string[] {
 }
 
 const PUBLIC_ROUTES = [
+  "GET /agent/event-digest/ws",
   "GET /api/v1/public/hr-interview-form",
   "GET /api/v1/public/onboarding",
   "GET /healthz",

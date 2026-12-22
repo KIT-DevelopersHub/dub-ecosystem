@@ -14,6 +14,7 @@ import { requestIdMiddleware, gatewayErrorHandler, gatewayError, GATEWAY_ROUTE_N
 import { corsMiddleware } from "./cors";
 import { rateLimitMiddleware, createInMemoryRateLimiter, rateLimitWindowFromEnv, type RateLimiter, type RateLimitPolicy } from "./rate-limit";
 import { healthzHandler } from "./handlers/healthz";
+import { agentDigestWsHandler, AGENT_DIGEST_WS_PATH } from "./handlers/agent-digest-ws";
 import { meHandler } from "./handlers/me";
 import { bffHomeHandler } from "./handlers/bff-home";
 import { createPublicInquiryHandler } from "./handlers/public-inquiry";
@@ -101,6 +102,9 @@ export function createApp(options: CreateAppOptions = {}): GatewayApp {
 
   // liveness (public, deliberately NOT under API_PREFIX — root-mounted probe).
   app.get("/healthz", healthzHandler);
+  // Mac mini AI agent socket (T-1023): the only WebSocket the gateway passes through,
+  // root-mounted like /healthz. Identity headers are dropped; event-service checks the secret.
+  app.get(AGENT_DIGEST_WS_PATH, agentDigestWsHandler);
 
   // gateway-owned (composition / public receipt). Mounts derive from the single
   // API_PREFIX source of truth so they can never drift from stripApiPrefix (routes.ts).

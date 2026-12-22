@@ -53,6 +53,11 @@ export const POLICY_TABLE = definePolicyTable({
   // https://api.developershub.jp/healthz without any binding. It returns only
   // { status, version, requestId } — no org data, nothing enumerable.
   "GET /healthz": PUBLIC,
+  // Mac mini AI agent socket (T-1023). The agent has no Dub account, so no session can be
+  // asked for. What authenticates it is the bearer secret, compared in event-service
+  // (constant-time) — the gateway forwards only the handshake headers + Authorization and
+  // drops every identity header, and refuses anything that is not a WebSocket upgrade.
+  "GET /agent/event-digest/ws": PUBLIC,
 
   // The LP's two unauthenticated forms. These are the only write paths in the whole system
   // reachable with no session, and that is the product requirement: a prospective member
