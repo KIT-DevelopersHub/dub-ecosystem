@@ -110,7 +110,17 @@ async function ask(payload) {
     return { answer, sources: used.map((n) => ({ label: items[n].text.slice(0, 30), link: items[n].link })) };
   } catch {
     // The model ignored the JSON shape: its plain text is still an answer, just without sources.
-    return { answer: String(text).trim(), sources: [] };
+    // Slightly broken JSON (e.g. a stray ";") must not leak as raw text: pull out the answer string if present.
+    const m = String(text).match(/"answer"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    let plain = String(text).replace(/```(?:json)?/gi, "").trim();
+    if (m) {
+      try {
+        plain = JSON.parse(`"${m[1]}"`);
+      } catch {
+        plain = m[1];
+      }
+    }
+    return { answer: plain.replace(/（i:[\d,\s i:]*）/g, "").trim(), sources: [] };
   }
 }
 
