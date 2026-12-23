@@ -43,8 +43,13 @@ export function stripFence(text) {
   const t = String(text ?? "").trim();
   const m = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (m) return m[1].trim();
-  const a = t.indexOf("["), b = t.lastIndexOf("]");
-  return a >= 0 && b > a ? t.slice(a, b + 1) : t;
+  if (t.startsWith("{") || t.startsWith("[")) return t;
+  // Text around the JSON: cut from the first opening bracket to the last matching closer.
+  const a = t.search(/[[{]/);
+  if (a < 0) return t;
+  const close = t[a] === "{" ? "}" : "]";
+  const b = t.lastIndexOf(close);
+  return b > a ? t.slice(a, b + 1) : t;
 }
 
 // summarize: input = { event, changed[], all[], previous }. Every returned line MUST carry
@@ -79,10 +84,34 @@ async function summarize(input) {
   }
 }
 
-// ask: { eventId, question }. Phase 2 answers from the LOCAL index (SQLite + vectors on
-// this Mac mini, rebuilt from Cloudflare-side reads). Not built yet: say so honestly.
+// ask: { eventId, question, items[] } (T-1144). items are the event's already-filtered, already-redacted
+// digest items ({source,text,link}); the model answers from them only. It returns {"answer","i":[...]}
+// (i = numbers of the items it used); sources are built here from those items, so a link is never invented.
+const MAX_ASK_ITEMS = 20;
+const ASK_SYSTEM =
+  "あなたは学生団体の運営ツール「Dub」の AI アシスタントです。与えられたイベントの項目だけを根拠に、日本語で短く（2〜3文）答えます。項目に無いことは「分かりません」と答え、作り話をしません。JSON {\"answer\":\"答え\",\"i\":[使った項目の番号]} だけを返します。";
 async function ask(payload) {
-  return { answer: `まだ質問には答えられません（ローカル索引は準備中）: ${String(payload?.question ?? "").slice(0, 50)}`, sources: [] };
+  const question = String(payload?.question ?? "").slice(0, 500);
+  const items = (Array.isArray(payload?.items) ? payload.items : [])
+    .filter((it) => it && typeof it.text === "string" && typeof it.link === "string" && it.link !== "")
+    .slice(0, MAX_ASK_ITEMS);
+  const text = await complete(
+    ASK_SYSTEM,
+    JSON.stringify({ question, items: items.map((it, i) => ({ i, text: it.text.slice(0, 120) })) }),
+    300,
+  );
+  if (text === null) return { answer: `（AI モデル未設定のため、聞かれた文をそのまま返します）${question.slice(0, 50)}`, sources: [] };
+  try {
+    const r = JSON.parse(stripFence(text));
+    const answer = typeof r?.answer === "string" ? r.answer.trim() : "";
+    if (answer === "") throw new Error("empty");
+    const used = [...new Set((Array.isArray(r.i) ? r.i : []).filter((n) => Number.isInteger(n) && items[n]))].slice(0, 5);
+    if (answer.includes("分かりません")) return { answer, sources: [] }; // "I don't know" cites nothing
+    return { answer, sources: used.map((n) => ({ label: items[n].text.slice(0, 30), link: items[n].link })) };
+  } catch {
+    // The model ignored the JSON shape: its plain text is still an answer, just without sources.
+    return { answer: String(text).trim(), sources: [] };
+  }
 }
 
 // chat: { question, screen } from the header AI panel (T-1020). Only these two strings

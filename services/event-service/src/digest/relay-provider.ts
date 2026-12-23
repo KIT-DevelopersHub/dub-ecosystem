@@ -10,6 +10,10 @@ export interface HubStub {
   fetch(input: string, init?: { method?: string; body?: string; headers?: Record<string, string> }): Promise<Response>;
 }
 
+/** Bounds on what one question carries to the Mac mini (prompt size = answer time; the gateway cuts at 15 s). */
+const ASK_ITEMS_MAX = 30;
+const ASK_ITEM_TEXT_MAX = 200;
+
 export function createRelayProvider(stub: HubStub, model = "local:mac-mini"): LlmProvider {
   async function rpc<T>(op: "summarize" | "ask" | "chat", payload: unknown): Promise<T> {
     const res = await stub.fetch("https://event-digest-hub/rpc", {
@@ -40,8 +44,14 @@ export function createRelayProvider(stub: HubStub, model = "local:mac-mini"): Ll
       return Array.isArray(r.lines) ? r.lines : [];
     },
     async ask(input: AskInput): Promise<AskOutput> {
-      // The Mac mini answers from its own local index; no Cloudflare-side context is sent.
-      const r = await rpc<Partial<AskOutput>>("ask", { eventId: input.eventId, question: input.question });
+      // T-1144: send the event's already-filtered, already-redacted digest items (same ones the
+      // summary reads: no mail bodies / chat / roster) so the model answers from them, capped.
+      const snaps = await input.context().catch(() => []);
+      const items = snaps
+        .flatMap((s) => s.items)
+        .slice(0, ASK_ITEMS_MAX)
+        .map((i) => ({ source: i.source, text: i.text.slice(0, ASK_ITEM_TEXT_MAX), link: i.link }));
+      const r = await rpc<Partial<AskOutput>>("ask", { eventId: input.eventId, question: input.question, items });
       return { answer: typeof r.answer === "string" ? r.answer : "", sources: Array.isArray(r.sources) ? r.sources : [] };
     },
     async chat(input: ChatInput): Promise<ChatOutput> {
