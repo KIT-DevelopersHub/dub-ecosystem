@@ -21,34 +21,59 @@ if (!HUB || !SECRET) {
 }
 
 const PING_MS = 30_000;
+const MAX_ITEMS = 12;
+const MAX_LINES = 8;
 let backoff = 1_000;
 
 /** Ask the local model; null when no model is configured (echo mode). */
-async function complete(system, user) {
+async function complete(system, user, maxTokens = 0) {
   if (!LLM) return null;
   const res = await fetch(LLM, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+    body: JSON.stringify({ model: MODEL, temperature: 0.2, ...(maxTokens ? { max_tokens: maxTokens } : {}), messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
   });
   if (!res.ok) throw new Error(`local llm ${res.status}`);
   const j = await res.json();
   return j.choices?.[0]?.message?.content ?? "";
 }
 
+/** gemma wraps JSON in ```json ... ``` fences: strip them (and any text around the array) before parsing. */
+export function stripFence(text) {
+  const t = String(text ?? "").trim();
+  const m = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (m) return m[1].trim();
+  const a = t.indexOf("["), b = t.lastIndexOf("]");
+  return a >= 0 && b > a ? t.slice(a, b + 1) : t;
+}
+
 // summarize: input = { event, changed[], all[], previous }. Every returned line MUST carry
 // a link copied from an input item — event-service drops any line whose link it did not
 // produce, so an invented source can never reach the screen.
 async function summarize(input) {
-  const items = (input?.all ?? []).flatMap((s) => s.items ?? []);
+  // gemma3:4b writes ~45 tokens/s and the gateway cuts the manual run at 15 s (T-1129: 40 items = 30 s),
+  // so feed it at most MAX_ITEMS (changed sources first) and cap the output at MAX_LINES lines.
+  const changedKeys = new Set((input?.changed ?? []).flatMap((s) => (s.items ?? []).map((i) => i.link + "\n" + i.text)));
+  const all = (input?.all ?? []).flatMap((s) => s.items ?? []);
+  const items = [...all.filter((i) => changedKeys.has(i.link + "\n" + i.text)), ...all.filter((i) => !changedKeys.has(i.link + "\n" + i.text))]
+    .slice(0, MAX_ITEMS)
+    .map((i) => ({ ...i, text: String(i.text ?? "").slice(0, 80) }));
+  // The model only picks an item number (i) and writes the sentence; source/link are copied from
+  // that item here, so a missing or invented link can never get through (T-1144: gemma dropped link).
+  const numbered = items.map((it, i) => ({ i, text: it.text }));
   const text = await complete(
-    "あなたはイベント運営のまとめ係です。与えられた項目だけを使い、1行1文で要点を日本語で書きます。各行は JSON {\"text\",\"source\",\"link\"} で、link は必ず入力の link をそのまま使います。JSON 配列だけを返します。",
-    JSON.stringify({ event: input?.event, changed: input?.changed, items }),
+    `あなたはイベント運営のまとめ係です。与えられた項目だけを使い、1行1文で要点を日本語で書きます。行数は多くても${MAX_LINES}行までにします。各行は JSON {"i","text"} で、i は元にした項目の番号をそのまま使います。JSON 配列だけを返します。`,
+    JSON.stringify({ event: input?.event?.title, items: numbered }),
+    MAX_LINES * 60,
   );
   if (text === null) return { lines: items.slice(0, 20).map((i) => ({ text: i.text, source: i.source, link: i.link })) };
   try {
-    const lines = JSON.parse(text);
-    return { lines: Array.isArray(lines) ? lines : [] };
+    const raw = JSON.parse(stripFence(text));
+    const lines = (Array.isArray(raw) ? raw : [])
+      .filter((r) => r && Number.isInteger(r.i) && items[r.i] && typeof r.text === "string" && r.text.trim() !== "")
+      .slice(0, MAX_LINES)
+      .map((r) => ({ text: r.text.trim(), source: items[r.i].source, link: items[r.i].link }));
+    return { lines };
   } catch {
     return { lines: [] };
   }
