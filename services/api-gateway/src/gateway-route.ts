@@ -21,8 +21,9 @@ function bodyCap(env: GatewayEnv, segment: string): number {
   if (segment === "files") return Number(env.FILES_MAX_BODY_BYTES ?? "26214400");
   // A mail send carries its attachments as base64 JSON: 25 MiB of files is ~33.4 MiB on the wire.
   if (segment === "mail") return Number(env.MAIL_MAX_BODY_BYTES ?? "36700160");
-  // SNS投稿: ストーリー動画は 100MB まで（Meta の上限）。multipart の枠ぶんで 101MiB。
-  if (segment === "sns") return Number(env.SNS_MAX_BODY_BYTES ?? "105906176");
+  // SNS投稿: 動画は 95MB（95,000,000 バイト）まで。multipart の枠ぶんを足して 96,000,000。
+  // Cloudflare の本文上限（Free/Pro は 100 MB。プランはドメイン側で決まる）より下に置く。
+  if (segment === "sns") return Number(env.SNS_MAX_BODY_BYTES ?? "96000000");
   return def;
 }
 

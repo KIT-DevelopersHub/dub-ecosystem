@@ -9,8 +9,8 @@ export const STATUS_PATH = "/sns/instagram/status";
 /** 画像：JPEG だけ・8MB 以下（PNG は画面で JPEG に変えてから送る）。 */
 export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 export const IMAGE_MIME = "image/jpeg";
-/** 動画（あとの段階で対応）：MP4/MOV・3〜60秒・100MB 以下。 */
-export const VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+/** 動画（あとの段階で対応）：MP4/MOV・3〜60秒・95MB 以下。Meta は 100MB だが、Cloudflare の本文上限（Free/Pro は 100 MB。単位は公式に書かれていない）の手前で止めるため 95,000,000 バイト。 */
+export const VIDEO_MAX_BYTES = 95_000_000;
 export const VIDEO_MIN_SECONDS = 3;
 export const VIDEO_MAX_SECONDS = 60;
 export const VIDEO_MIMES: readonly string[] = ["video/mp4", "video/quicktime"];
@@ -84,7 +84,7 @@ export function checkVideo(contentType: string, sizeBytes: number, seconds: numb
   if (!VIDEO_MIMES.includes(contentType.split(";")[0]!.trim().toLowerCase())) {
     return { ok: false, reason: "動画は MP4 か MOV だけ送れます" };
   }
-  if (sizeBytes > VIDEO_MAX_BYTES) return { ok: false, reason: "動画は 100MB 以下にしてください" };
+  if (sizeBytes > VIDEO_MAX_BYTES) return { ok: false, reason: "動画は 95MB 以下にしてください" };
   if (seconds < VIDEO_MIN_SECONDS || seconds > VIDEO_MAX_SECONDS) {
     return { ok: false, reason: `動画は ${VIDEO_MIN_SECONDS}〜${VIDEO_MAX_SECONDS} 秒にしてください` };
   }
