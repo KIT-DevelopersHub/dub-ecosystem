@@ -36,6 +36,15 @@ async function complete(system, user) {
   return j.choices?.[0]?.message?.content ?? "";
 }
 
+/** gemma wraps JSON in ```json ... ``` fences: strip them (and any text around the array) before parsing. */
+export function stripFence(text) {
+  const t = String(text ?? "").trim();
+  const m = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (m) return m[1].trim();
+  const a = t.indexOf("["), b = t.lastIndexOf("]");
+  return a >= 0 && b > a ? t.slice(a, b + 1) : t;
+}
+
 // summarize: input = { event, changed[], all[], previous }. Every returned line MUST carry
 // a link copied from an input item — event-service drops any line whose link it did not
 // produce, so an invented source can never reach the screen.
@@ -47,7 +56,7 @@ async function summarize(input) {
   );
   if (text === null) return { lines: items.slice(0, 20).map((i) => ({ text: i.text, source: i.source, link: i.link })) };
   try {
-    const lines = JSON.parse(text);
+    const lines = JSON.parse(stripFence(text));
     return { lines: Array.isArray(lines) ? lines : [] };
   } catch {
     return { lines: [] };
