@@ -8,6 +8,7 @@ import {
 } from "../domain/my-tasks";
 import { STATUS_LABEL } from "../domain/task-form";
 import { BOARD_COLUMNS } from "../domain/status-transitions";
+import { useFilterCollapsed } from "../domain/filter-collapsed";
 import styles from "../styles/app.module.css";
 
 const DUE_OPTIONS: { value: DueBucket; label: string }[] = [
@@ -43,6 +44,7 @@ export interface MyTasksFilterBarProps {
  */
 export function MyTasksFilterBar({ value, onChange, onClear, people, teams, disabled }: MyTasksFilterBarProps) {
   const activeCount = myTasksFilterActiveCount(value);
+  const [collapsed, setCollapsed] = useFilterCollapsed("mytasks");
   const personOptions = [
     { value: "", label: "全員" },
     ...people.map((p) => ({ value: p.id, label: p.displayName })),
@@ -51,6 +53,25 @@ export function MyTasksFilterBar({ value, onChange, onClear, people, teams, disa
 
   return (
     <div className={styles.myFilterBar} data-testid="fe4-mytasks-filter" role="group" aria-label="タスクの絞り込み">
+      <div className={styles.filterHead}>
+        <span className={styles.filterHeadLabel}>フィルタ</span>
+        {activeCount > 0 && (
+          <span className={styles.filterHeadBadge} data-testid="fe4-mytasks-filter-count">
+            {activeCount}
+          </span>
+        )}
+        <button
+          type="button"
+          className={styles.filterHeadFold}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+          data-testid="fe4-mytasks-filter-collapse"
+        >
+          {collapsed ? "▼ 開く" : "▲ しまう"}
+        </button>
+      </div>
+      {!collapsed && (
+      <>
       <div className={styles.filterRow}>
         <TextField
           id="fe4-mytasks-search"
@@ -132,6 +153,8 @@ export function MyTasksFilterBar({ value, onChange, onClear, people, teams, disa
           </Button>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }
