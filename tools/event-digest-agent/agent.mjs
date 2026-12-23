@@ -58,15 +58,22 @@ async function summarize(input) {
   const items = [...all.filter((i) => changedKeys.has(i.link + "\n" + i.text)), ...all.filter((i) => !changedKeys.has(i.link + "\n" + i.text))]
     .slice(0, MAX_ITEMS)
     .map((i) => ({ ...i, text: String(i.text ?? "").slice(0, 80) }));
+  // The model only picks an item number (i) and writes the sentence; source/link are copied from
+  // that item here, so a missing or invented link can never get through (T-1144: gemma dropped link).
+  const numbered = items.map((it, i) => ({ i, text: it.text }));
   const text = await complete(
-    `あなたはイベント運営のまとめ係です。与えられた項目だけを使い、1行1文で要点を日本語で書きます。行数は多くても${MAX_LINES}行までにします。各行は JSON {"text","source","link"} で、link は必ず入力の link をそのまま使います。JSON 配列だけを返します。`,
-    JSON.stringify({ event: input?.event, items }),
-    MAX_LINES * 70,
+    `あなたはイベント運営のまとめ係です。与えられた項目だけを使い、1行1文で要点を日本語で書きます。行数は多くても${MAX_LINES}行までにします。各行は JSON {"i","text"} で、i は元にした項目の番号をそのまま使います。JSON 配列だけを返します。`,
+    JSON.stringify({ event: input?.event?.title, items: numbered }),
+    MAX_LINES * 60,
   );
   if (text === null) return { lines: items.slice(0, 20).map((i) => ({ text: i.text, source: i.source, link: i.link })) };
   try {
-    const lines = JSON.parse(stripFence(text));
-    return { lines: Array.isArray(lines) ? lines.slice(0, MAX_LINES) : [] };
+    const raw = JSON.parse(stripFence(text));
+    const lines = (Array.isArray(raw) ? raw : [])
+      .filter((r) => r && Number.isInteger(r.i) && items[r.i] && typeof r.text === "string" && r.text.trim() !== "")
+      .slice(0, MAX_LINES)
+      .map((r) => ({ text: r.text.trim(), source: items[r.i].source, link: items[r.i].link }));
+    return { lines };
   } catch {
     return { lines: [] };
   }
