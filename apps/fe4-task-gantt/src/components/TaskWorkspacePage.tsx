@@ -1270,6 +1270,7 @@ export function TaskWorkspacePage({ eventId, permissions, initialSelectedTaskId 
           assigneeOptions={assigneeFilterOptions}
           disabled={!caps.canRead}
         />
+        <div className={styles.toolbarTail} data-testid="fe4-toolbar-tail">
         <label className={styles.numToggle}>
           <input
             type="checkbox"
@@ -1314,6 +1315,7 @@ export function TaskWorkspacePage({ eventId, permissions, initialSelectedTaskId 
         >
           表示をリセット
         </button>
+        </div>
       </div>
 
       {store.lastError && !showErrorDialog && (

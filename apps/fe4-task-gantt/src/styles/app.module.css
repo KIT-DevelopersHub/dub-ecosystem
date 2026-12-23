@@ -79,6 +79,15 @@
   flex-wrap: wrap;
 }
 
+/* 表示の設定（番号・桁数・リセット）を絞り込み欄の下で1行にまとめて右に寄せる（T-1233）。 */
+.toolbarTail {
+  display: flex;
+  align-items: center;
+  gap: var(--dub-space-3);
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
 /* task-number pad-width input (view setting). Compact, sits inline in the toolbar. */
 .numPrefix { display: inline-flex; align-items: center; gap: var(--dub-space-1, 4px); }
 /* task-number show/hide toggle (view setting). */
