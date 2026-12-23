@@ -11,7 +11,7 @@ describe("AiSidePanel", () => {
     render(
       <AiSidePanel onClose={vi.fn()} context={null} chatAvailable={false} unavailableMessage={AI_UNAVAILABLE_MESSAGE} testId="p" />,
     );
-    expect(AI_CHAT_AVAILABLE).toBe(false);
+    expect(typeof AI_CHAT_AVAILABLE).toBe("boolean");
     expect(screen.getByTestId("p-unavailable")).toHaveTextContent("AI機能は使えません");
     expect(screen.getByTestId("p-unavailable").textContent).not.toContain("公開予定");
     expect(screen.getByTestId("p-input")).toBeDisabled();

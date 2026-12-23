@@ -3,8 +3,8 @@
 //   使えない（機能が OFF）     → 「AI機能は使えません」
 //   Mac mini が止まっている・混んでいる・メモリ不足 → 「サーバーが停止しているため使えません」
 // ヘッダーの AI パネルは全員に開く（質問すると、止まっていればこの文言が返る）。
-// イベント画面の質問欄（FE3）はまだ閉じたまま（AI_CHAT_AVAILABLE）。
+// イベント画面の質問欄（FE3）は AI_CHAT_AVAILABLE で開く（B-86・T-1288）。
 export const AI_ASSISTANT_AVAILABLE = true;
-export const AI_CHAT_AVAILABLE = false;
+export const AI_CHAT_AVAILABLE = true;
 export const AI_UNAVAILABLE_MESSAGE = "AI機能は使えません";
 export const AI_SERVER_STOPPED_MESSAGE = "サーバーが停止しているため使えません";

@@ -47,14 +47,16 @@ describe("EventAiDigestPanel", () => {
   };
   const OFF = { enabled: false, provider: { id: "offline", status: "disabled" as const }, digest: null };
 
-  it("a member sees the panel and the chat; the chat cannot be sent and shows the 公開予定 notice", async () => {
+  it("a member sees the panel and the chat; with the server flag OFF the chat is closed (停止中の表示)", async () => {
     setAuth([...MEMBER]);
     renderWithProviders(<EventAiDigestPanel eventId="evt_1" canRun={false} />, { api: apiWith({ ...OFF, preview: PREVIEW }) });
     expect(screen.getByTestId("fe3-ai-digest")).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("fe3-ai-ask")).toBeTruthy());
-    expect(screen.getByTestId("fe3-ai-chat-unavailable").textContent).toBe("AI機能は使えません");
+    // AI_CHAT_AVAILABLE=true（B-86）：画面側の「公開予定」表示は出ない。サーバーの AI が OFF の間は閉じたまま
+    expect(screen.queryByTestId("fe3-ai-chat-unavailable")).toBeNull();
     const input = screen.getByTestId("fe3-ai-ask-input") as HTMLTextAreaElement;
     expect(input.disabled).toBe(true);
+    expect(input.placeholder).toBe("停止中のため質問できません");
     fireEvent.change(input, { target: { value: "会場は？" } });
     expect((screen.getByTestId("fe3-ai-ask-submit") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByTestId("fe3-ai-run")).toBeNull();
