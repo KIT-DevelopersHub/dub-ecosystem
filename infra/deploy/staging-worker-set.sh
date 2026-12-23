@@ -36,6 +36,8 @@ STAGING_WORKER_DIRS=(
   "services/lp-tickets"
   # lp-analytics before api-gateway — the gateway binds it (SVC_LP_ANALYTICS).
   "services/lp-analytics"
+  # sns-service (SNS投稿) before api-gateway — the gateway binds it (SVC_SNS).
+  "services/sns-service"
   # 4. api-gateway (binds all upstreams)
   "services/api-gateway"
   # 5. fe2 admin SPA (assets; built with the STAGING gateway base URL)

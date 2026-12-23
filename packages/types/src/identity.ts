@@ -150,12 +150,16 @@ export const PERMISSION_CATALOG = [
   { key: "app:slackbot:edit", name: "Edit in Slack bot app", description: "Create, edit and delete Slack bots and post their messages to Slack now (implies view)", domain: "app", dangerous: false },
   { key: "app:teirei:view", name: "Open 定例 Meeting app", description: "Open and view the 定例 Meeting app (recurring calendar meetings and the Drive minutes / slides linked to each occurrence)", domain: "app", dangerous: false },
   { key: "app:teirei:edit", name: "Edit in 定例 Meeting app", description: "Create minutes / slides on Drive for an occurrence (from the previous one or a template), link existing Drive files and set templates (implies view)", domain: "app", dangerous: false },
+  // SNS投稿 (インスタのストーリー)。sns:post だけが「外 (Meta) に出す」鍵。LP管理を触れる人と分けるため別アプリ。
+  { key: "sns:post", name: "Post to SNS", description: "Send a story to the organization's Instagram account from the SNS投稿 app (goes out to the public; grant to the PR team only)", domain: "sns", dangerous: true },
+  { key: "app:sns:view", name: "Open SNS投稿 app", description: "Open the SNS投稿 app and see the history of what was sent (implies nothing about sending)", domain: "app", dangerous: false },
+  { key: "app:sns:edit", name: "Edit in SNS投稿 app", description: "Prepare a post in the SNS投稿 app (sending still needs sns:post; implies view)", domain: "app", dangerous: false },
   // 代理表示 (admin impersonation). Own domain so ロール管理 shows it under 「その他」 as its own
   // group (it is an org-wide capability, not part of the roster app's 詳細設定).
   { key: "identity:impersonate", name: "View the app as another member", description: "Start a short, audited impersonation session to see exactly what a member sees (admins cannot be impersonated)", domain: "impersonation", dangerous: true },
 ] as const satisfies readonly PermissionCatalogEntry[];
 
-// Closed union of the 107 keys (open `${string}:${string}` template retired).
+// Closed union of the 111 keys (open `${string}:${string}` template retired).
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]["key"];
 
 export type UserStatus = "active" | "invited" | "disabled" | "rejected";

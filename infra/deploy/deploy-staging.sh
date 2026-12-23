@@ -147,6 +147,11 @@ for dir in "${STAGING_WORKER_DIRS[@]}"; do
   if [ "${dir}" = "services/lp-analytics" ] || [ "${dir}" = "services/lp-tickets" ]; then
     extra_args=(--var "LP_BASE_URL:https://lp-conference-next-preview.developershub-site.workers.dev")
   fi
+  # STAGING ONLY: SNS投稿 は Meta を呼ばない mock で動かす（Meta の鍵が無い・本物は送らない）。
+  # 画像を取りに来る公開 URL の元は staging の gateway。本番の設定（live・鍵なしで止まる）には入れない。
+  if [ "${dir}" = "services/sns-service" ]; then
+    extra_args=(--var "SNS_META_MODE:mock" --var "SNS_PUBLIC_BASE_URL:${GW}")
+  fi
   deploy "${dir}/wrangler.staging.toml" "${extra_args[@]}"
   if [ "${dir}" = "services/api-gateway" ] && [ "${SKIP_HEALTHCHECK:-0}" != "1" ]; then
     check "staging gateway /healthz" "${GW}/healthz" 200

@@ -103,6 +103,11 @@ export const NAMESPACE_REGISTRY: readonly NamespaceEntry[] = [
       "lp_metrics_daily",
     ],
   },
+  {
+    ns: "sns",
+    ownerUnit: "sns-service",
+    tables: ["sns_posts"],
+  },
 ];
 
 // Compile-time guard: every NAMESPACES entry appears exactly once in the registry.

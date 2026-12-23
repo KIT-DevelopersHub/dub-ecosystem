@@ -1,0 +1,26 @@
+# sns-service (SNS投稿: インスタのストーリーを Dub から出す). Meta の鍵はこの Worker の secret にだけ置く。
+# 詳細な配線は wrangler.free.toml（無料枠の本番）を見る。ここはほかの service と同じ形の雛形。
+name = "sns-service"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dub-core"
+database_id = "REPLACE_AT_APPLY"
+
+[[r2_buckets]]
+binding = "R2_FILES"
+bucket_name = "dub-file-attachments"
+
+[[services]]
+binding = "SVC_IDENTITY"
+service = "identity-roster"
+
+[observability]
+enabled = true
+
+[vars]
+DUB_DEFAULT_ORG_ID = "org_devhub"

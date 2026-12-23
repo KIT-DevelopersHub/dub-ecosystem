@@ -89,6 +89,10 @@ export const POLICY_TABLE = definePolicyTable({
   "POST /api/v1/public/lp-visits": PUBLIC,
   // LP アクセス解析ビーコン。lp-visits と同じ理由（Origin で絞り、検証・分類した集計値だけを s2s で転送・204 のみ）。
   "POST /api/v1/public/lp-events": PUBLIC,
+  // SNS投稿: Meta が公開 URL から画像を取りに来る道。Meta にはセッションが無いので PUBLIC が唯一の形。
+  // 認証の代わりに、sns-service が HMAC 署名（投稿1件・1時間）・期限・投稿の状態を見る（gateway は鍵を持たない）。
+  // handler は GET だけ・postId/exp/sig の形を絞り、違えば全部同じ 404。返すのは JPEG の中身だけ。
+  "GET /api/v1/public/sns-media/:postId": PUBLIC,
   // Resend delivery-event webhook. Resend has no session, so PUBLIC is the only possible
   // rule. What authenticates it is the Svix HMAC over the raw body, checked downstream in
   // mail-gateway (/internal/webhooks/resend) — the gateway forwards bytes verbatim and makes

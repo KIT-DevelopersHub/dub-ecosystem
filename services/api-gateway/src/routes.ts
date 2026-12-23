@@ -138,6 +138,9 @@ export const ROUTES: readonly GatewayRoute[] = [
     internalOnlyPaths: ["/lp/internal/"],
     subRoutes: [{ path: "/lp/tickets", binding: "SVC_LP_TICKETS" }],
   },
+  // SNS投稿 (sns-service): インスタのストーリー。sns-service re-checks app:sns:view / app:sns:edit + sns:post.
+  // /sns/internal/* (Meta が取りに来る画像) は s2s だけ。公開の道は gateway の GET /public/sns-media/:postId。
+  { segment: "sns", binding: "SVC_SNS", auth: "required", internalOnlyPaths: ["/sns/internal/"] },
 ] as const;
 
 const ROUTE_BY_SEGMENT = new Map<string, GatewayRoute>(ROUTES.map((r) => [r.segment, r]));

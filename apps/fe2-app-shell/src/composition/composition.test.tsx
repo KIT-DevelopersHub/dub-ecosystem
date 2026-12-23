@@ -96,6 +96,7 @@ describe("assembleFeatureModules", () => {
       "accounting",
       "slackbot",
       "teirei",
+      "sns",
       "admin",
       "commander",
     ]);

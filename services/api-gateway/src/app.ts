@@ -24,6 +24,7 @@ import { publicHrInterviewFormGetHandler, createPublicHrInterviewFormSubmitHandl
 import { publicHrInterviewBookingHandler } from "./handlers/public-hr-interview-booking";
 import { publicLpVisitHandler } from "./handlers/public-lp-visit";
 import { publicLpEventsHandler } from "./handlers/public-lp-events";
+import { publicSnsMediaHandler } from "./handlers/public-sns-media";
 import { publicResendWebhookHandler } from "./handlers/public-resend-webhook";
 import { selfPasswordHandler, adminSetPasswordHandler, adminViewPasswordHandler } from "./handlers/passwords";
 import { adminSendAccountMailHandler } from "./handlers/account-mail";
@@ -124,6 +125,8 @@ export function createApp(options: CreateAppOptions = {}): GatewayApp {
   app.post(`${API_PREFIX}/public/lp-visits`, publicLpVisitHandler);
   // Public LP アクセス解析ビーコン（ページを離れる時に 1 回）→ lp-analytics の日次集計。
   app.post(`${API_PREFIX}/public/lp-events`, publicLpEventsHandler);
+  // SNS投稿: Meta が画像を取りに来る道（署名つき・1枚・1時間）→ sns-service の internal route。
+  app.get(`${API_PREFIX}/public/sns-media/:postId`, publicSnsMediaHandler);
   // Resend delivery-event webhook (Svix-signed) → mail-gateway internal route, raw bytes.
   app.post(`${API_PREFIX}/public/webhooks/resend`, publicResendWebhookHandler);
 
