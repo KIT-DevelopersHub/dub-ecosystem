@@ -247,6 +247,20 @@ describe("HTTP: enabled but the Mac mini is offline (「停止中」, no fallbac
   });
 });
 
+describe("relay provider ask (T-1144)", () => {
+  it("sends the question with the event's digest items (capped, link kept) to the agent", async () => {
+    let sent: { op: string; payload: { eventId: string; question: string; items: { source: string; text: string; link: string }[] } } | null = null;
+    const stub = { fetch: async (_u: string, init?: { body?: string }) => { sent = JSON.parse(init!.body!); return Response.json({ answer: "済んでいます", sources: [{ label: "x", link: "/tasks/k1" }] }); } };
+    const many = Array.from({ length: 50 }, (_, i) => ({ source: "tasks" as const, key: `k${i}`, text: "あ".repeat(300), link: `/tasks/k${i}` }));
+    const out = await createRelayProvider(stub).ask({ eventId: "event_1", question: "会場は？", context: async () => [{ source: "tasks", items: many }] });
+    expect(sent!.op).toBe("ask");
+    expect(sent!.payload.eventId).toBe("event_1");
+    expect(sent!.payload.items).toHaveLength(30);
+    expect(sent!.payload.items[0]).toEqual({ source: "tasks", text: "あ".repeat(200), link: "/tasks/k0" });
+    expect(out).toEqual({ answer: "済んでいます", sources: [{ label: "x", link: "/tasks/k1" }] });
+  });
+});
+
 describe("HTTP: enabled with the fake provider (demo / tests)", () => {
   it("manual run stores a cited digest; GET returns it; ask cites sources", async () => {
     const deps = makeDeps({ digest: digestDeps() });
