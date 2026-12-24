@@ -2,6 +2,7 @@ import type { task, common } from "@dub/types";
 import { FilterBar, FilterChip, FilterChips } from "@dub/ui";
 import type { TaskFilterState } from "../domain/task-query";
 import { BOARD_COLUMNS } from "../domain/status-transitions";
+import { useFilterCollapsed } from "../domain/filter-collapsed";
 import styles from "../styles/app.module.css";
 
 const STATUS_LABEL: Record<task.TaskStatus, string> = {
@@ -33,6 +34,7 @@ export function TaskFilterBar({ value, onChange, onClear, assigneeOptions = [], 
     const { assigneeId: _drop, ...rest } = value;
     onChange(id ? { ...rest, assigneeId: id } : rest);
   };
+  const [collapsed, setCollapsed] = useFilterCollapsed("gantt");
   const activeCount = value.status.length + (value.includeArchived ? 1 : 0) + (value.assigneeId ? 1 : 0);
 
   return (
@@ -44,6 +46,9 @@ export function TaskFilterBar({ value, onChange, onClear, assigneeOptions = [], 
       onClear={onClear}
       clearTestId="fe4-filter-clear"
       disabled={disabled}
+      collapsed={collapsed}
+      onCollapsedChange={setCollapsed}
+      collapseTestId="fe4-filter-collapse"
     >
       <FilterChips
         multiple

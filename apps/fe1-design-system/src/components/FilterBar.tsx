@@ -34,10 +34,15 @@ export function FilterBar({
   disabled,
   testId,
   className,
+  collapsed = false,
+  onCollapsedChange,
+  collapseTestId,
   ...rest
 }: FilterBarProps) {
+  const foldable = onCollapsedChange != null;
+  const folded = foldable && collapsed;
   return (
-    <div className={cx(styles.bar, className)} role="group" aria-label={rest["aria-label"]} data-testid={testId}>
+    <div className={cx(styles.bar, className)} data-collapsed={folded || undefined} role="group" aria-label={rest["aria-label"]} data-testid={testId}>
       <span className={styles.lead}>
         <FunnelIcon />
         <span className={styles.label}>{label}</span>
@@ -47,10 +52,21 @@ export function FilterBar({
           </span>
         )}
       </span>
-      {children}
-      {onClear && activeCount > 0 && (
+      {!folded && children}
+      {!folded && onClear && activeCount > 0 && (
         <button type="button" className={styles.clear} disabled={disabled} onClick={onClear} data-testid={clearTestId}>
           {clearLabel}
+        </button>
+      )}
+      {foldable && (
+        <button
+          type="button"
+          className={styles.fold}
+          aria-expanded={!folded}
+          onClick={() => onCollapsedChange(!folded)}
+          data-testid={collapseTestId}
+        >
+          {folded ? "▼ 開く" : "▲ しまう"}
         </button>
       )}
     </div>
