@@ -68,6 +68,19 @@ export function createApp(deps: AppDeps): Hono<{ Variables: PolicyGateVars }> {
   app.get("/sns/instagram/stories/:id", async (c) => c.json(await svc.get(c.req.param("id"))));
   app.post("/sns/instagram/stories", async (c) => {
     const userId = userIdOf(c);
+    const ct = (c.req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    if (ct.startsWith("video/")) {
+      // 動画は生のバイトだけ（multipart だと全部メモリに載るため）。長さは Content-Length と ?seconds=。
+      const length = Number(c.req.header("content-length"));
+      const seconds = Number(c.req.query("seconds"));
+      if (!Number.isFinite(length) || length <= 0) throw errors.validationFailed([{ field: "file", reason: "Content-Length が必要です" }]);
+      if (!Number.isFinite(seconds)) throw errors.validationFailed([{ field: "seconds", reason: "動画の長さ（秒）が必要です" }]);
+      if (!c.req.raw.body) throw errors.validationFailed([{ field: "file", reason: "required" }]);
+      return c.json(
+        await svc.createVideoStory({ userId, body: c.req.raw.body, length, contentType: ct, seconds, name: c.req.query("name") || "video.mp4" }),
+        201,
+      );
+    }
     const file = await readFile(c);
     return c.json(await svc.createImageStory({ userId, bytes: file.bytes, contentType: file.contentType, name: file.name }), 201);
   });

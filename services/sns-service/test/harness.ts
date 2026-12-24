@@ -21,8 +21,9 @@ export const grantsFor = (level: policy.AppAccessLevel, extra: identity.Permissi
 
 export class FakeR2 {
   store = new Map<string, { bytes: Uint8Array; contentType?: string }>();
-  async put(key: string, value: Uint8Array, opts?: { httpMetadata?: { contentType?: string } }) {
-    this.store.set(key, { bytes: value, contentType: opts?.httpMetadata?.contentType });
+  async put(key: string, value: Uint8Array | ReadableStream<Uint8Array>, opts?: { httpMetadata?: { contentType?: string } }) {
+    const bytes = value instanceof Uint8Array ? value : new Uint8Array(await new Response(value).arrayBuffer());
+    this.store.set(key, { bytes, contentType: opts?.httpMetadata?.contentType });
   }
   async get(key: string) {
     const o = this.store.get(key);
@@ -105,4 +106,20 @@ export function upload(file: { bytes: Uint8Array; type: string; name?: string } 
   const form = new FormData();
   if (file) form.set("file", new File([file.bytes], file.name ?? "story.jpg", { type: file.type }));
   return new Request("https://sns/sns/instagram/stories", { method: "POST", body: form, headers });
+}
+
+/** ftyp つきの小さな MP4 もどき（中身の見分けだけ通る）。 */
+export const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 2, 0, 1, 2, 3, 4]);
+
+export function uploadVideo(
+  bytes: Uint8Array,
+  opts: { type?: string; seconds?: number | null; length?: number; headers?: Record<string, string> } = {},
+): Request {
+  const q = new URLSearchParams({ name: "clip.mp4" });
+  if (opts.seconds !== null) q.set("seconds", String(opts.seconds ?? 10));
+  return new Request(`https://sns/sns/instagram/stories?${q}`, {
+    method: "POST",
+    body: bytes,
+    headers: { ...(opts.headers ?? USER), "content-type": opts.type ?? "video/mp4", "content-length": String(opts.length ?? bytes.byteLength) },
+  });
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { sns } from "@dub/types";
 import { signMedia } from "../src/signing";
-import { INTERNAL, JPEG, createMockMetaClient, fakeLiveMeta, get, makeApp, upload } from "./harness";
+import { INTERNAL, JPEG, MP4, createMockMetaClient, fakeLiveMeta, get, makeApp, upload, uploadVideo } from "./harness";
 
 const json = async (r: Response) => (await r.json()) as Record<string, unknown>;
 
@@ -186,5 +186,50 @@ describe("Meta が画像を取りに来る道（署名つき・1枚・1時間）
   it("internal の印が無ければ 403（外から直接は読めない）", async () => {
     const { app, post, exp, sig } = await fresh();
     expect((await app.fetch(get(mediaUrl(post.id, exp, sig)))).status).toBe(403);
+  });
+});
+
+describe("動画のストーリー", () => {
+  it("作成 → 公開まで進む。原本は R2 に残り、Meta には video で頼む", async () => {
+    const { app, r2, meta } = await makeApp();
+    const res = await app.fetch(uploadVideo(MP4));
+    expect(res.status).toBe(201);
+    const post = (await res.json()) as sns.SnsPost;
+    expect(post).toMatchObject({ kind: "story_video", status: "container_created", contentType: "video/mp4", sizeBytes: MP4.byteLength, originalName: "clip.mp4" });
+    expect(Array.from(r2.store.get(`sns/${post.id}`)!.bytes)).toEqual(Array.from(MP4));
+    expect(r2.store.get(`sns/${post.id}`)!.contentType).toBe("video/mp4");
+    expect((meta as ReturnType<typeof fakeLiveMeta>).calls[0]).toMatch(/^create https:\/\/gw\.example\/api\/v1\/public\/sns-media\//);
+    const done = (await (await app.fetch(get(`/sns/instagram/stories/${post.id}`))).json()) as sns.SnsPost;
+    expect(done.status).toBe("published");
+  });
+
+  it("Meta が取りに来る道は動画の種類で返す", async () => {
+    const { app, deps } = await makeApp();
+    const post = (await (await app.fetch(uploadVideo(MP4))).json()) as sns.SnsPost;
+    const exp = Math.floor(Date.parse(deps.now()) / 1000) + 600;
+    const sig = await signMedia("test-signing-secret", post.id, exp);
+    const res = await app.fetch(get(`/sns/internal/media/${post.id}?exp=${exp}&sig=${sig}`, INTERNAL));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("video/mp4");
+  });
+
+  it("MP4/MOV 以外・中身が違う・長さが範囲外・長さ未指定・空・上限超は 400（R2・Meta は触らない）", async () => {
+    const { app, r2, meta } = await makeApp();
+    expect((await app.fetch(uploadVideo(MP4, { type: "video/webm" }))).status).toBe(400);
+    expect((await app.fetch(uploadVideo(new Uint8Array(20).fill(7)))).status).toBe(400);
+    expect((await app.fetch(uploadVideo(MP4, { seconds: 2 }))).status).toBe(400);
+    expect((await app.fetch(uploadVideo(MP4, { seconds: 61 }))).status).toBe(400);
+    expect((await app.fetch(uploadVideo(MP4, { seconds: null }))).status).toBe(400);
+    expect((await app.fetch(uploadVideo(MP4, { length: sns.VIDEO_MAX_BYTES + 1 }))).status).toBe(400);
+    expect(r2.store.size).toBe(0);
+    expect((meta as ReturnType<typeof fakeLiveMeta>).calls).toEqual([]);
+  });
+
+  it("鍵なしは動画も 409。sns:post が無ければ 403", async () => {
+    const a = await makeApp({ meta: fakeLiveMeta(false) });
+    expect((await a.app.fetch(uploadVideo(MP4))).status).toBe(409);
+    expect(a.r2.store.size).toBe(0);
+    const b = await makeApp({ post: false });
+    expect((await b.app.fetch(uploadVideo(MP4))).status).toBe(403);
   });
 });

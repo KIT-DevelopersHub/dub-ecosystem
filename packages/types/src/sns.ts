@@ -79,11 +79,17 @@ export function looksLikeJpeg(bytes: Uint8Array): boolean {
   return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 }
 
-/** 動画の条件（あとの段階で画面が使う）。 */
+/** MP4/MOV の先頭（4〜8 バイト目が "ftyp"）。名前や type を偽っても中身で見る。 */
+export function looksLikeVideo(head: Uint8Array): boolean {
+  return head.length >= 12 && head[4] === 0x66 && head[5] === 0x74 && head[6] === 0x79 && head[7] === 0x70;
+}
+
+/** 動画の条件（画面とサーバが同じ関数を使う）。 */
 export function checkVideo(contentType: string, sizeBytes: number, seconds: number): MediaCheck {
   if (!VIDEO_MIMES.includes(contentType.split(";")[0]!.trim().toLowerCase())) {
     return { ok: false, reason: "動画は MP4 か MOV だけ送れます" };
   }
+  if (!(sizeBytes > 0)) return { ok: false, reason: "ファイルが空です" };
   if (sizeBytes > VIDEO_MAX_BYTES) return { ok: false, reason: "動画は 95MB 以下にしてください" };
   if (seconds < VIDEO_MIN_SECONDS || seconds > VIDEO_MAX_SECONDS) {
     return { ok: false, reason: `動画は ${VIDEO_MIN_SECONDS}〜${VIDEO_MAX_SECONDS} 秒にしてください` };

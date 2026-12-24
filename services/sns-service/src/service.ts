@@ -65,18 +65,114 @@ export class SnsService {
       lastCheckedAt: null,
       publishedAt: null,
     };
-    await deps.repo.insert(row);
+    return this.register(row, "image");
+  }
 
-    try {
-      const exp = Math.floor(Date.parse(now) / 1000) + sns.MEDIA_URL_TTL_SECONDS;
-      const sig = await signMedia(deps.signingSecret, id, exp);
-      const mediaUrl = `${deps.publicBaseUrl}${sns.MEDIA_PUBLIC_PATH}/${id}?exp=${exp}&sig=${sig}`;
-      const { containerId } = await deps.meta.createStoryContainer({ kind: "image", mediaUrl, postId: id });
-      await deps.repo.update(id, { status: "container_created", metaContainerId: containerId, updatedAt: deps.now() });
-    } catch (e) {
-      await this.fail(id, e);
+  /**
+   * 動画のストーリーを1件つくる。本文は R2 へ流しながら置く（95MB を Worker のメモリに載せない）。
+   * 長さ（秒）は画面が測って ?seconds= で渡す（Worker では動画を読めない）。中身は先頭の "ftyp" で見る。
+   */
+  async createVideoStory(input: {
+    userId: string;
+    body: ReadableStream<Uint8Array>;
+    length: number;
+    contentType: string;
+    seconds: number;
+    name: string;
+  }): Promise<sns.SnsPost> {
+    const { deps } = this;
+    if (!deps.meta.configured || !deps.signingSecret || !deps.publicBaseUrl) {
+      throw new DubError("meta_not_configured", "Meta の連携がまだ設定されていません（鍵なし）", { status: 409 });
     }
-    return toPublic(await this.load(id));
+    const check = sns.checkVideo(input.contentType, input.length, input.seconds);
+    if (!check.ok) throw errors.validationFailed([{ field: "file", reason: check.reason ?? "invalid" }]);
+
+    // 先頭 12 バイトだけ先に読んで中身を見る。読んだ分は元の流れの前に戻す。
+    const reader = input.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let got = 0;
+    while (got < 12) {
+      const r = await reader.read();
+      if (r.done) break;
+      chunks.push(r.value);
+      got += r.value.byteLength;
+    }
+    const head = new Uint8Array(got);
+    let at = 0;
+    for (const c of chunks) {
+      head.set(c, at);
+      at += c.byteLength;
+    }
+    if (!sns.looksLikeVideo(head)) {
+      await reader.cancel().catch(() => undefined);
+      throw errors.validationFailed([{ field: "file", reason: "中身が MP4/MOV ではありません" }]);
+    }
+    let replay = 0;
+    const whole = new ReadableStream<Uint8Array>({
+      async pull(ctrl) {
+        if (replay < chunks.length) return ctrl.enqueue(chunks[replay++]!);
+        const r = await reader.read();
+        if (r.done) ctrl.close();
+        else ctrl.enqueue(r.value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    });
+    // R2 は長さの分かる流れだけ受ける（Workers の FixedLengthStream）。長さが違えば put が失敗する。
+    const Fixed = (globalThis as { FixedLengthStream?: new (n: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
+    let payload: ReadableStream<Uint8Array> = whole;
+    if (Fixed) {
+      const fixed = new Fixed(input.length);
+      void whole.pipeTo(fixed.writable).catch(() => undefined);
+      payload = fixed.readable;
+    }
+
+    const contentType = input.contentType.split(";")[0]!.trim().toLowerCase();
+    const id = deps.newId();
+    const r2Key = `sns/${id}`;
+    try {
+      // 原本は消さずに残す。
+      await deps.r2.put(r2Key, payload as never, { httpMetadata: { contentType } });
+    } catch {
+      throw errors.validationFailed([{ field: "file", reason: "動画を受け取れませんでした（大きさが合いません）" }]);
+    }
+    const now = deps.now();
+    const row: PostRow = {
+      id,
+      provider: "instagram",
+      kind: "story_video",
+      originalName: input.name.slice(0, 200) || "video.mp4",
+      r2Key,
+      contentType,
+      sizeBytes: input.length,
+      status: "queued",
+      metaContainerId: null,
+      metaMediaId: null,
+      errorCode: null,
+      errorMessage: null,
+      mode: deps.meta.mode,
+      createdBy: input.userId,
+      createdAt: now,
+      updatedAt: now,
+      lastCheckedAt: null,
+      publishedAt: null,
+    };
+    return this.register(row, "video");
+  }
+
+  /** 記録して、署名つき URL で Meta にコンテナを作らせる（画像・動画で同じ）。 */
+  private async register(row: PostRow, kind: "image" | "video"): Promise<sns.SnsPost> {
+    const { deps } = this;
+    await deps.repo.insert(row);
+    try {
+      const exp = Math.floor(Date.parse(row.createdAt) / 1000) + sns.MEDIA_URL_TTL_SECONDS;
+      const sig = await signMedia(deps.signingSecret!, row.id, exp);
+      const mediaUrl = `${deps.publicBaseUrl}${sns.MEDIA_PUBLIC_PATH}/${row.id}?exp=${exp}&sig=${sig}`;
+      const { containerId } = await deps.meta.createStoryContainer({ kind, mediaUrl, postId: row.id });
+      await deps.repo.update(row.id, { status: "container_created", metaContainerId: containerId, updatedAt: deps.now() });
+    } catch (e) {
+      await this.fail(row.id, e);
+    }
+    return toPublic(await this.load(row.id));
   }
 
   /** Meta が画像を取りに来る道。署名・期限・状態を見て R2 の中身を返す。違えば 404（理由は漏らさない）。 */
