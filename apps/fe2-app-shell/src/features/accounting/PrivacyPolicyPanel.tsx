@@ -1,6 +1,6 @@
 // 会計: 公式サイト（hokuriku-it-conf.com/privacy）のプライバシーポリシー本文。保存すると LP Worker が 1 分以内に読み直して出す。
 import { useState, type FormEvent } from "react";
-import { Badge, Button, ErrorState, FormField, SkeletonCard, Textarea } from "@dub/ui";
+import { Badge, Button, ConfirmDialog, ErrorState, FormField, SkeletonCard, Textarea } from "@dub/ui";
 import { lpMarkdown, privacyPolicy, type accounting } from "@dub/types";
 import { useAuth } from "../../auth/AuthProvider.tsx";
 import { usePrivacyPolicy, useSavePrivacyPolicy } from "./accountingHooks.ts";
@@ -47,6 +47,8 @@ function PolicyEditor({ data, canEdit }: { data: accounting.GetPrivacyPolicyResp
   // 失敗してロールバックしても入力は消さない（サーバの値で上書きしない）。
   const [body, setBody] = useState(saved);
   const [submitted, setSubmitted] = useState(false);
+  // 保存すると公式サイトにすぐ出るので、押したあとに確認を挟む。
+  const [confirming, setConfirming] = useState(false);
   const save = useSavePrivacyPolicy(me);
   const parsed = privacyPolicy.parsePrivacyPolicyBody(body);
   const error = submitted && !parsed.ok ? privacyPolicy.privacyPolicyErrorMessage(parsed.reason) : undefined;
@@ -56,6 +58,12 @@ function PolicyEditor({ data, canEdit }: { data: accounting.GetPrivacyPolicyResp
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
+    if (!parsed.ok || !canEdit) return;
+    setConfirming(true);
+  };
+
+  const onConfirmPublish = () => {
+    setConfirming(false);
     if (!parsed.ok || !canEdit) return;
     setBody(parsed.value);
     save.mutate({ body: parsed.value, expectedVersion: data.policy?.version ?? 0 });
@@ -140,6 +148,16 @@ function PolicyEditor({ data, canEdit }: { data: accounting.GetPrivacyPolicyResp
           </ol>
         )}
       </section>
+      <ConfirmDialog
+        open={confirming}
+        title="公式サイトに公開しますか？"
+        message="保存すると、公式サイトのプライバシーポリシーにすぐ出ます（1 分ほどで反映）。内容を確かめましたか？"
+        confirmLabel="公開する"
+        cancelLabel="戻る"
+        onConfirm={onConfirmPublish}
+        onCancel={() => setConfirming(false)}
+        testId="fe2-accounting-privacy-confirm"
+      />
     </form>
   );
 }
