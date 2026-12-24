@@ -42,6 +42,24 @@ function SourceLink({ link, label }: { link: string; label: string }) {
   );
 }
 
+// 弱点の注意（T-1292・B-86）。AI は日付・数字を間違えることがある（例：開催日を 9/12 と書いた）。
+export const AI_ACCURACY_NOTICE = "AI は日付や数字を間違えることがあります。大事なことは元の画面で確かめてください。";
+export const AI_DIGEST_ACCURACY_NOTICE = `${AI_ACCURACY_NOTICE}各行の出典リンクで確認できます。`;
+export const AI_NO_SOURCE_NOTICE = "この答えには出典がありません。複数の項目にまたがる質問では、出典が付かないことがあります。";
+export const AI_ASK_HINT = "1つの項目について聞くと、出典が付きやすくなります（例：開催日は？）";
+
+/** 答えが「分かりません」のときは出典が空で当たり前なので、出典なしの注意は出さない。 */
+export function shouldShowNoSourceNotice(res: { status: string; answer: string | null; sources: readonly unknown[] }): boolean {
+  return res.status === "answered" && res.sources.length === 0 && !(res.answer ?? "").includes("分かりません");
+}
+
+/** placeholder は止まりの枠の文言とそろえる（disabled=機能 OFF／offline=サーバー停止）。 */
+export function askPlaceholder(stopped: "disabled" | "offline" | null): string {
+  if (stopped === "disabled") return AI_UNAVAILABLE_MESSAGE;
+  if (stopped === "offline") return AI_SERVER_STOPPED_MESSAGE;
+  return "例: 会場の予約は済んでいますか？";
+}
+
 function StoppedNotice({ reason }: { reason: "disabled" | "offline" }) {
   return (
     <div className={styles.aiStopped} role="status" data-testid="fe3-ai-stopped">
@@ -109,18 +127,15 @@ function AskBox({ eventId, stopped }: { eventId: string; stopped: Stopped }) {
       <label className={styles.aiAskLabel} htmlFor="fe3-ai-ask-input">
         このイベントについて質問する
       </label>
+      <div className={styles.aiMeta} data-testid="fe3-ai-ask-hint">
+        {AI_ASK_HINT}
+      </div>
       <Textarea
         id="fe3-ai-ask-input"
         value={q}
         onChange={setQ}
         rows={2}
-        placeholder={
-          !AI_CHAT_AVAILABLE
-            ? AI_UNAVAILABLE_MESSAGE
-            : stopped
-              ? "停止中のため質問できません"
-              : "例: 会場の予約は済んでいますか？"
-        }
+        placeholder={!AI_CHAT_AVAILABLE ? AI_UNAVAILABLE_MESSAGE : askPlaceholder(stopped)}
         disabled={closed || ask.isPending}
         testId="fe3-ai-ask-input"
       />
@@ -142,6 +157,15 @@ function AskBox({ eventId, stopped }: { eventId: string; stopped: Stopped }) {
       {res && res.status === "answered" ? (
         <div className={styles.aiAnswer} data-testid="fe3-ai-answer">
           <p className={styles.sectionBody}>{res.answer}</p>
+          <div className={styles.aiMeta} data-testid="fe3-ai-answer-accuracy">
+            {AI_ACCURACY_NOTICE}
+          </div>
+          {shouldShowNoSourceNotice(res) ? (
+            <div className={styles.aiStopped} role="status" data-testid="fe3-ai-no-source">
+              <Icon name="info" />
+              <span>{AI_NO_SOURCE_NOTICE}</span>
+            </div>
+          ) : null}
           {res.sources.length > 0 ? (
             <ul className={styles.aiList}>
               {res.sources.map((s, i) => (
@@ -197,6 +221,9 @@ function DigestBody({
       ) : null}
       {digest ? (
         <>
+          <div className={styles.aiMeta} data-testid={`${idPrefix}-accuracy`}>
+            {AI_DIGEST_ACCURACY_NOTICE}
+          </div>
           <Discrepancies items={digest.discrepancies} />
           {digest.lines.length > 0 ? (
             <CitedLines lines={digest.lines} testId={`${idPrefix}-lines`} />
