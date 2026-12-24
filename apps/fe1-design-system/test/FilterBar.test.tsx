@@ -109,4 +109,34 @@ describe("FilterChip", () => {
     expect(screen.getByTestId("x")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("x")).toHaveTextContent("✓");
   });
+
+  it("has no fold button unless onCollapsedChange is given (old look unchanged)", () => {
+    render(
+      <FilterBar testId="bar" collapseTestId="fold">
+        <span data-testid="body" />
+      </FilterBar>,
+    );
+    expect(screen.queryByTestId("fold")).toBeNull();
+    expect(screen.getByTestId("body")).toBeInTheDocument();
+  });
+
+  it("folds to the lead row (badge stays) and toggles via the button", async () => {
+    function Harness() {
+      const [c, setC] = useState(false);
+      return (
+        <FilterBar activeCount={2} activeCountTestId="n" collapsed={c} onCollapsedChange={setC} collapseTestId="fold" onClear={() => {}} clearTestId="clear">
+          <span data-testid="body" />
+        </FilterBar>
+      );
+    }
+    render(<Harness />);
+    expect(screen.getByTestId("body")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("fold"));
+    expect(screen.queryByTestId("body")).toBeNull();
+    expect(screen.queryByTestId("clear")).toBeNull();
+    expect(screen.getByTestId("n")).toHaveTextContent("2");
+    expect(screen.getByTestId("fold")).toHaveTextContent("開く");
+    await userEvent.click(screen.getByTestId("fold"));
+    expect(screen.getByTestId("body")).toBeInTheDocument();
+  });
 });

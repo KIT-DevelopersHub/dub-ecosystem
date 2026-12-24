@@ -656,6 +656,11 @@ export interface FilterBarProps extends TestableProps {
   disabled?: boolean; // disables クリア (chips take their own `disabled`)
   "aria-label"?: string; // labels the role="group" bar
   className?: string;
+  // Optional fold: pass onCollapsedChange to get a しまう/開く button. collapsed → only the
+  // lead row (funnel + label + count badge) stays. Omit both → exactly the old always-open bar.
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
+  collapseTestId?: string;
 }
 
 export interface FilterChipProps extends TestableProps {

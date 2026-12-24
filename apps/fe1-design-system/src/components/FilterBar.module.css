@@ -129,3 +129,13 @@
     transition: none;
   }
 }
+
+.fold {
+  margin-left: auto;
+  padding: var(--dub-space-1) var(--dub-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--dub-color-text-secondary);
+  font-size: var(--dub-font-size-sm);
+  cursor: pointer;
+}
