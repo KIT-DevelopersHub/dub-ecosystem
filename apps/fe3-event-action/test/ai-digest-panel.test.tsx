@@ -56,7 +56,8 @@ describe("EventAiDigestPanel", () => {
     expect(screen.queryByTestId("fe3-ai-chat-unavailable")).toBeNull();
     const input = screen.getByTestId("fe3-ai-ask-input") as HTMLTextAreaElement;
     expect(input.disabled).toBe(true);
-    expect(input.placeholder).toBe("停止中のため質問できません");
+    // #980（T-1292）で placeholder は止まりの枠の文言にそろえた（disabled＝「AI機能は使えません」）
+    expect(input.placeholder).toBe("AI機能は使えません");
     fireEvent.change(input, { target: { value: "会場は？" } });
     expect((screen.getByTestId("fe3-ai-ask-submit") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByTestId("fe3-ai-run")).toBeNull();
