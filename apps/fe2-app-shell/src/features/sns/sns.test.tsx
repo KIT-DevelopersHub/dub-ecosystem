@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "@dub/ui";
-import type { identity, sns } from "@dub/types";
+import { sns, type identity } from "@dub/types";
 import { describe, expect, it, vi } from "vitest";
 import { editorPermissions, FakeAuthProvider, viewerPermissions } from "../../auth/test-support.tsx";
 import { createApiClient } from "../../lib/api-client.tsx";
@@ -27,7 +27,30 @@ function fakeApi(over: Partial<SnsApi> = {}, items: sns.SnsPost[] = [], status: 
     list: vi.fn(async () => ({ items })),
     get: vi.fn(async (id: string) => post({ id })),
     sendImageStory: vi.fn(async (_b: Blob, name: string) => post({ id: "snp_new", originalName: name, status: "container_created", publishedAt: null })),
+    sendVideoStory: vi.fn(async (_b: Blob, name: string, _s: number) => post({ id: "snp_vid", kind: "story_video", originalName: name, status: "container_created", publishedAt: null })),
     ...over,
+  };
+}
+
+/** jsdom は動画を読み込めないので、video 要素に src が入った時点で長さ・大きさを返したことにする。 */
+function stubVideoMeta(meta: { duration: number; videoWidth: number; videoHeight: number } | "error"): () => void {
+  const proto = HTMLVideoElement.prototype;
+  const orig = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
+  Object.defineProperty(proto, "src", {
+    configurable: true,
+    set(this: HTMLVideoElement) {
+      queueMicrotask(() => {
+        if (meta === "error") return void this.onerror?.(new Event("error"));
+        Object.defineProperty(this, "duration", { configurable: true, value: meta.duration });
+        Object.defineProperty(this, "videoWidth", { configurable: true, value: meta.videoWidth });
+        Object.defineProperty(this, "videoHeight", { configurable: true, value: meta.videoHeight });
+        this.onloadedmetadata?.(new Event("loadedmetadata"));
+      });
+    },
+  });
+  return () => {
+    delete (proto as unknown as Record<string, unknown>).src;
+    if (orig) Object.defineProperty(HTMLMediaElement.prototype, "src", orig);
   };
 }
 
@@ -49,11 +72,14 @@ function mount(api: SnsApi, permissions: readonly identity.PermissionKey[] = SEN
 const jpeg = (name = "a.jpg", size = 100) => new File([new Uint8Array(size)], name, { type: "image/jpeg" });
 
 describe("画面で先に弾く条件", () => {
-  it("JPEG は 8MB まで・PNG は変換してから見る・動画は次の段階・それ以外は弾く", () => {
+  it("JPEG は 8MB まで・PNG は変換してから見る・動画は MP4/MOV の 95MB まで・それ以外は弾く", () => {
     expect(checkSelected({ type: "image/jpeg", size: 1000 })).toBeNull();
     expect(checkSelected({ type: "image/jpeg", size: 8 * 1024 * 1024 + 1 })).toMatch(/8MB/);
     expect(checkSelected({ type: "image/png", size: 5 * 1024 * 1024 })).toBeNull();
-    expect(checkSelected({ type: "video/mp4", size: 1000 })).toMatch(/次の段階/);
+    expect(checkSelected({ type: "video/mp4", size: 1000 })).toBeNull();
+    expect(checkSelected({ type: "video/quicktime", size: 1000 })).toBeNull();
+    expect(checkSelected({ type: "video/mp4", size: sns.VIDEO_MAX_BYTES + 1 })).toMatch(/95MB/);
+    expect(checkSelected({ type: "video/webm", size: 1000 })).toMatch(/MP4 か MOV/);
     expect(checkSelected({ type: "image/gif", size: 1000 })).toMatch(/JPEG か PNG/);
   });
 
@@ -102,13 +128,56 @@ describe("SNS投稿の画面", () => {
     expect(await screen.findByTestId("fe2-sns-mock")).toHaveTextContent("Meta には何も送りません");
   });
 
-  it("動画・GIF を選ぶと理由を出して送れない", async () => {
+  it("WebM を選ぶと理由を出して送れない", async () => {
     mount(fakeApi());
     const input = await screen.findByTestId("fe2-sns-file");
     await waitFor(() => expect(input).not.toBeDisabled());
-    fireEvent.change(input, { target: { files: [new File(["x"], "m.mp4", { type: "video/mp4" })] } });
-    expect(await screen.findByTestId("fe2-sns-file-error")).toHaveTextContent("次の段階");
+    fireEvent.change(input, { target: { files: [new File(["x"], "m.webm", { type: "video/webm" })] } });
+    expect(await screen.findByTestId("fe2-sns-file-error")).toHaveTextContent("MP4 か MOV");
     expect(screen.getByTestId("fe2-sns-send")).toBeDisabled();
+  });
+
+  it("動画が 3〜60 秒の外なら理由を出して送れない", async () => {
+    const restore = stubVideoMeta({ duration: 90, videoWidth: 1080, videoHeight: 1920 });
+    try {
+      mount(fakeApi());
+      const input = await screen.findByTestId("fe2-sns-file");
+      await waitFor(() => expect(input).not.toBeDisabled());
+      fireEvent.change(input, { target: { files: [new File([new Uint8Array(10)], "long.mp4", { type: "video/mp4" })] } });
+      expect(await screen.findByTestId("fe2-sns-file-error")).toHaveTextContent("3〜60 秒");
+      expect(screen.getByTestId("fe2-sns-send")).toBeDisabled();
+    } finally {
+      restore();
+    }
+  });
+
+  it("動画は長さを測って、確認のあとに sendVideoStory で送る（画像の送信は呼ばない）", async () => {
+    const restore = stubVideoMeta({ duration: 12.5, videoWidth: 1080, videoHeight: 1920 });
+    try {
+      const api = fakeApi();
+      mount(api);
+      const input = await screen.findByTestId("fe2-sns-file");
+      await waitFor(() => expect(input).not.toBeDisabled());
+      fireEvent.change(input, { target: { files: [new File([new Uint8Array(10)], "clip.mp4", { type: "video/mp4" })] } });
+      await waitFor(() => expect(screen.getByTestId("fe2-sns-send")).not.toBeDisabled());
+      fireEvent.click(screen.getByTestId("fe2-sns-send"));
+      fireEvent.click(await screen.findByTestId("fe2-sns-confirm-send"));
+      await waitFor(() => expect(api.sendVideoStory).toHaveBeenCalledTimes(1));
+      const call = (api.sendVideoStory as ReturnType<typeof vi.fn>).mock.calls[0]!;
+      expect(call[1]).toBe("clip.mp4");
+      expect(call[2]).toBe(12.5);
+      expect(api.sendImageStory).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
+  });
+
+  it("GIF を選ぶと理由を出して送れない", async () => {
+    mount(fakeApi());
+    const input = await screen.findByTestId("fe2-sns-file");
+    await waitFor(() => expect(input).not.toBeDisabled());
+    fireEvent.change(input, { target: { files: [new File(["x"], "a.gif", { type: "image/gif" })] } });
+    expect(await screen.findByTestId("fe2-sns-file-error")).toHaveTextContent("JPEG か PNG");
   });
 
   it("8MB 超の JPEG は理由を出して送れない", async () => {

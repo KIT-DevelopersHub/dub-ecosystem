@@ -48,7 +48,8 @@ export function useSendStory() {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: (v: { blob: Blob; name: string }) => api.sendImageStory(v.blob, v.name),
+    mutationFn: (v: { blob: Blob; name: string; seconds?: number }) =>
+      v.seconds === undefined ? api.sendImageStory(v.blob, v.name) : api.sendVideoStory(v.blob, v.name, v.seconds),
     onSuccess: (post) => {
       qc.setQueryData<sns.SnsPostList>(postsKey, (prev) => ({ items: [post, ...(prev?.items ?? []).filter((p) => p.id !== post.id)] }));
       void qc.invalidateQueries({ queryKey: postsKey });

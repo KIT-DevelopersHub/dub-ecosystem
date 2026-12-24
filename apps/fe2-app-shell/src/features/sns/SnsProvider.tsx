@@ -10,6 +10,8 @@ export interface SnsApi {
   get(id: string): Promise<sns.SnsPost>;
   /** 画像のストーリーを送る（JPEG の Blob）。 */
   sendImageStory(blob: Blob, name: string): Promise<sns.SnsPost>;
+  /** 動画のストーリーを送る（MP4/MOV の Blob・長さ（秒）は画面が測った値）。 */
+  sendVideoStory(blob: Blob, name: string, seconds: number): Promise<sns.SnsPost>;
 }
 
 const api1 = (path: string) => `/api/v1${path}` as `/api/v1/${string}`;
@@ -26,6 +28,14 @@ export function createSnsApi(api: ApiClient): SnsApi {
         query: { name },
         body: blob,
         headers: { "content-type": sns.IMAGE_MIME },
+      }),
+    sendVideoStory: (blob, name, seconds) =>
+      api.request<sns.SnsPost, Blob>({
+        method: "POST",
+        path: api1(sns.STORIES_PATH),
+        query: { name, seconds: String(Math.round(seconds * 100) / 100) },
+        body: blob,
+        headers: { "content-type": blob.type.split(";")[0] || "video/mp4" },
       }),
   };
 }

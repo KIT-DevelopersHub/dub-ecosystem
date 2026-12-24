@@ -1,6 +1,6 @@
 // SNS投稿：インスタのストーリーを Dub から出す。
 //  - 権限：app:sns:view で開ける。送れるのは app:sns:edit + sns:post の人だけ（外に出るため）。
-//  - 送る前に画面で止める：JPEG だけ・8MB 以下（PNG はここで JPEG に変える）。動画は次の段階。
+//  - 送る前に画面で止める：JPEG だけ・8MB 以下（PNG はここで JPEG に変える）。動画は MP4/MOV・3〜60 秒・95MB 以下。
 //  - Meta の鍵が無いとき（鍵なし）は上に出して、送るボタンを使えなくする。mock のときは「テスト」と出す。
 //  - 送る前に必ず確認（間違って公開しないため）。送ったあとは、公開か失敗まで自動で進みを見せる。
 import { useEffect, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { Badge, Button, EmptyState, ErrorState, PageHeader, SkeletonList, Stack 
 import { sns } from "@dub/types";
 import { useAppCapability, usePermissions } from "../../auth/AuthProvider.tsx";
 import { isPending, useSendStory, useSnsPosts, useSnsStatus } from "./snsHooks.ts";
-import { prepareImage, type PreparedImage } from "./snsImage.ts";
+import { prepareMedia, type PreparedImage } from "./snsImage.ts";
 import styles from "./sns.module.css";
 
 const fmt = (iso: string): string =>
@@ -44,7 +44,7 @@ function Composer({ canSend, blockedReason }: { canSend: boolean; blockedReason:
     setError(null);
     setConfirming(false);
     if (!file) return;
-    const r = await prepareImage(file);
+    const r = await prepareMedia(file);
     if (r.ok) setImage(r.image);
     else setError(r.reason);
   };
@@ -58,18 +58,19 @@ function Composer({ canSend, blockedReason }: { canSend: boolean; blockedReason:
   return (
     <section className={styles.composer} aria-label="ストーリーを作る" data-testid="fe2-sns-composer">
       <div className={styles.pick}>
-        <label htmlFor="sns-file" className={styles.label}>画像を選ぶ（JPEG・PNG）</label>
+        <label htmlFor="sns-file" className={styles.label}>画像か動画を選ぶ（JPEG・PNG・MP4・MOV）</label>
         <input
           id="sns-file"
           ref={input}
           type="file"
-          accept="image/jpeg,image/png"
+          accept="image/jpeg,image/png,video/mp4,video/quicktime"
           data-testid="fe2-sns-file"
           disabled={!canSend}
           onChange={(e) => void onPick(e.target.files?.[0])}
         />
         <ul className={styles.rules}>
           <li>JPEG は 8MB 以下（PNG は JPEG に変えて送ります）</li>
+          <li>動画は MP4 か MOV・3〜60 秒・95MB 以下</li>
           <li>9:16（縦長）がおすすめです</li>
           <li>リンク・アンケート・場所のスタンプは付けられません</li>
           <li>ストーリーは 24 時間で消えます</li>
@@ -79,7 +80,13 @@ function Composer({ canSend, blockedReason }: { canSend: boolean; blockedReason:
 
       <div className={styles.previewCol}>
         <div className={styles.preview} data-testid="fe2-sns-preview" aria-label="9:16 のプレビュー">
-          {previewUrl ? <img src={previewUrl} alt="送る画像のプレビュー" className={styles.previewImg} /> : <span className={styles.previewEmpty}>プレビュー</span>}
+          {previewUrl && image?.seconds !== undefined ? (
+            <video src={previewUrl} controls muted playsInline className={styles.previewImg} aria-label="送る動画のプレビュー" data-testid="fe2-sns-preview-video" />
+          ) : previewUrl ? (
+            <img src={previewUrl} alt="送る画像のプレビュー" className={styles.previewImg} />
+          ) : (
+            <span className={styles.previewEmpty}>プレビュー</span>
+          )}
         </div>
         {image?.notes.map((n) => (
           <p key={n} className={styles.note} data-testid="fe2-sns-note">{n}</p>
@@ -98,7 +105,7 @@ function Composer({ canSend, blockedReason }: { canSend: boolean; blockedReason:
                 disabled={send.isPending}
                 onClick={() => {
                   if (!image) return;
-                  send.mutate({ blob: image.blob, name: image.name }, { onSuccess: reset, onSettled: () => setConfirming(false) });
+                  send.mutate({ blob: image.blob, name: image.name, seconds: image.seconds },{ onSuccess: reset, onSettled: () => setConfirming(false) });
                 }}
               >
                 送る
@@ -161,7 +168,7 @@ export function SnsScreen(): JSX.Element {
         <PageHeader
           testId="fe2-sns-header"
           title="SNS投稿（インスタのストーリー）"
-          description="画像を選んで、インスタのストーリーに送ります。送った記録は下に残ります。"
+          description="画像か動画を選んで、インスタのストーリーに送ります。送った記録は下に残ります。"
         />
         {status.data?.mode === "mock" && (
           <p className={styles.note} role="status" data-testid="fe2-sns-mock">テスト用です。Meta には何も送りません（記録だけ残ります）。</p>
