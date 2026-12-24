@@ -15,6 +15,7 @@
 // The roster is never read here. All free text passes safeText() (bounded + redacted).
 import type { Fetcher } from "@cloudflare/workers-types";
 import { createServiceClient, type RequestContext } from "@dub/http";
+import { jstDay } from "./jst-day";
 import { safeText } from "./pii";
 import type { Collector, CollectCtx, DigestItem, SourceKind, SourceSnapshot } from "./types";
 import type { EventRow, ActionRow, EventDetailsData } from "../types";
@@ -36,7 +37,7 @@ function num(v: unknown): number | null {
 }
 function day(iso: unknown): string {
   const s = str(iso);
-  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : "";
+  return jstDay(s);
 }
 function items(source: SourceKind, list: DigestItem[]): SourceSnapshot {
   return { source, items: list.filter((i) => i.text !== "" && i.link !== "").slice(0, MAX_ITEMS_PER_SOURCE) };

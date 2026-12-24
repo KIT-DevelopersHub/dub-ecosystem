@@ -10,6 +10,7 @@ import { redactPii, safeText, REDACTED } from "../src/digest/pii";
 import { mapChat, mapMail, mapSponsors, mapTickets, mapTasks, mapLp, mapEvent, mapMeetings, mapDrive } from "../src/digest/collectors";
 import { canonical, changedSources, hashAll } from "../src/digest/diff";
 import { findDiscrepancies } from "../src/digest/discrepancy";
+import { jstDay } from "../src/digest/jst-day";
 import { createFakeProvider, createOfflineProvider } from "../src/digest/providers";
 import { createRelayProvider } from "../src/digest/relay-provider";
 import { InMemoryDigestRepo, createD1DigestRepo } from "../src/digest/repo";
@@ -181,6 +182,24 @@ describe("cited lines and discrepancies", () => {
       { field: "venue", eventValue: "金沢工業大学", sourceValue: "石川県立図書館", source: "lp", link: "https://hokuriku-it-conf.com" },
       { field: "capacity", eventValue: "300", sourceValue: "250", source: "event", link: "/events?eventId=event_1" },
     ]);
+  });
+});
+
+describe("JST day (T-1461)", () => {
+  it("UTC 2027-09-12T15:00:00Z (= JST 9/13 0:00) is shown as 2027-09-13; date-only stays", () => {
+    expect(jstDay("2027-09-12T15:00:00Z")).toBe("2027-09-13");
+    expect(jstDay("2027-09-12T14:59:59Z")).toBe("2027-09-12");
+    expect(jstDay("2027-09-13")).toBe("2027-09-13");
+    expect(jstDay("garbage")).toBe("");
+    const ev = mapEvent(row({ startsAt: "2027-09-12T15:00:00.000Z" }), null);
+    expect(ev.items[0]!.text).toContain("開催日 2027-09-13");
+  });
+  it("discrepancy: LP 9/13 vs event 9/12T15:00Z is not a mismatch; real mismatch still is", () => {
+    const lp = mapLp({ published: { layout: { content: { news: [{ id: "n1", date: "2027-07-01", text: "開催日: 2027年9月13日", url: "" }] } } } }, "https://hokuriku-it-conf.com");
+    const facts = { id: "event_1", title: "t", startsAt: "2027-09-12T15:00:00.000Z", venue: null, capacity: null };
+    expect(findDiscrepancies(facts, [lp])).toEqual([]);
+    const ds = findDiscrepancies({ ...facts, startsAt: "2027-09-13T15:00:00.000Z" }, [lp]);
+    expect(ds[0]).toMatchObject({ eventValue: "2027-09-14", sourceValue: "2027-09-13" });
   });
 });
 
