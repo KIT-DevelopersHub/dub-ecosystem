@@ -14,12 +14,14 @@ import {
   formatHourLabel,
   formatTime,
   isBannerItem,
+  isMeetingTask,
   isVacationTask,
   itemsOnDay,
   layoutSpans,
   layoutTimedDay,
   minutesToHHMM,
   monthGridDays,
+  pickMonthTimed,
   startOfMonthDay,
   timedItemsOn,
   type CalendarItem,
@@ -490,12 +492,19 @@ function MonthWeek({
     const timed = timedItemsOn(items, d);
     const total = covering.length + timed.length;
     const overflow = lanesUsed + timed.length > maxRows;
-    return { d, col, covering, lanesUsed, timed, total, overflow };
+    const meetings = timed.filter((it) => isMeetingTask(it.task)).length;
+    return { d, col, covering, lanesUsed, timed, total, overflow, meetings };
   });
   const rowLimit = (col: number) => (perDay[col]!.overflow ? maxRows - 1 : maxRows);
+  // When a day overflows, its meetings (e.g. the evening 全体定例) get rows before the 終日 bars,
+  // so long bars can no longer push them into 「他 N 件」. Days that fit are laid out as before.
+  const bannerLimit = (col: number) => {
+    const day = perDay[col]!;
+    return day.overflow ? rowLimit(col) - Math.min(day.meetings, rowLimit(col)) : rowLimit(col);
+  };
 
   const shownSpans = spans.filter((s) => {
-    for (let c = s.col; c < s.col + s.span; c++) if (s.lane >= rowLimit(c)) return false;
+    for (let c = s.col; c < s.col + s.span; c++) if (s.lane >= bannerLimit(c)) return false;
     return true;
   });
 
@@ -545,10 +554,13 @@ function MonthWeek({
         />
       ))}
 
-      {perDay.map(({ d, col, timed, total, lanesUsed }) => {
+      {perDay.map(({ d, col, timed, total }) => {
         const limit = rowLimit(col);
-        const shownTimed = timed.slice(0, Math.max(0, limit - lanesUsed));
-        const shownBars = shownSpans.filter((s) => s.col <= col && s.col + s.span - 1 >= col).length;
+        const barsHere = shownSpans.filter((s) => s.col <= col && s.col + s.span - 1 >= col);
+        // rows actually taken by the bars drawn in this column (hidden bars don't take a row)
+        const lanesUsed = barsHere.reduce((n, s) => Math.max(n, s.lane + 1), 0);
+        const shownTimed = pickMonthTimed(timed, limit - lanesUsed);
+        const shownBars = barsHere.length;
         const hidden = total - shownBars - shownTimed.length;
         const left = `calc(${(col / 7) * 100}% + 4px)`;
         const width = `calc(${100 / 7}% - 10px)`;
