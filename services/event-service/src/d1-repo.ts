@@ -6,6 +6,10 @@ import type {
   EventRepo,
   EventRow,
   ActionRow,
+  AdrRow,
+  AdrStatus,
+  AdrRevisionRow,
+  AdrDecisionRow,
   EventDetailsRow,
   EventDetailsData,
   EventSectionLayoutRow,
@@ -51,6 +55,57 @@ interface ActionDbRow {
   created_by: string;
   created_at: string;
   updated_at: string;
+}
+
+interface AdrDbRow {
+  id: string;
+  event_id: string;
+  seq: number;
+  original_no: string | null;
+  title: string;
+  status: string;
+  decision: string;
+  reason: string;
+  body: string;
+  author_id: string;
+  approver_id: string | null;
+  supersedes_id: string | null;
+  submitted_at: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+interface AdrDecisionDbRow {
+  id: string;
+  adr_id: string;
+  outcome: string;
+  reason: string | null;
+  decided_by: string;
+  decided_at: string;
+}
+function toAdrRow(r: AdrDbRow): AdrRow {
+  return {
+    id: r.id,
+    eventId: r.event_id,
+    seq: r.seq,
+    originalNo: r.original_no,
+    title: r.title,
+    status: r.status as AdrStatus,
+    decision: r.decision,
+    reason: r.reason,
+    body: r.body,
+    authorId: r.author_id,
+    approverId: r.approver_id,
+    supersedesId: r.supersedes_id,
+    submittedAt: r.submitted_at,
+    decidedAt: r.decided_at,
+    decidedBy: r.decided_by,
+    version: r.version,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
 }
 
 interface EventDetailsDbRow {
@@ -388,6 +443,82 @@ export function createD1EventRepo(db: DbClient): EventRepo {
         dataJson, next.version, next.updatedBy, next.updatedAt, next.eventId, expectedVersion,
       );
       return res.meta.changes > 0;
+    },
+
+    async createAdr(row: Omit<AdrRow, "seq">): Promise<AdrRow> {
+      // seq は INSERT と同じ 1 文で MAX+1（同時に作っても連番が重ならない。重なったら UNIQUE で失敗）。
+      await db.run(
+        `INSERT INTO event_adrs
+           (id, event_id, seq, original_no, title, status, decision, reason, body, author_id, approver_id,
+            supersedes_id, submitted_at, decided_at, decided_by, version, created_at, updated_at)
+         SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           FROM event_adrs WHERE event_id = ?`,
+        row.id, row.eventId, row.originalNo, row.title, row.status, row.decision, row.reason, row.body,
+        row.authorId, row.approverId, row.supersedesId, row.submittedAt, row.decidedAt, row.decidedBy,
+        row.version, row.createdAt, row.updatedAt, row.eventId,
+      );
+      const r = await db.first<AdrDbRow>(`SELECT * FROM event_adrs WHERE id = ?`, row.id);
+      if (!r) throw new Error("event_adrs insert lost");
+      return toAdrRow(r);
+    },
+
+    async getAdr(id: string): Promise<AdrRow | null> {
+      const r = await db.first<AdrDbRow>(`SELECT * FROM event_adrs WHERE id = ?`, id);
+      return r ? toAdrRow(r) : null;
+    },
+
+    async listAdrs(q): Promise<AdrRow[]> {
+      const rows = q.status
+        ? await db.all<AdrDbRow>(`SELECT * FROM event_adrs WHERE event_id = ? AND status = ? ORDER BY seq ASC`, q.eventId, q.status)
+        : await db.all<AdrDbRow>(`SELECT * FROM event_adrs WHERE event_id = ? ORDER BY seq ASC`, q.eventId);
+      return rows.map(toAdrRow);
+    },
+
+    async updateAdr(next: AdrRow, expectedVersion: number): Promise<boolean> {
+      const res = await db.run(
+        `UPDATE event_adrs SET
+           original_no = ?, title = ?, status = ?, decision = ?, reason = ?, body = ?, approver_id = ?,
+           submitted_at = ?, decided_at = ?, decided_by = ?, version = ?, updated_at = ?
+         WHERE id = ? AND version = ?`,
+        next.originalNo, next.title, next.status, next.decision, next.reason, next.body, next.approverId,
+        next.submittedAt, next.decidedAt, next.decidedBy, next.version, next.updatedAt,
+        next.id, expectedVersion,
+      );
+      return res.meta.changes > 0;
+    },
+
+    async addAdrRevision(row: AdrRevisionRow): Promise<void> {
+      await db.run(
+        `INSERT INTO event_adr_revisions (adr_id, rev, kind, snapshot, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        row.adrId, row.rev, row.kind, JSON.stringify(row.snapshot), row.createdBy, row.createdAt,
+      );
+    },
+
+    async addAdrDecision(row: AdrDecisionRow): Promise<void> {
+      await db.run(
+        `INSERT INTO event_adr_decisions (id, adr_id, outcome, reason, decided_by, decided_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        row.id, row.adrId, row.outcome, row.reason, row.decidedBy, row.decidedAt,
+      );
+    },
+
+    async listAdrDecisions(adrId: string): Promise<AdrDecisionRow[]> {
+      const rows = await db.all<AdrDecisionDbRow>(
+        `SELECT * FROM event_adr_decisions WHERE adr_id = ? ORDER BY decided_at ASC, id ASC`,
+        adrId,
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        adrId: r.adr_id,
+        outcome: r.outcome as "approved" | "returned",
+        reason: r.reason,
+        decidedBy: r.decided_by,
+        decidedAt: r.decided_at,
+      }));
+    },
+
+    async nextAdrRev(adrId: string): Promise<number> {
+      const r = await db.first<{ m: number | null }>(`SELECT MAX(rev) AS m FROM event_adr_revisions WHERE adr_id = ?`, adrId);
+      return (r?.m ?? 0) + 1;
     },
 
     async getEventApps(eventId: common.EventId): Promise<EventAppsRow | null> {

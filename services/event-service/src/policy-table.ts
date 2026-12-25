@@ -103,6 +103,18 @@ export const POLICY_TABLE = definePolicyTable({
   // Mac mini — so there is no app key to pair with; signing in is the whole gate.
   "POST /ai/ask": AUTHENTICATED,
 
+  // ---- イベント ADR（T-1240）----
+  // 読む=event:read、作る・直す・提出=event:write、確定・差し戻し=event:admin。新しい権限は足さない
+  // （松本さん 12/25）。「指名された承認者本人か管理者」「作成者か event:admin」「下書きの見える範囲」は
+  // 表では書けないので EventService の adr* で見る。この ADR が URL の event に属すことも service で見る。
+  "GET /events/:id/adrs": appLevel("events", "view", "event:read"),
+  "POST /events/:id/adrs": appLevel("events", "edit", "event:write"),
+  "GET /events/:id/adrs/:adrId": appLevel("events", "view", "event:read"),
+  "PATCH /events/:id/adrs/:adrId": appLevel("events", "edit", "event:write"),
+  "POST /events/:id/adrs/:adrId/submit": appLevel("events", "edit", "event:write"),
+  "POST /events/:id/adrs/:adrId/approve": appLevel("events", "edit", "event:admin"),
+  "POST /events/:id/adrs/:adrId/return": appLevel("events", "edit", "event:admin"),
+
   // ---- actions under an event ----
   "GET /events/:id/actions": appLevel("events", "view", "event:read"),
   "POST /events/:id/actions": appLevel("events", "edit", "event:write"),

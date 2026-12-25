@@ -141,6 +141,7 @@ export function makeDeps(overrides: Partial<AppDeps> = {}): AppDeps & {
     now: () => "2026-08-09T00:00:00.000Z",
     newEventId: () => `event_${String(seq++).padStart(6, "0")}`,
     newActionId: () => `action_${String(seq++).padStart(6, "0")}`,
+    newAdrId: () => `adr_${String(seq++).padStart(6, "0")}`,
     ...overrides,
   };
   return Object.assign(deps, { repo, publisher, audit });
