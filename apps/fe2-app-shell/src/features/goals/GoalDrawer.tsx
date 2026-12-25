@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, ConfirmDialog, Drawer, Form, FormField, IconButton, Select, Stack, TextField } from "@dub/ui";
 import { goal } from "@dub/types";
 import { ApiError } from "../../lib/api-client.tsx";
+import { useGoalsApi } from "./GoalsProvider.tsx";
 import { useRemoveGoal, useSaveGoal } from "./goalsHooks.ts";
 import styles from "./goals.module.css";
 
@@ -36,6 +37,10 @@ export function GoalDrawer({ team, month, goal: current, onClose }: {
   // 下書きと同じ時点の version。編集中の再取得で進めると、他の人の更新を黙って上書きする。
   const [expectedVersion] = useState(current?.version ?? 0);
   const [confirming, setConfirming] = useState(false);
+  const api = useGoalsApi();
+  const prevMonth = goal.shiftMonth(month, -1);
+  const [copying, setCopying] = useState(false);
+  const [copyNote, setCopyNote] = useState<string | null>(null);
   const save = useSaveGoal(month, team.id);
   const remove = useRemoveGoal(month, team.id);
 
@@ -43,6 +48,26 @@ export function GoalDrawer({ team, month, goal: current, onClose }: {
   const changeMetric = (i: number, d: Draft, metric: goal.GoalMetric) => {
     const autoNamed = d.name.trim() === "" || d.name === goal.metricOf(d.metric).label;
     patch(i, { metric, target: defaultTarget(metric) || d.target, ...(autoNamed ? { name: goal.metricOf(metric).label } : {}) });
+  };
+
+  // 前の月の KPI を下書きに写す (保存はしない。確かめてから「保存」)。目標値と指標を引き継ぎ、手入力の実績は 0 に戻す。
+  const copyFromPrev = async () => {
+    setCopying(true);
+    setCopyNote(null);
+    try {
+      const prev = (await api.list(prevMonth)).goals.find((g) => g.teamId === team.id);
+      if (!prev || prev.kpis.length === 0) {
+        setCopyNote(`${goal.monthLabel(prevMonth)}の KPI がありません`);
+        return;
+      }
+      setDrafts(prev.kpis.map((k) => ({ ...toDraft(k), manualActual: "0" })));
+      if (title.trim() === "") setTitle(prev.title);
+      setCopyNote(`${goal.monthLabel(prevMonth)}の KPI（${prev.kpis.length}件）を写しました。手入力の実績は 0 に戻しています。「保存」で確定します`);
+    } catch {
+      setCopyNote("前の月の KPI を読み込めませんでした");
+    } finally {
+      setCopying(false);
+    }
   };
 
   const valid = title.trim().length > 0 && title.trim().length <= goal.GOAL_TITLE_MAX && drafts.every(kpiValid);
@@ -71,6 +96,12 @@ export function GoalDrawer({ team, month, goal: current, onClose }: {
       <div className={styles.drawerScroll}>
         <Form onSubmit={submit}>
         <Stack gap={5}>
+          {!current && (
+            <div>
+              <Button variant="secondary" size="sm" loading={copying} onClick={() => void copyFromPrev()} testId="fe2-goals-copy-prev">前の月の KPI を引き継ぐ</Button>
+              {copyNote && <p role="status" data-testid="fe2-goals-copy-note">{copyNote}</p>}
+            </div>
+          )}
           <FormField label="目標" htmlFor="goal-title" required>
             <TextField id="goal-title" value={title} onChange={setTitle} placeholder="例: 協賛を 3 社決める" testId="fe2-goals-title" />
           </FormField>

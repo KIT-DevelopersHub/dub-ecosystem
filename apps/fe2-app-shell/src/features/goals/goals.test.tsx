@@ -117,6 +117,41 @@ describe("GoalsScreen", () => {
     expect(await within(screen.getByTestId("fe2-goals-team-team_b")).findByText("認知を広げる")).toBeInTheDocument();
   });
 
+  it("copies last month's KPIs into the draft (actuals reset to 0) and saves only on 保存", async () => {
+    const prevMonth = goal.shiftMonth(MONTH, -1);
+    const prevGoal = teamGoal({
+      teamId: "team_b", month: prevMonth, title: "認知を広げる",
+      kpis: [kpi({ name: "投稿数", metric: "manual", target: 30, manualActual: 12 }), kpi({ target: 8 })],
+    });
+    const api = fakeApi([], {
+      list: vi.fn(async (month) => ({ month, teams, goals: month === prevMonth ? [prevGoal] : [] })),
+    });
+    mount(api);
+    fireEvent.click(await screen.findByTestId("fe2-goals-set-team_b"));
+    fireEvent.click(screen.getByTestId("fe2-goals-copy-prev"));
+    expect(await screen.findByTestId("fe2-goals-copy-note")).toHaveTextContent("KPI（2件）を写しました");
+    expect(api.put).not.toHaveBeenCalled();
+    expect(screen.getByTestId("fe2-goals-title")).toHaveValue("認知を広げる");
+    expect(screen.getByTestId("fe2-goals-kpi-actual-0")).toHaveValue(0);
+    fireEvent.click(screen.getByTestId("fe2-goals-save"));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("team_b", MONTH, {
+      title: "認知を広げる", expectedVersion: 0,
+      kpis: [
+        { name: "投稿数", metric: "manual", target: 30, manualActual: 0 },
+        { name: "タスク完了数", metric: "tasks_done", target: 8, manualActual: 0 },
+      ],
+    }));
+  });
+
+  it("says so when last month has no KPI, and keeps the draft", async () => {
+    const api = fakeApi([]);
+    mount(api);
+    fireEvent.click(await screen.findByTestId("fe2-goals-set-team_b"));
+    fireEvent.click(screen.getByTestId("fe2-goals-copy-prev"));
+    expect(await screen.findByTestId("fe2-goals-copy-note")).toHaveTextContent("KPI がありません");
+    expect(screen.getByTestId("fe2-goals-kpi-form-0")).toBeInTheDocument();
+  });
+
   it("rolls back and explains when someone else saved first", async () => {
     const put = vi.fn(async () => {
       throw new ApiError(409, { error: { code: "GOAL_VERSION_CONFLICT", message: "conflict" } } as never);

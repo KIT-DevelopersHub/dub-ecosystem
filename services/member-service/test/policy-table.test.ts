@@ -214,7 +214,7 @@ const SPONSOR_WRITES = [
 ];
 const SPONSOR_ADMIN = ["DELETE /members/sponsor/cards/:id", "DELETE /members/sponsor/leads/:id", "POST /members/sponsor/leads/mail-backfill"];
 // 目標管理: 閲覧 (+goals:read) / 編集。
-const GOALS_READS = ["GET /members/goals"];
+const GOALS_READS = ["GET /members/goals", "GET /members/goals/week"];
 const GOALS_WRITES = ["DELETE /members/goals/:teamId/:month", "PUT /members/goals/:teamId/:month"];
 // 会計: 閲覧 (+accounting:read) / 編集。
 const ACCOUNTING_READS = ["GET /members/accounting/issuer", "GET /members/accounting/privacy-policy"];

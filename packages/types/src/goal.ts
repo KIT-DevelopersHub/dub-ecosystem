@@ -142,6 +142,22 @@ export interface ListGoalsResponse {
   goals: TeamGoal[];
 }
 
+/** チームの今週の達成率。期限が週 (月曜〜日曜・日本時間) に入るタスクの完了/対象。対象 0 件は percent null。 */
+export interface TeamWeekProgress {
+  teamId: string;
+  name: string;
+  color: string | null;
+  dueTotal: number;
+  dueDone: number;
+  percent: number | null;
+}
+
+export interface WeekProgressResponse {
+  weekStart: string;
+  weekEnd: string;
+  teams: TeamWeekProgress[];
+}
+
 export interface PutGoalRequest {
   title: string;
   kpis: Kpi[];
@@ -170,6 +186,21 @@ const JST_OFFSET_MS = 9 * 3_600_000;
 
 /** 日本時間の今月 (YYYY-MM)。 */
 export const currentMonth = (now: Date = new Date()): string => new Date(now.getTime() + JST_OFFSET_MS).toISOString().slice(0, 7);
+
+/** 日本時間の日付 (YYYY-MM-DD) が入る週の月曜 (YYYY-MM-DD)。週は月曜〜日曜。 */
+export function weekStartOf(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  const back = (d.getUTCDay() + 6) % 7; // 月曜=0 … 日曜=6
+  return new Date(d.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** 日本時間の今日が入る週の月曜 (YYYY-MM-DD)。 */
+export const currentWeekStart = (now: Date = new Date()): string =>
+  weekStartOf(new Date(now.getTime() + JST_OFFSET_MS).toISOString().slice(0, 10));
+
+const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+export const isDate = (v: unknown): v is string =>
+  typeof v === "string" && DATE_RE.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
 export function shiftMonth(month: string, by: number): string {
   const [y, m] = month.split("-").map(Number) as [number, number];

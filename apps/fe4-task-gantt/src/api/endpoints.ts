@@ -4,7 +4,7 @@
 // task.ListTasksQuery) — NEVER hand-renamed here. gantt uses `eventId`, same as task:
 // the old `?event=` here silently disagreed with the server's `?eventId=` and shipped a
 // prod "Validation failed". A contract-conformance test now reconciles these keys in CI.
-import type { task, gantt, identity, event, common, team, member } from "@dub/types";
+import type { task, gantt, identity, event, common, team, member, goal } from "@dub/types";
 import type { ApiClient, ApiPath } from "../contracts/spa-shell";
 
 const P = "/api/v1"; // === common.API_PREFIX (kept literal for ApiPath template)
@@ -229,6 +229,11 @@ export async function listUserTeams(
     }
     return out;
   }
+}
+
+/** チームの今週の達成率 (member-service GET /members/goals/week。日付なし = 今週)。 */
+export function getWeekProgress(client: ApiClient): Promise<goal.WeekProgressResponse> {
+  return client.request<goal.WeekProgressResponse>({ method: "GET", path: `${P}/members/goals/week` });
 }
 
 export function listTeams(client: ApiClient): Promise<member.ListTeamsResponse> {

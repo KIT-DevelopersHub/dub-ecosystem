@@ -864,6 +864,25 @@ describe("GET /internal/goal-metrics", () => {
     expect(await res.json()).toEqual({ teams: [{ teamId: "team_a", dueTotal: 2, dueDone: 1 }] });
   });
 
+  it("counts by JST week (Mon-Sun), skipping cancelled/teamless and the neighbouring weeks", async () => {
+    const { h, app } = setup();
+    await seed(h, "w1", { status: "done", dueAt: "2026-12-27T14:59:00.000Z" }); // 12/27(日) 23:59 JST = 今週
+    await seed(h, "w2", { dueAt: "2026-12-20T15:00:00.000Z" }); // 12/21(月) 0:00 JST = 今週
+    await seed(h, "w3", { dueAt: "2026-12-20T14:59:00.000Z" }); // 12/20(日) 23:59 JST = 前の週
+    await seed(h, "w4", { dueAt: "2026-12-27T15:00:00.000Z" }); // 12/28(月) 0:00 JST = 次の週
+    await seed(h, "w5", { status: "cancelled", dueAt: "2026-12-23T00:00:00.000Z" });
+    await seed(h, "w6", { teamId: null, dueAt: "2026-12-23T00:00:00.000Z" });
+    const res = await app.request("/internal/goal-metrics?week=2026-12-21", serviceInit("GET"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ teams: [{ teamId: "team_a", dueTotal: 2, dueDone: 1 }] });
+  });
+
+  it("rejects a week that is not a Monday date", async () => {
+    const { app } = setup();
+    expect((await app.request("/internal/goal-metrics?week=2026-12-22", serviceInit("GET"))).status).toBe(400);
+    expect((await app.request("/internal/goal-metrics?week=x", serviceInit("GET"))).status).toBe(400);
+  });
+
   it("is not reachable by a user and rejects a bad month", async () => {
     const { app } = setup();
     expect((await app.request("/internal/goal-metrics?month=2026-11", userInit("GET"))).status).toBe(403);
