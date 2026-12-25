@@ -278,6 +278,7 @@ function buildEvent(identityFetcher: Fetcher, stores: Stores): Fetcher {
     now: () => nowIso(),
     newEventId: () => newId("event"),
     newActionId: () => newId("action"),
+    newAdrId: () => newId("adr"),
   };
   const app = createEventApp(deps);
   return toFetcher(app);

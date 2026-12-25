@@ -164,6 +164,8 @@ const READS = [
   "GET /events",
   "GET /events/:id",
   "GET /events/:id/actions",
+  "GET /events/:id/adrs",
+  "GET /events/:id/adrs/:adrId",
   "GET /events/:id/apps",
   "GET /events/:id/details",
   "GET /events/:id/digest",
@@ -179,7 +181,10 @@ const WRITES = [
   "PATCH /actions/:id",
   "PATCH /events/:id",
   "POST /events",
+  "PATCH /events/:id/adrs/:adrId",
   "POST /events/:id/actions",
+  "POST /events/:id/adrs",
+  "POST /events/:id/adrs/:adrId/submit",
   "PUT /events/:id/apps",
   "PUT /events/:id/details",
   "PUT /events/:id/page-layout",
@@ -187,7 +192,8 @@ const WRITES = [
 ];
 // The routes demanding event:admin: archive, and 「今すぐ要約」 (#879: fans out reads to
 // other apps under the caller and spends the Mac mini's time).
-const ADMIN_ONLY = ["DELETE /events/:id", "POST /events/:id/digest/run"];
+// ADR の確定・差し戻し（T-1240）も event:admin。指名された承認者かどうかは EventService で見る。
+const ADMIN_ONLY = ["DELETE /events/:id", "POST /events/:id/adrs/:adrId/approve", "POST /events/:id/adrs/:adrId/return", "POST /events/:id/digest/run"];
 // Not reachable by ANY role: INTERNAL is a different axis from permissions entirely.
 const INTERNAL_ROUTES = ["GET /health"];
 // Signed in is enough (T-1020, owner decision M-9: every member may use the header AI

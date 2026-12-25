@@ -96,6 +96,7 @@ export function buildDeps(env: Env, requestId?: string): AppDeps {
     now: nowIso,
     newEventId: () => newId("event"),
     newActionId: () => newId("action"),
+    newAdrId: () => newId("adr"),
     digest: buildDigestDeps(env, db),
   };
 }
