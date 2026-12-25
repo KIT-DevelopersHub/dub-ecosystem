@@ -103,6 +103,9 @@ export interface ListActionsQuery extends CursorQuery {
   includeArchived?: boolean; // event-service reads it (q.includeArchived); additive.
 }
 export type ListActionsResponse = Paginated<DubAction>;
+export interface ListAdrsQuery {
+  status?: string; // draft | submitted | decided | returned（T-1240）
+}
 
 // ── Wire contract (query params) ─────────────────────────────────────────────
 // SINGLE source of truth for the query-parameter *names* each event-service read
@@ -124,6 +127,11 @@ export const EVENT_WIRE = {
     path: "/events/{id}/actions",
     query: ["cursor", "limit", "kind", "includeArchived"],
   },
+  listAdrs: {
+    method: "GET",
+    path: "/events/{id}/adrs",
+    query: ["status"],
+  },
 } as const;
 
 // Compile-time tie between the runtime descriptor and the typed query interfaces: every
@@ -132,7 +140,9 @@ export const EVENT_WIRE = {
 type _EventWireKeysAreTyped =
   (typeof EVENT_WIRE.listEvents.query)[number] extends keyof ListEventsQuery
     ? (typeof EVENT_WIRE.listActions.query)[number] extends keyof ListActionsQuery
-      ? true
+      ? (typeof EVENT_WIRE.listAdrs.query)[number] extends keyof ListAdrsQuery
+        ? true
+        : never
       : never
     : never;
 const _eventWireKeyGuard: _EventWireKeysAreTyped = true;
