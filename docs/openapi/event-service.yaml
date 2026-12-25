@@ -581,7 +581,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [draft, submitted, decided, returned]
+            enum: [draft, submitted, decided]
       responses:
         '200':
           description: ADRs

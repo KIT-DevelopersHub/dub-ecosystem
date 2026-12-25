@@ -104,7 +104,7 @@ export interface ListActionsQuery extends CursorQuery {
 }
 export type ListActionsResponse = Paginated<DubAction>;
 export interface ListAdrsQuery {
-  status?: string; // draft | submitted | decided | returned（T-1240）
+  status?: string; // draft | submitted | decided（T-1240）
 }
 
 // ── Wire contract (query params) ─────────────────────────────────────────────
