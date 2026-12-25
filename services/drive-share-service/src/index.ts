@@ -123,6 +123,7 @@ async function buildApp(env: Env, reqCtx: ReqCtx, background: (work: Promise<unk
       meetings,
       docs,
       roleGrants,
+      roster,
       orgId,
       now: nowIso,
     });
