@@ -103,6 +103,26 @@ export class GoalService {
     };
   }
 
+  /** チームの今週の達成率。date (日本時間の YYYY-MM-DD) が入る週、既定は今週。取れなければ 502 (0% に見せない)。 */
+  async weekProgress(ctx: ReqCtx, date: string | undefined): Promise<goal.WeekProgressResponse> {
+    const { orgId, repo, goalSources } = this.deps;
+    const target = date === undefined ? goal.currentWeekStart(new Date(this.deps.now())) : goal.isDate(date) ? goal.weekStartOf(date) : null;
+    if (target === null) throw errors.validationFailed([{ field: "date", reason: "invalid" }]);
+    const [teams, counts] = await Promise.all([repo.listTeams(orgId), goalSources.teamTasksWeek(ctx, target)]);
+    const byTeam = new Map(counts.map((c) => [c.teamId, c]));
+    const weekEnd = new Date(Date.parse(`${target}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+    return {
+      weekStart: target,
+      weekEnd,
+      teams: teams.map((t) => {
+        const c = byTeam.get(t.id);
+        const dueTotal = c?.dueTotal ?? 0;
+        const dueDone = c?.dueDone ?? 0;
+        return { teamId: t.id, name: t.name, color: t.color ?? null, dueTotal, dueDone, percent: dueTotal === 0 ? null : Math.round((dueDone / dueTotal) * 100) };
+      }),
+    };
+  }
+
   /** スポンサーの「目標」タブ。from〜to の各月の、スポンサー指標の目標値 (全チームの KPI) と実績。既定は今月までの 6 か月。 */
   async sponsorTab(fromQ: string | undefined, toQ: string | undefined): Promise<goal.SponsorTabResponse> {
     const { goalRepo, orgId } = this.deps;

@@ -168,6 +168,23 @@ export class InMemoryTaskRepo implements TaskRepo {
     return [...counts.values()];
   }
 
+  async teamWeekCounts(weekStart: string): Promise<Array<{ teamId: string; dueTotal: number; dueDone: number }>> {
+    const end = new Date(Date.parse(`${weekStart}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+    const live = [...this.rows.values()].filter((r) => r.archivedAt === null);
+    const parents = new Set(live.map((r) => r.parentTaskId));
+    const counts = new Map<string, { teamId: string; dueTotal: number; dueDone: number }>();
+    for (const r of live) {
+      if (!r.teamId || r.status === "cancelled" || !r.dueAt || parents.has(r.id)) continue;
+      const jst = new Date(Date.parse(r.dueAt) + 9 * 3_600_000).toISOString().slice(0, 10);
+      if (jst < weekStart || jst > end) continue;
+      const c = counts.get(r.teamId) ?? { teamId: r.teamId, dueTotal: 0, dueDone: 0 };
+      c.dueTotal += 1;
+      if (r.status === "done") c.dueDone += 1;
+      counts.set(r.teamId, c);
+    }
+    return [...counts.values()];
+  }
+
   async liveChildrenTeams(parentId: string): Promise<Array<common.TeamId | null>> {
     const teams = new Set<common.TeamId | null>();
     for (const r of this.rows.values()) {

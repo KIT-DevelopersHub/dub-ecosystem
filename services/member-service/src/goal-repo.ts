@@ -54,6 +54,8 @@ export interface TeamTaskCounts {
 /** 他サービスの実績。失敗は呼び出し側で「集計できません」にする (0 と区別する)。 */
 export interface GoalMetricSources {
   teamTasks(ctx: RequestContext, month: string): Promise<TeamTaskCounts[]>;
+  /** 期限が週 (weekStart = 月曜の YYYY-MM-DD から7日間) に入るチーム別の件数。 */
+  teamTasksWeek(ctx: RequestContext, weekStart: string): Promise<TeamTaskCounts[]>;
   lpVisitors(ctx: RequestContext, month: string): Promise<number>;
 }
 
@@ -66,6 +68,11 @@ export function createGoalSources(env: Pick<Env, "SVC_TASK" | "SVC_LP_ANALYTICS"
       if (!env.SVC_TASK) throw new Error("SVC_TASK binding is absent");
       const client = createServiceClient(env.SVC_TASK, { service: "task-service", caller: "member-service" });
       return (await client.get<{ teams: TeamTaskCounts[] }>(ctx, `/internal/goal-metrics?month=${month}`, CALL)).teams;
+    },
+    async teamTasksWeek(ctx, weekStart) {
+      if (!env.SVC_TASK) throw new Error("SVC_TASK binding is absent");
+      const client = createServiceClient(env.SVC_TASK, { service: "task-service", caller: "member-service" });
+      return (await client.get<{ teams: TeamTaskCounts[] }>(ctx, `/internal/goal-metrics?week=${weekStart}`, CALL)).teams;
     },
     async lpVisitors(ctx, month) {
       if (!env.SVC_LP_ANALYTICS) throw new Error("SVC_LP_ANALYTICS binding is absent");

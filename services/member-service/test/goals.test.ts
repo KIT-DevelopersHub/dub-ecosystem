@@ -19,7 +19,7 @@ async function setup(sources?: Partial<GoalMetricSources>) {
     makeDeps({
       now: NOW,
       goalRepo,
-      goalSources: { teamTasks: async () => [], lpVisitors: async () => 0, ...sources },
+      goalSources: { teamTasks: async () => [], teamTasksWeek: async () => [], lpVisitors: async () => 0, ...sources },
     }),
   );
   const team = await call(app, "POST", "/members/teams", { body: { key: "dev", name: "開発チーム" } });
@@ -80,6 +80,27 @@ describe("目標管理", () => {
     const { json } = await call(app, "GET", `/members/goals?month=${MONTH}`);
     expect(json.goals[0].kpis[0]).toMatchObject({ status: "empty", percent: null });
     expect(json.goals[0].percent).toBeNull();
+  });
+
+  it("returns this week's progress per team (対象 0 件は percent null)", async () => {
+    let asked = "";
+    const { app, teamId } = await setup({
+      teamTasksWeek: async (_c, w) => ((asked = w), [{ teamId, dueTotal: 8, dueDone: 6 }]),
+    });
+    const other = await call(app, "POST", "/members/teams", { body: { key: "ops", name: "運営チーム" } });
+    const { status, json } = await call(app, "GET", "/members/goals/week"); // NOW = 2026-11-06 (金)
+    expect(status).toBe(200);
+    expect(asked).toBe("2026-11-02");
+    expect(json).toMatchObject({ weekStart: "2026-11-02", weekEnd: "2026-11-08" });
+    expect(json.teams.find((t: { teamId: string }) => t.teamId === teamId)).toMatchObject({ dueTotal: 8, dueDone: 6, percent: 75 });
+    expect(json.teams.find((t: { teamId: string }) => t.teamId === other.json.id)).toMatchObject({ dueTotal: 0, percent: null });
+    expect((await call(app, "GET", "/members/goals/week?date=2026-11-15")).json.weekStart).toBe("2026-11-09");
+    expect((await call(app, "GET", "/members/goals/week?date=x")).status).toBe(400);
+  });
+
+  it("does not show a failed week source as 0%", async () => {
+    const { app } = await setup({ teamTasksWeek: async () => { throw new Error("down"); } });
+    expect((await call(app, "GET", "/members/goals/week")).status).toBeGreaterThanOrEqual(500);
   });
 
   it("does not call a source no KPI needs", async () => {

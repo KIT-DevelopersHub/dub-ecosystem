@@ -408,6 +408,7 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
 
   // 目標管理。認可は表、入力の検証と楽観ロックは goal-service。
   app.get("/members/goals", async (c) => c.json(await goalSvc.list(reqCtx(c), c.req.query("month"))));
+  app.get("/members/goals/week", async (c) => c.json(await goalSvc.weekProgress(reqCtx(c), c.req.query("date"))));
   app.put("/members/goals/:teamId/:month", async (c) => {
     const body = await readJson<goal.PutGoalRequest>(c);
     return c.json(await goalSvc.put(reqCtx(c), c.req.param("teamId"), c.req.param("month"), body));

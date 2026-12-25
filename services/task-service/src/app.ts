@@ -184,6 +184,13 @@ export function buildApp(deps: Deps): Hono<{ Variables: PolicyGateVars }> {
 
   // ---- GET /internal/goal-metrics (目標管理の実績: チーム別の件数) ----
   app.get("/internal/goal-metrics", async (c) => {
+    const week = c.req.query("week");
+    if (week !== undefined) {
+      // 月曜 (JST) の日付 YYYY-MM-DD。月曜でない日付は 400
+      const ok = /^\d{4}-\d{2}-\d{2}$/.test(week) && new Date(`${week}T00:00:00Z`).getUTCDay() === 1;
+      if (!ok) throw errors.validationFailed([{ field: "week", reason: "invalid" }]);
+      return c.json({ teams: await deps.repo.teamWeekCounts(week) });
+    }
     const month = c.req.query("month");
     if (!month || !/^\d{4}-\d{2}$/.test(month)) throw errors.validationFailed([{ field: "month", reason: "invalid" }]);
     return c.json({ teams: await deps.repo.teamMonthCounts(month) });
