@@ -93,10 +93,13 @@ const ROLE_KEYS: Record<string, identity.PermissionKey[]> = {
   "hr-viewer": ["app:hr:view", "hr:read"],
   // 人事 at 編集 (identity/0025 gives role_sys_admin these; others opt in).
   "hr-editor": ["app:hr:view", "app:hr:edit", "hr:read", "hr:write"],
-  // 定例 Meeting at 閲覧 without ミーティング: the calendar key is required too, so nothing opens.
+  // 定例 Meeting at 閲覧 (member 公開後の形・T-1232): calendar:meetings_view は要らない。teirei の一覧だけ。
+  // GET /meetings・attendees (参加者アドレス) は meetings_view のままなので開かない。
   "teirei-viewer-without-meetings": ["app:teirei:view"],
-  // 定例 Meeting at 閲覧 + ミーティング「見る」: the list only.
+  // 定例 Meeting at 閲覧 + ミーティング「見る」: teirei の一覧だけ (app:calendar:view が無いので GET /meetings は開かない)。
   "teirei-viewer": ["app:teirei:view", "calendar:meetings_view"],
+  // 定例 Meeting at 編集 (運営: organizer・maintainer に 0044 で付く): meetings_view なしで書ける。
+  "teirei-editor-without-meetings": ["app:teirei:view", "app:teirei:edit"],
 };
 
 /**
@@ -187,8 +190,9 @@ describe("role x endpoint matrix (frozen)", () => {
     "meetings-editor": [...NONE, ...MEETINGS_READ, ...MEETINGS_WRITE].sort(),
     "hr-viewer": [...NONE, ...ATTENDANCE_READ].sort(),
     "hr-editor": [...NONE, ...ATTENDANCE_READ, ...ATTENDANCE_WRITE].sort(),
-    "teirei-viewer-without-meetings": NONE,
+    "teirei-viewer-without-meetings": [...NONE, ...TEIREI_READ].sort(),
     "teirei-viewer": [...NONE, ...TEIREI_READ].sort(),
+    "teirei-editor-without-meetings": [...NONE, ...TEIREI_READ, ...TEIREI_WRITE].sort(),
   };
 
   it("matches the committed matrix for every role", () => {
