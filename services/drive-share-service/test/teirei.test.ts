@@ -1,6 +1,6 @@
 // 定例 Meeting (src/teirei-service.ts): カレンダーの繰り返しの定例だけを回ごとに一覧し、議事録・資料を
 // Drive に作る (前の回 / テンプレート / 空)・URL で紐付ける・外す・テンプレート設定。mock の Drive と
-// in-memory のミーティングで確かめ、HTTP は app:teirei:* + calendar:meetings_view の門まで。
+// in-memory のミーティングで確かめ、HTTP は app:teirei:* の門まで (calendar:meetings_view は要らない・T-1232)。
 import { describe, expect, it } from "vitest";
 import { teirei } from "@dub/types";
 import type { identity } from "@dub/types";
@@ -55,6 +55,13 @@ describe("TeireiService", () => {
     expect(m.occurrences[0]!.date > m.occurrences[1]!.date).toBe(true);
     expect(m.occurrences.map((o) => o.date)).toContain("2026-11-30");
     expect(m.occurrences.every((o) => o.minutes === null && o.slides === null)).toBe(true);
+  });
+
+  it("never puts invitee addresses of a role-targeted meeting in the list response (T-1232)", async () => {
+    const { svc } = await setup();
+    const json = JSON.stringify(await svc.list());
+    expect(json).not.toContain("dev@example.com");
+    expect(json).not.toContain("usr:dev@example.com");
   });
 
   it("creates from a template inside the folder, shares with the target role, then copies the previous one", async () => {
@@ -114,8 +121,8 @@ describe("HTTP /meetings/teirei", () => {
   }
   const H = { "x-dub-user-id": "usr_admin", "content-type": "application/json" };
 
-  it("serves the list and creates a blank doc behind app:teirei:* + calendar:meetings_view", async () => {
-    const a = await app(["app:teirei:view", "app:teirei:edit", "calendar:meetings_view"]);
+  it("serves the list and creates a blank doc behind app:teirei:* only", async () => {
+    const a = await app(["app:teirei:view", "app:teirei:edit"]);
     const list = await a.request("/meetings/teirei", { headers: H });
     expect(list.status).toBe(200);
     const id = ((await list.json()) as teirei.ListTeireiResponse).items[0]!.id;
@@ -123,11 +130,13 @@ describe("HTTP /meetings/teirei", () => {
     expect(created.status).toBe(201);
   });
 
-  it("is read-only at 閲覧 and closed without the calendar key", async () => {
-    const viewer = await app(["app:teirei:view", "calendar:meetings_view"]);
+  it("is read-only at 閲覧 and closed without the teirei key (meetings_view alone does not open it)", async () => {
+    const viewer = await app(["app:teirei:view"]);
     expect((await viewer.request("/meetings/teirei", { headers: H })).status).toBe(200);
     expect((await viewer.request("/meetings/teirei/x/docs/2026-11-30/minutes", { method: "POST", headers: H, body: "{}" })).status).toBe(403);
-    const noCal = await app(["app:teirei:view", "app:teirei:edit"]);
-    expect((await noCal.request("/meetings/teirei", { headers: H })).status).toBe(403);
+    const calOnly = await app(["calendar:meetings_view"]);
+    expect((await calOnly.request("/meetings/teirei", { headers: H })).status).toBe(403);
+    // 参加者の一覧は meetings_view のまま (teirei:view だけでは見えない)。
+    expect((await viewer.request("/meetings/x/attendees", { headers: H })).status).toBe(403);
   });
 });
