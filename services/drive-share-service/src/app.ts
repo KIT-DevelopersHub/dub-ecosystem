@@ -209,7 +209,11 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     if (!deps.teirei) throw errors.upstreamUnavailable("teirei");
     return deps.teirei();
   };
-  app.get("/meetings/teirei", async (c) => c.json(await teireiSvc().list()));
+  app.get("/meetings/teirei", async (c) => {
+    const userId = c.get("userId");
+    const held = await deps.authz(userId, common.DUB_DEFAULT_ORG_ID, ["app:teirei:edit"]);
+    return c.json(await teireiSvc().list({ userId, editor: held.includes("app:teirei:edit") }));
+  });
   app.put("/meetings/teirei/:meetingId/settings", async (c) =>
     c.json(await teireiSvc().updateSettings(c.req.param("meetingId"), await parseBody<unknown>(c), c.get("userId"))),
   );
