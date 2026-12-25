@@ -1,7 +1,7 @@
 // In-memory EventRepo: backs unit tests and local `--test` runs. Same keyset
 // semantics as the D1 repo so pagination tests are representative.
 import type { common, event } from "@dub/types";
-import type { EventRepo, EventRow, ActionRow, EventDetailsRow, EventSectionLayoutRow, EventPageLayoutRow, EventAppsRow, Keyset } from "./types";
+import type { EventRepo, EventRow, ActionRow, AdrRow, AdrStatus, AdrRevisionRow, AdrDecisionRow, EventDetailsRow, EventSectionLayoutRow, EventPageLayoutRow, EventAppsRow, Keyset } from "./types";
 
 function afterKeysetById(id: string) {
   return (row: { id: string }) => row.id > id;
@@ -14,6 +14,9 @@ export class InMemoryEventRepo implements EventRepo {
   private sectionLayouts = new Map<common.EventId, EventSectionLayoutRow>();
   private pageLayouts = new Map<common.EventId, EventPageLayoutRow>();
   private apps = new Map<common.EventId, EventAppsRow>();
+  private adrs = new Map<string, AdrRow>();
+  private adrRevisions: AdrRevisionRow[] = [];
+  private adrDecisions: AdrDecisionRow[] = [];
 
   // test/seed helper — bypasses service invariants (e.g. cross-org rows).
   seedEvent(row: EventRow): void {
@@ -146,6 +149,46 @@ export class InMemoryEventRepo implements EventRepo {
     if (curVersion !== expectedVersion) return false;
     this.pageLayouts.set(next.eventId, clonePageLayout(next));
     return true;
+  }
+
+  async createAdr(row: Omit<AdrRow, "seq">): Promise<AdrRow> {
+    let max = 0;
+    for (const a of this.adrs.values()) if (a.eventId === row.eventId && a.seq > max) max = a.seq;
+    const full: AdrRow = { ...row, seq: max + 1 };
+    this.adrs.set(full.id, { ...full });
+    return { ...full };
+  }
+  async getAdr(id: string): Promise<AdrRow | null> {
+    const r = this.adrs.get(id);
+    return r ? { ...r } : null;
+  }
+  async listAdrs(q: { eventId: common.EventId; status?: AdrStatus }): Promise<AdrRow[]> {
+    return [...this.adrs.values()]
+      .filter((a) => a.eventId === q.eventId && (!q.status || a.status === q.status))
+      .sort((a, b) => a.seq - b.seq)
+      .map((a) => ({ ...a }));
+  }
+  async updateAdr(next: AdrRow, expectedVersion: number): Promise<boolean> {
+    const cur = this.adrs.get(next.id);
+    if (!cur || cur.version !== expectedVersion) return false;
+    this.adrs.set(next.id, { ...next });
+    return true;
+  }
+  async addAdrRevision(row: AdrRevisionRow): Promise<void> {
+    this.adrRevisions.push({ ...row, snapshot: JSON.parse(JSON.stringify(row.snapshot)) as Record<string, unknown> });
+  }
+  async addAdrDecision(row: AdrDecisionRow): Promise<void> {
+    this.adrDecisions.push({ ...row });
+  }
+  async listAdrDecisions(adrId: string): Promise<AdrDecisionRow[]> {
+    return this.adrDecisions.filter((d) => d.adrId === adrId).sort((a, b) => cmpStr(a.decidedAt, b.decidedAt)).map((d) => ({ ...d }));
+  }
+  async nextAdrRev(adrId: string): Promise<number> {
+    return this.adrRevisions.filter((r) => r.adrId === adrId).length + 1;
+  }
+  // test helper
+  adrRevisionsOf(adrId: string): AdrRevisionRow[] {
+    return this.adrRevisions.filter((r) => r.adrId === adrId);
   }
 
   async getEventApps(eventId: common.EventId): Promise<EventAppsRow | null> {

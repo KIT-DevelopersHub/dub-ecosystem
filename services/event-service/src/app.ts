@@ -23,6 +23,10 @@ import type {
   SaveEventDetailsRequest,
   SaveEventSectionLayoutRequest,
   SaveEventPageLayoutRequest,
+  CreateAdrRequest,
+  UpdateAdrRequest,
+  SubmitAdrRequest,
+  DecideAdrRequest,
 } from "./types";
 import { POLICY_TABLE } from "./policy-table";
 import { EventService, type ReqCtx } from "./service";
@@ -241,6 +245,34 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   app.delete("/actions/:id", async (c) => {
     await svc.archiveAction(reqCtx(c), c.req.param("id"));
     return c.body(null, 204);
+  });
+
+  // ---- イベント ADR（運営の決定記録・T-1240）。すべて /events/:id/adrs 配下（gateway の /events/* に乗る） ----
+  app.get("/events/:id/adrs", async (c) => {
+    return c.json(await svc.listAdrs(reqCtx(c), c.req.param("id"), c.req.query("status")));
+  });
+  app.post("/events/:id/adrs", async (c) => {
+    const body = await readJson<CreateAdrRequest>(c);
+    return c.json(await svc.createAdr(reqCtx(c), c.req.param("id"), body), 201);
+  });
+  app.get("/events/:id/adrs/:adrId", async (c) => {
+    return c.json(await svc.getAdr(reqCtx(c), c.req.param("adrId"), c.req.param("id")));
+  });
+  app.patch("/events/:id/adrs/:adrId", async (c) => {
+    const body = await readJson<UpdateAdrRequest>(c);
+    return c.json(await svc.updateAdr(reqCtx(c), c.req.param("adrId"), body, c.req.param("id")));
+  });
+  app.post("/events/:id/adrs/:adrId/submit", async (c) => {
+    const body = await readJson<SubmitAdrRequest>(c);
+    return c.json(await svc.submitAdr(reqCtx(c), c.req.param("adrId"), body, c.req.param("id")));
+  });
+  app.post("/events/:id/adrs/:adrId/approve", async (c) => {
+    const body = await readJson<DecideAdrRequest>(c);
+    return c.json(await svc.approveAdr(reqCtx(c), c.req.param("adrId"), body, c.req.param("id")));
+  });
+  app.post("/events/:id/adrs/:adrId/return", async (c) => {
+    const body = await readJson<DecideAdrRequest>(c);
+    return c.json(await svc.returnAdr(reqCtx(c), c.req.param("adrId"), body, c.req.param("id")));
   });
 
   return app;

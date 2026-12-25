@@ -154,3 +154,52 @@ CREATE TABLE IF NOT EXISTS event_event_apps (
 );
 `.trim(),
 };
+
+// Additive follow-up migration (T-1240 / N-18): イベント ADR（運営の決定記録）。Lockstep with
+// infra/d1/migrations/event/0008_event_adr.sql.
+export const EVENT_ADR_SCHEMA_MIGRATION: Migration = {
+  namespace: "event",
+  id: "0008_event_adr",
+  up: `
+CREATE TABLE IF NOT EXISTS event_adrs (
+  id            TEXT PRIMARY KEY,
+  event_id      TEXT NOT NULL REFERENCES event_events(id),
+  seq           INTEGER NOT NULL,
+  original_no   TEXT,
+  title         TEXT NOT NULL,
+  status        TEXT NOT NULL,
+  decision      TEXT NOT NULL,
+  reason        TEXT NOT NULL,
+  body          TEXT NOT NULL,
+  author_id     TEXT NOT NULL,
+  approver_id   TEXT,
+  supersedes_id TEXT,
+  submitted_at  TEXT,
+  decided_at    TEXT,
+  decided_by    TEXT,
+  version       INTEGER NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_event_adrs_event_seq ON event_adrs(event_id, seq);
+CREATE INDEX IF NOT EXISTS idx_event_adrs_event_status ON event_adrs(event_id, status);
+CREATE TABLE IF NOT EXISTS event_adr_revisions (
+  adr_id     TEXT NOT NULL REFERENCES event_adrs(id),
+  rev        INTEGER NOT NULL,
+  kind       TEXT NOT NULL,
+  snapshot   TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (adr_id, rev)
+);
+CREATE TABLE IF NOT EXISTS event_adr_decisions (
+  id         TEXT PRIMARY KEY,
+  adr_id     TEXT NOT NULL REFERENCES event_adrs(id),
+  outcome    TEXT NOT NULL,
+  reason     TEXT,
+  decided_by TEXT NOT NULL,
+  decided_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_event_adr_decisions_adr ON event_adr_decisions(adr_id, decided_at);
+`.trim(),
+};

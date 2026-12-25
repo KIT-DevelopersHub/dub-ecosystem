@@ -222,6 +222,15 @@ export const EVENT: AreaSpec = {
   pending: [
     { service: S, route: "GET /events/:id/apps" },
     { service: S, route: "PUT /events/:id/apps" },
+    // イベント ADR（運営の決定記録・T-1240）。確定は人（指名された承認者）の判断なので、Commander から
+    // 操作させるかは画面が出来てから決める。
+    { service: S, route: "GET /events/:id/adrs" },
+    { service: S, route: "POST /events/:id/adrs" },
+    { service: S, route: "GET /events/:id/adrs/:adrId" },
+    { service: S, route: "PATCH /events/:id/adrs/:adrId" },
+    { service: S, route: "POST /events/:id/adrs/:adrId/submit" },
+    { service: S, route: "POST /events/:id/adrs/:adrId/approve" },
+    { service: S, route: "POST /events/:id/adrs/:adrId/return" },
   ],
   ownerOpenedIrreversible: {
     "events.create": "オーナーが依頼表で「イベントの作成」を名指しで開放。作ったイベントはカタログから消せないが、中身は events.update で直せ、不要ならオーナーが Dub の画面でアーカイブできる",

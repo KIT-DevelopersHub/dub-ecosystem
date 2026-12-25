@@ -370,6 +370,28 @@ unknown person / team ⇒ `404`.
 
 ---
 
+### 3.13 イベント ADR — `/api/v1/events/:id/adrs`（T-1240 / N-18）
+
+運営の決定記録（ADR-3xxx）。作成 → 提出 → 確定。型は event-service 内（`AdrResponse` など）。
+保存先: `event_adrs` / `event_adr_revisions` / `event_adr_decisions`（migration 0008・足すだけ）。
+欄: 題・決めたこと・理由・本文（Markdown）・元の番号（Drive の ADR-3001 など）・作成者・承認者・日付。
+番号 `seq` はイベントごとの連番（1 から）。状態は `draft` → `submitted` → `decided`（差し戻しは `draft` に戻る）。
+
+| Route | 権限（POLICY_TABLE） | 追加の確認（service） |
+|---|---|---|
+| `GET /events/:id/adrs?status=` | `event:read` | 下書き・提出済みは 作成者／承認者／`event:write` の人にだけ見える |
+| `POST /events/:id/adrs` | `event:write` | アーカイブ済みイベントには作れない。`supersedesId` は同じイベントの確定済み ADR だけ |
+| `GET /events/:id/adrs/:adrId` | `event:read` | 同上（見えなければ 404）。`decisions`（確定・差し戻しの記録）付き |
+| `PATCH /events/:id/adrs/:adrId` | `event:write` | 下書きだけ。作成者か `event:admin`。`version` 必須 |
+| `POST .../submit` | `event:write` | 下書きだけ。作成者か `event:admin`。決めたこと・理由・承認者が必須。本文の写しを残す |
+| `POST .../approve` | `event:admin` | 提出済みだけ。指名された承認者本人か管理者（`identity:admin`）。確定後は本文を変えない |
+| `POST .../return` | `event:admin` | 提出済みだけ。同上。`reason` 必須。下書きに戻る |
+
+- 新しい権限キーは足していない（確定できる人の絞り込みは「承認者の指名」で行う）。
+- 確定後の変更は新しい ADR（`supersedesId`）で行い、古い ADR は残す。
+- 状態違いは `EVENT_ADR_INVALID_STATE`（409）。版違いは `EVENT_VERSION_CONFLICT`（409）。
+- 通知・イベント画面への表示は後続 PR。この PR では fan-out イベントを出さない。
+
 ## 4. Phase state machine
 
 `EventPhase` is a **closed enum** (`event.EventPhase`); changing it is a contract change.
@@ -437,6 +459,7 @@ Everything else falls back to the common codes in `_conventions.md` §3.1.
 | `EVENT_INVALID_PHASE_TRANSITION` | 400 | false | `phase` update not allowed from the current phase (incl. any transition out of `closed`). | `{ from, to }` |
 | `EVENT_VERSION_CONFLICT` | 409 | false | Optimistic-lock mismatch: the sent `version` is stale (event or action). Client should re-read and retry. | — |
 | `EVENT_ARCHIVED_IMMUTABLE` | 409 | false | Write attempted against an archived event/action (update/archive-child/patch). | — |
+| `EVENT_ADR_INVALID_STATE` | 409 | false | ADR の状態に合わない操作（提出済みを直す・下書きを確定する・確定済みを再確定する）。 | `{ status }` |
 
 Common codes this service also returns: `VALIDATION_FAILED` (400), `UNAUTHENTICATED` (401),
 `FORBIDDEN` (403), `NOT_FOUND` (404). All share the standard error envelope
@@ -505,6 +528,7 @@ Every write also records an audit entry to the audit queue (`auditLog.AuditRecor
 | create action | `event.action.created` | `action` |
 | update action | `event.action.updated` | `action` |
 | archive action | `event.action.archived` | `action` |
+| ADR create / update / submit / approve / return | `event.adr.created` / `updated` / `submitted` / `approved` / `returned` | `adr` |
 
 `actorId` is the caller's `x-dub-user-id`; `requestId` is propagated from
 `x-dub-request-id`; `occurredAt` is server ISO time.

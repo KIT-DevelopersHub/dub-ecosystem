@@ -105,6 +105,7 @@ export function createWorld(): World {
     now: nowIso,
     newEventId: () => newId("event"),
     newActionId: () => newId("action"),
+    newAdrId: () => newId("adr"),
   };
   const eventApp = createEventApp(eventDeps);
 

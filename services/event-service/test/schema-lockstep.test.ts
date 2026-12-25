@@ -13,6 +13,7 @@ import {
   EVENT_VENUE_CAPACITY_SCHEMA_MIGRATION,
   EVENT_AI_DIGEST_SCHEMA_MIGRATION,
   EVENT_ENABLED_APPS_SCHEMA_MIGRATION,
+  EVENT_ADR_SCHEMA_MIGRATION,
 } from "../src/schema";
 
 // From services/event-service/ up to the repo root, then into infra.
@@ -79,5 +80,10 @@ describe("schema.ts <-> physical migration lockstep", () => {
   it("enabled-apps schema const equals infra/d1/migrations/event/0007_event_enabled_apps.sql", () => {
     const physical = readFileSync(new URL("../../../infra/d1/migrations/event/0007_event_enabled_apps.sql", import.meta.url), "utf8");
     expect(normalizeDdl(EVENT_ENABLED_APPS_SCHEMA_MIGRATION.up)).toBe(normalizeDdl(physical));
+  });
+
+  it("event-adr schema const equals infra/d1/migrations/event/0008_event_adr.sql", () => {
+    const physical = readFileSync(new URL("../../../infra/d1/migrations/event/0008_event_adr.sql", import.meta.url), "utf8");
+    expect(normalizeDdl(EVENT_ADR_SCHEMA_MIGRATION.up)).toBe(normalizeDdl(physical));
   });
 });

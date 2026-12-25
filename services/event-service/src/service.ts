@@ -24,6 +24,14 @@ import type {
   SaveEventPageLayoutRequest,
   EventAppsRow,
   Keyset,
+  AdrRow,
+  AdrResponse,
+  AdrStatus,
+  CreateAdrRequest,
+  UpdateAdrRequest,
+  SubmitAdrRequest,
+  DecideAdrRequest,
+  ListAdrsResponse,
 } from "./types";
 import { ProviderOfflineError } from "./digest/types";
 import { redactPii, safeText } from "./digest/pii";
@@ -91,6 +99,30 @@ function capacityOrThrow(v: unknown): number | null {
   const r = normalizeCapacity(v);
   if (r === "invalid") throw errors.validationFailed([{ field: "capacity", reason: "invalid" }]);
   return r;
+}
+
+const ADR_TITLE_MAX = 200;
+const ADR_TEXT_MAX = 20_000;
+const ADR_STATUSES: readonly AdrStatus[] = ["draft", "submitted", "decided"];
+const errAdrState = (id: string, status: AdrStatus, want: string): DubError =>
+  new DubError("EVENT_ADR_INVALID_STATE", `ADR ${id} is ${status}; ${want}`, { status: 409, details: { status } });
+
+function adrText(value: unknown, field: string, max: number, required = false): string {
+  if (value === undefined || value === null) {
+    if (required) throw errors.validationFailed([{ field, reason: "required" }]);
+    return "";
+  }
+  if (typeof value !== "string") throw errors.validationFailed([{ field, reason: "invalid" }]);
+  if (required && value.trim().length === 0) throw errors.validationFailed([{ field, reason: "required" }]);
+  if (value.length > max) throw errors.validationFailed([{ field, reason: "too_long" }]);
+  return value;
+}
+function adrOriginalNo(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  return adrText(value, "originalNo", 100);
+}
+function toAdrResponse(r: AdrRow): AdrResponse {
+  return { ...r };
 }
 
 function nonEmptyString(value: unknown, field: string): string {
@@ -717,6 +749,196 @@ export class EventService {
       { requestId: ctx.requestId, actorId: ctx.userId },
     );
     await this.auditWrite(ctx, "event.action.archived", "action", id, { eventId: action.eventId });
+  }
+
+  // ---- イベント ADR（運営の決定記録・T-1240）----
+  // 権限は POLICY_TABLE（読む=event:read／作る・直す・提出=event:write／確定・差し戻し=event:admin）。
+  // ここで足すのは「この ADR に対して」の確認だけ：作成者か event:admin が直す・提出する。
+  // 確定・差し戻しは指名された承認者本人（または管理者 identity:admin）。下書き・提出済みは
+  // 作成者・承認者・event:write を持つ人にだけ見せる（確定したものは event:read で全員）。
+  private async adrHas(userId: common.UserId, permission: "event:write" | "event:admin" | "identity:admin", eventId?: common.EventId): Promise<boolean> {
+    return this.deps.scopedAuthz.hasPermission(userId, this.deps.orgId, {
+      permission,
+      ...(eventId && permission !== "identity:admin" ? { resourceType: "event", resourceId: eventId } : {}),
+    });
+  }
+
+  private async loadAdr(id: string, eventId?: common.EventId): Promise<{ adr: AdrRow; event: EventRow }> {
+    const adr = await this.deps.repo.getAdr(id);
+    // URL の event に属さない ADR は存在しないものとして扱う。
+    if (!adr || (eventId !== undefined && adr.eventId !== eventId)) throw errors.notFound("adr", id);
+    const ev = await this.loadEvent(adr.eventId);
+    return { adr, event: ev };
+  }
+
+  private async canSeeAdr(userId: common.UserId, adr: AdrRow): Promise<boolean> {
+    if (adr.status === "decided") return true;
+    if (adr.authorId === userId || adr.approverId === userId) return true;
+    return this.adrHas(userId, "event:write", adr.eventId);
+  }
+
+  async createAdr(ctx: ReqCtx, eventId: common.EventId, body: CreateAdrRequest): Promise<AdrResponse> {
+    const ev = await this.loadEvent(eventId);
+    if (ev.archivedAt) throw errArchivedImmutable(eventId);
+    const title = adrText(body.title, "title", ADR_TITLE_MAX, true);
+    let supersedesId: string | null = null;
+    if (body.supersedesId) {
+      const prev = await this.deps.repo.getAdr(body.supersedesId);
+      if (!prev || prev.eventId !== eventId || prev.status !== "decided") {
+        throw errors.validationFailed([{ field: "supersedesId", reason: "must_be_decided_adr_of_this_event" }]);
+      }
+      supersedesId = prev.id;
+    }
+    const now = this.deps.now();
+    const created = await this.deps.repo.createAdr({
+      id: this.deps.newAdrId(),
+      eventId,
+      originalNo: adrOriginalNo(body.originalNo),
+      title,
+      status: "draft",
+      decision: adrText(body.decision, "decision", ADR_TEXT_MAX),
+      reason: adrText(body.reason, "reason", ADR_TEXT_MAX),
+      body: adrText(body.body, "body", ADR_TEXT_MAX),
+      authorId: ctx.userId,
+      approverId: null,
+      supersedesId,
+      submittedAt: null,
+      decidedAt: null,
+      decidedBy: null,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await this.auditWrite(ctx, "event.adr.created", "adr", created.id, { eventId, seq: created.seq });
+    return toAdrResponse(created);
+  }
+
+  async listAdrs(ctx: ReqCtx, eventId: common.EventId, status?: string): Promise<ListAdrsResponse> {
+    await this.loadEvent(eventId);
+    if (status !== undefined && !ADR_STATUSES.includes(status as AdrStatus)) {
+      throw errors.validationFailed([{ field: "status", reason: "invalid" }]);
+    }
+    const rows = await this.deps.repo.listAdrs({ eventId, ...(status ? { status: status as AdrStatus } : {}) });
+    const writer = rows.some((r) => r.status !== "decided") ? await this.adrHas(ctx.userId, "event:write", eventId) : false;
+    const items = rows.filter((r) => r.status === "decided" || writer || r.authorId === ctx.userId || r.approverId === ctx.userId);
+    return { items: items.map(toAdrResponse) };
+  }
+
+  async getAdr(ctx: ReqCtx, id: string, eventId?: common.EventId): Promise<AdrResponse> {
+    const { adr } = await this.loadAdr(id, eventId);
+    if (!(await this.canSeeAdr(ctx.userId, adr))) throw errors.notFound("adr", id); // 存在を隠す
+    return { ...toAdrResponse(adr), decisions: await this.deps.repo.listAdrDecisions(id) };
+  }
+
+  /** 作成者か event:admin だけが、下書きを直す・提出する。 */
+  private async assertAdrEditor(ctx: ReqCtx, adr: AdrRow): Promise<void> {
+    if (adr.authorId === ctx.userId) return;
+    if (await this.adrHas(ctx.userId, "event:admin", adr.eventId)) return;
+    throw errors.forbidden("Only the author or an event admin can change this ADR");
+  }
+
+  async updateAdr(ctx: ReqCtx, id: string, body: UpdateAdrRequest, eventId?: common.EventId): Promise<AdrResponse> {
+    const { adr, event: ev } = await this.loadAdr(id, eventId);
+    if (ev.archivedAt) throw errArchivedImmutable(ev.id);
+    await this.assertAdrEditor(ctx, adr);
+    if (adr.status !== "draft") throw errAdrState(id, adr.status, "only a draft can be edited");
+    if (typeof body.version !== "number") throw errors.validationFailed([{ field: "version", reason: "required" }]);
+    const next: AdrRow = {
+      ...adr,
+      ...(body.title !== undefined ? { title: adrText(body.title, "title", ADR_TITLE_MAX, true) } : {}),
+      ...(body.decision !== undefined ? { decision: adrText(body.decision, "decision", ADR_TEXT_MAX) } : {}),
+      ...(body.reason !== undefined ? { reason: adrText(body.reason, "reason", ADR_TEXT_MAX) } : {}),
+      ...(body.body !== undefined ? { body: adrText(body.body, "body", ADR_TEXT_MAX) } : {}),
+      ...(body.originalNo !== undefined ? { originalNo: adrOriginalNo(body.originalNo) } : {}),
+      version: body.version + 1,
+      updatedAt: this.deps.now(),
+    };
+    if (!(await this.deps.repo.updateAdr(next, body.version))) throw errVersionConflict(id);
+    await this.auditWrite(ctx, "event.adr.updated", "adr", id, { eventId: adr.eventId });
+    return toAdrResponse(next);
+  }
+
+  async submitAdr(ctx: ReqCtx, id: string, body: SubmitAdrRequest, eventId?: common.EventId): Promise<AdrResponse> {
+    const { adr, event: ev } = await this.loadAdr(id, eventId);
+    if (ev.archivedAt) throw errArchivedImmutable(ev.id);
+    await this.assertAdrEditor(ctx, adr);
+    if (adr.status !== "draft") throw errAdrState(id, adr.status, "only a draft can be submitted");
+    if (typeof body.version !== "number") throw errors.validationFailed([{ field: "version", reason: "required" }]);
+    const approverId = body.approverId ?? adr.approverId;
+    if (!approverId || typeof approverId !== "string") throw errors.validationFailed([{ field: "approverId", reason: "required" }]);
+    if (adr.decision.trim().length === 0) throw errors.validationFailed([{ field: "decision", reason: "required_to_submit" }]);
+    if (adr.reason.trim().length === 0) throw errors.validationFailed([{ field: "reason", reason: "required_to_submit" }]);
+    const now = this.deps.now();
+    const next: AdrRow = { ...adr, status: "submitted", approverId, submittedAt: now, version: body.version + 1, updatedAt: now };
+    if (!(await this.deps.repo.updateAdr(next, body.version))) throw errVersionConflict(id);
+    await this.deps.repo.addAdrRevision({
+      adrId: id,
+      rev: await this.deps.repo.nextAdrRev(id),
+      kind: "submit",
+      snapshot: { title: next.title, decision: next.decision, reason: next.reason, body: next.body, originalNo: next.originalNo, approverId },
+      createdBy: ctx.userId,
+      createdAt: now,
+    });
+    await this.auditWrite(ctx, "event.adr.submitted", "adr", id, { eventId: adr.eventId, approverId });
+    return toAdrResponse(next);
+  }
+
+  /** 確定・差し戻しできるのは、指名された承認者本人か管理者（identity:admin）。 */
+  private async assertAdrApprover(ctx: ReqCtx, adr: AdrRow): Promise<void> {
+    if (adr.approverId === ctx.userId) return;
+    if (await this.adrHas(ctx.userId, "identity:admin")) return;
+    throw errors.forbidden("Only the designated approver (or an admin) can decide this ADR");
+  }
+
+  async approveAdr(ctx: ReqCtx, id: string, body: DecideAdrRequest, eventId?: common.EventId): Promise<AdrResponse> {
+    const { adr, event: ev } = await this.loadAdr(id, eventId);
+    if (ev.archivedAt) throw errArchivedImmutable(ev.id);
+    await this.assertAdrApprover(ctx, adr);
+    if (adr.status !== "submitted") throw errAdrState(id, adr.status, "only a submitted ADR can be approved");
+    if (typeof body.version !== "number") throw errors.validationFailed([{ field: "version", reason: "required" }]);
+    const now = this.deps.now();
+    const next: AdrRow = { ...adr, status: "decided", decidedAt: now, decidedBy: ctx.userId, version: body.version + 1, updatedAt: now };
+    if (!(await this.deps.repo.updateAdr(next, body.version))) throw errVersionConflict(id);
+    await this.deps.repo.addAdrRevision({
+      adrId: id,
+      rev: await this.deps.repo.nextAdrRev(id),
+      kind: "decide",
+      snapshot: { title: next.title, decision: next.decision, reason: next.reason, body: next.body, originalNo: next.originalNo, approverId: next.approverId },
+      createdBy: ctx.userId,
+      createdAt: now,
+    });
+    await this.deps.repo.addAdrDecision({
+      id: `${id}:${now}:approved`,
+      adrId: id,
+      outcome: "approved",
+      reason: body.reason ? adrText(body.reason, "reason", ADR_TEXT_MAX) : null,
+      decidedBy: ctx.userId,
+      decidedAt: now,
+    });
+    await this.auditWrite(ctx, "event.adr.approved", "adr", id, { eventId: adr.eventId });
+    return toAdrResponse(next);
+  }
+
+  async returnAdr(ctx: ReqCtx, id: string, body: DecideAdrRequest, eventId?: common.EventId): Promise<AdrResponse> {
+    const { adr, event: ev } = await this.loadAdr(id, eventId);
+    if (ev.archivedAt) throw errArchivedImmutable(ev.id);
+    await this.assertAdrApprover(ctx, adr);
+    if (adr.status !== "submitted") throw errAdrState(id, adr.status, "only a submitted ADR can be returned");
+    if (typeof body.version !== "number") throw errors.validationFailed([{ field: "version", reason: "required" }]);
+    const reason = adrText(body.reason, "reason", ADR_TEXT_MAX, true);
+    const now = this.deps.now();
+    const next: AdrRow = { ...adr, status: "draft", submittedAt: null, version: body.version + 1, updatedAt: now };
+    if (!(await this.deps.repo.updateAdr(next, body.version))) throw errVersionConflict(id);
+    await this.deps.repo.addAdrDecision({
+      id: `${id}:${now}:returned`,
+      adrId: id,
+      outcome: "returned",
+      reason,
+      decidedBy: ctx.userId,
+      decidedAt: now,
+    });
+    await this.auditWrite(ctx, "event.adr.returned", "adr", id, { eventId: adr.eventId });
+    return toAdrResponse(next);
   }
 }
 
