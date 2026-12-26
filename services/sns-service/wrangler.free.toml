@@ -9,7 +9,7 @@
 # Secrets are set out-of-band via `wrangler secret put` and persist across deploys; never commit them:
 #   SNS_MEDIA_SIGNING_SECRET / META_IG_USER_ID / META_IG_TOKEN
 # Precondition (manual, this script never migrates): infra/d1/migrations/sns/0001_init.sql on dub-core
-# and infra/d1/migrations/identity/0044_sns_app_perms.sql.
+# and infra/d1/migrations/identity/0046_sns_app_perms.sql.
 name = "dub-sns-service"
 main = "src/index.ts"
 compatibility_date = "2026-08-01"
