@@ -1,0 +1,122 @@
+.page {
+  max-width: 960px;
+}
+
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: var(--dub-space-6);
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .composer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-3);
+}
+
+.label {
+  font-weight: 600;
+}
+
+.rules {
+  margin: 0;
+  padding-left: var(--dub-space-5);
+  color: var(--dub-color-text-muted);
+  font-size: var(--dub-font-size-sm);
+}
+
+.previewCol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-3);
+}
+
+.preview {
+  aspect-ratio: 9 / 16;
+  width: 100%;
+  border: 1px dashed var(--dub-color-border-default, #c8ccd0);
+  border-radius: var(--dub-radius-md);
+  background: var(--dub-color-surface-sunken, #f4f5f6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.previewImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.previewEmpty {
+  color: var(--dub-color-text-muted);
+  font-size: var(--dub-font-size-sm);
+}
+
+.note {
+  margin: 0;
+  color: var(--dub-color-text-muted);
+  font-size: var(--dub-font-size-sm);
+}
+
+.warning {
+  margin: 0;
+  padding: var(--dub-space-3) var(--dub-space-4);
+  border: 1px solid var(--dub-color-warning-500);
+  border-radius: var(--dub-radius-md);
+  background: var(--dub-color-warning-50);
+  color: var(--dub-color-warning-800);
+  font-size: var(--dub-font-size-sm);
+}
+
+.error {
+  margin: 0;
+  color: var(--dub-color-danger-600);
+  font-size: var(--dub-font-size-sm);
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-2);
+  padding: var(--dub-space-3);
+  border: 1px solid var(--dub-color-danger-200);
+  border-radius: var(--dub-radius-md);
+}
+
+.confirm p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.h2 {
+  margin: 0;
+  font-size: var(--dub-font-size-lg);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--dub-font-size-sm);
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: var(--dub-space-2) var(--dub-space-3);
+  border-bottom: 1px solid var(--dub-color-border-default, #e2e4e7);
+  vertical-align: top;
+}
+
+.failReason {
+  display: block;
+  color: var(--dub-color-danger-600);
+}

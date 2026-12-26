@@ -165,6 +165,11 @@ deploy lp-tickets      services/lp-tickets/wrangler.free.toml
 # infra/d1/migrations/lp/0001_init.sql to dub-core BEFORE the first deploy, else every LP
 # pageview beacon 5xx's at the gateway and the LP管理 screens error.
 deploy lp-analytics    services/lp-analytics/wrangler.free.toml
+# sns-service (SNS投稿・インスタのストーリー) binds SVC_IDENTITY (step 1) and is bound by api-gateway
+# (SVC_SNS, step 4) — so it lands before the gateway. 本番は live のまま・Meta の鍵なし＝送る API は
+# 409 meta_not_configured で止まる（何も外へ出ない）。PRECONDITION (manual): infra/d1/migrations/sns/0001_init.sql
+# と identity/0046_sns_app_perms.sql を dub-core に当てる。
+deploy sns-service     services/sns-service/wrangler.free.toml
 
 # --- 4. api-gateway (binds all 19 upstreams — deploy only after they exist) ---
 deploy api-gateway services/api-gateway/wrangler.free.toml

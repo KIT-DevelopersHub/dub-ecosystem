@@ -23,6 +23,7 @@ export const NAMESPACES = [
   "driveshare", // drive-share-service (role-based Google Drive grants + fan-out ledger)
   "commander", // commander (feature phase state machine: demo→staging→prod ledger)
   "lp", // lp-analytics (LP管理: 流入URL + LP 訪問ログ)
+  "sns", // sns-service (SNS投稿: インスタのストーリーの送信記録)
 ] as const;
 
 export type Namespace = (typeof NAMESPACES)[number];

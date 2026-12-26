@@ -76,6 +76,7 @@ const APP_TILES: AppTile[] = [
   { id: "accounting", label: "会計", desc: "領収書の発行者情報（所在地・登録番号）", icon: "file", path: "/accounting" },
   { id: "slackbot", label: "Slack bot", desc: "Slack への告知・定型メッセージを送る", icon: "megaphone", path: "/slack-bot" },
   { id: "teirei", label: "定例 Meeting", desc: "カレンダーの定例ごとに Drive の議事録・資料をまとめる", icon: "users", path: "/teirei" },
+  { id: "sns", label: "SNS投稿", desc: "インスタのストーリーを Dub から送る", icon: "megaphone", path: "/sns" },
 ];
 
 /** One clickable app tile. Renders as an anchor (real href for accessibility /

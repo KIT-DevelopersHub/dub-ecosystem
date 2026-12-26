@@ -108,6 +108,10 @@ service = "lp-analytics"
 binding = "SVC_LP_TICKETS"
 service = "lp-tickets"
 
+[[services]]
+binding = "SVC_SNS"
+service = "sns-service"
+
 # ---- Queue producer (the single publish exception: public.inquiry.received) ----
 [[queues.producers]]
 binding = "EVT_NOTIFICATION"

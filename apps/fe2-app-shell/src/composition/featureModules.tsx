@@ -44,6 +44,7 @@ import { goalsRoutes, goalsNav, GoalsProvider } from "../features/goals/index.ts
 import { accountingRoutes, accountingNav, AccountingProvider } from "../features/accounting/index.tsx";
 import { slackBotRoutes, slackBotNav, SlackBotProvider } from "../features/slackbot/index.tsx";
 import { teireiRoutes, teireiNav, TeireiProvider } from "../features/teirei/index.tsx";
+import { snsRoutes, snsNav, SnsProvider } from "../features/sns/index.tsx";
 import { LpProvider } from "../features/lp/LpProvider.tsx";
 import { commanderRoutes, commanderNav } from "../features/commander/index.tsx";
 import { CommanderProvider } from "../features/commander/CommanderProvider.tsx";
@@ -465,6 +466,16 @@ function adaptTeirei(api: ApiClient): FeatureModule {
   return { id: "teirei", routes, nav };
 }
 
+// ── sns (FE2-local feature) ───────────────────────────────────────────────────
+// SNS投稿: インスタのストーリーを Dub から出す。sns-service /sns/instagram/* を読む/書くので SnsProvider で包む。
+// nav は定例 Meeting の隣 (order 55)。未公開 (PUBLISHED_APPS 外) なので admin 以外はグレー。
+function adaptSns(api: ApiClient): FeatureModule {
+  const wrap = providerWrapper(SnsProvider, api);
+  const routes = (snsRoutes as readonly SourceRoute[]).map((r) => wrapRoute(r, wrap));
+  const nav: NavEntry[] = snsNav.map((n) => ({ label: n.label, path: n.path, icon: n.icon, order: 55 }));
+  return { id: "sns", routes, nav };
+}
+
 // ── commander (FE2-local feature) ─────────────────────────────────────────────
 // Commander drives the operator's LOCAL Claude Code exec bridge and gates demo→staging→
 // prod phase moves. Admin/dev tooling: it can spawn arbitrary Claude Code locally, so the
@@ -549,10 +560,11 @@ export function assembleFeatureModules(api: ApiClient): FeatureModule[] {
     adaptAccounting(api),
     adaptSlackBot(api),
     adaptTeirei(api),
+    adaptSns(api),
     adaptAdmin(api),
     adaptCommander(api),
   ].map(withNavAppId).map(withAppAccessGate);
   return modules;
 }
 
-export { adaptEvents, adaptTasks, adaptCalendar, adaptNotifications, adaptChat, adaptMail, adaptUsage, adaptMembers, adaptParticipation, adaptDriveShare, adaptLp, adaptHr, adaptSponsor, adaptGoals, adaptAccounting, adaptSlackBot, adaptTeirei, adaptAdmin, adaptCommander, toIcon };
+export { adaptEvents, adaptTasks, adaptCalendar, adaptNotifications, adaptChat, adaptMail, adaptUsage, adaptMembers, adaptParticipation, adaptDriveShare, adaptLp, adaptHr, adaptSponsor, adaptGoals, adaptAccounting, adaptSlackBot, adaptTeirei, adaptSns, adaptAdmin, adaptCommander, toIcon };

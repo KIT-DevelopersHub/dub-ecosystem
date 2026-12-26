@@ -1,0 +1,36 @@
+# Free-tier deploy of sns-service as `dub-sns-service` (internal; reached via the api-gateway
+# SVC_SNS service binding — workers.dev disabled). Binds the shared dub-core D1 (sns_* namespace)
+# and R2 dub-file-attachments (原本は sns/<postId> に置いて消さない). No Queues, no Cron ($0).
+#
+# 本番に出すとき（今は出さない・T-1053 と Meta アカウントの承認がそろってから・判断は佐々木さん）:
+#   - SNS_META_MODE は "live" のまま（既定）。Meta の鍵（META_IG_USER_ID / META_IG_TOKEN）が無い間は
+#     送る API が 409 meta_not_configured で止まる（Meta には何も送らない）。
+#   - SNS_PUBLIC_BASE_URL（Meta が画像を取りに来る gateway の外向き URL）が空の間も同じく止まる。
+# Secrets are set out-of-band via `wrangler secret put` and persist across deploys; never commit them:
+#   SNS_MEDIA_SIGNING_SECRET / META_IG_USER_ID / META_IG_TOKEN
+# Precondition (manual, this script never migrates): infra/d1/migrations/sns/0001_init.sql on dub-core
+# and infra/d1/migrations/identity/0046_sns_app_perms.sql.
+name = "dub-sns-service"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dub-core"
+database_id = "d663f9c6-499f-4c67-910d-e08733d5278d"
+
+[[r2_buckets]]
+binding = "R2_FILES"
+bucket_name = "dub-file-attachments"
+
+[[services]]
+binding = "SVC_IDENTITY"
+service = "dub-identity-roster"   # POST /authz/check (app:sns:view / app:sns:edit / sns:post)
+
+[vars]
+DUB_DEFAULT_ORG_ID = "org_devhub"

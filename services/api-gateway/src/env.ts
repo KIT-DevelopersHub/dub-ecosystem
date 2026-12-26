@@ -30,6 +30,7 @@ export interface GatewayEnv {
   SVC_COMMANDER_RELAY?: Fetcher;
   SVC_LP_ANALYTICS: Fetcher; // lp-analytics (LP管理: 流入URL + LP 訪問ログ)
   SVC_LP_TICKETS: Fetcher; // lp-tickets (LP チケット販売: /lp/tickets*)
+  SVC_SNS: Fetcher; // sns-service (SNS投稿: /sns/* と公開の /public/sns-media)
 
   // ---- Queue producer (the one publish exception) ----
   EVT_NOTIFICATION?: Queue<DubEventEnvelope>;
@@ -45,6 +46,7 @@ export interface GatewayEnv {
   DEFAULT_MAX_BODY_BYTES?: string;
   FILES_MAX_BODY_BYTES?: string;
   MAIL_MAX_BODY_BYTES?: string;
+  SNS_MAX_BODY_BYTES?: string;
   TURNSTILE_SECRET?: string;
   // Origins whose LP pageview beacons are recorded (comma-separated). Default = the
   // production conference LP (handlers/public-lp-visit.ts DEFAULT_LP_ORIGINS).

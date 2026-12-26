@@ -159,6 +159,10 @@ export const APP_MANIFEST = [
   // 作る・紐付けて埋め込み表示する (drive-share-service /meetings/teirei)。無効/閲覧/編集 がそのまま全部の設定。未公開アプリなので identity/0042 で admin のみ付与。
   { id: "teirei", label: "定例 Meeting", navPath: "/teirei", domain: "app", permissions: ["app:teirei:view"], access: { view: "app:teirei:view", edit: "app:teirei:edit" },
     detailPermissions: [] },
+  // SNS投稿: インスタのストーリーを Dub から出す (sns-service)。LP管理と分けた別アプリ。外に出す鍵 sns:post は詳細設定。
+  // 未公開アプリなので identity/0046 で admin のみ付与（広報への付与は ロール管理 で選ぶ）。
+  { id: "sns", label: "SNS投稿", navPath: "/sns", domain: "app", permissions: ["app:sns:view"], access: { view: "app:sns:view", edit: "app:sns:edit" },
+    detailPermissions: ["sns:post"] },
 ] as const satisfies readonly AppManifestEntry[];
 
 /** Canonical app id union (derived from the manifest). */

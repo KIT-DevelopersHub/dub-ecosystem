@@ -129,3 +129,8 @@ environment = "production"
 binding = "SVC_LP_TICKETS"
 service = "dub-lp-tickets"
 environment = "production"
+
+[[services]]
+binding = "SVC_SNS"
+service = "dub-sns-service"
+environment = "production"

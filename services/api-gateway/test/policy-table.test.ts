@@ -295,6 +295,7 @@ const PUBLIC_ROUTES = [
   "POST /api/v1/public/hr-interview-booking/view",
   "POST /api/v1/public/hr-interview-form",
   "POST /api/v1/public/inquiries",
+  "GET /api/v1/public/sns-media/:postId",
   "POST /api/v1/public/lp-events",
   "POST /api/v1/public/lp-visits",
   "POST /api/v1/public/participation",
