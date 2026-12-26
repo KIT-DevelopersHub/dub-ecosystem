@@ -880,7 +880,33 @@ export class EventService {
       createdAt: now,
     });
     await this.auditWrite(ctx, "event.adr.submitted", "adr", id, { eventId: adr.eventId, approverId });
+    await this.notifyAdr(ctx, "submitted", next, approverId, `ADR の承認依頼：${next.title}`, `「${ev.title}」の ADR が提出されました。確認して、確定か差し戻しをしてください。`);
     return toAdrResponse(next);
+  }
+
+  /**
+   * ADR の提出・確定・差し戻しを、Dub 内の通知（notification.requested）で知らせる（T-1645）。
+   * 操作は DB 更新・記録・監査が済んだあとなので、通知の失敗では操作を失敗にしない（ログに1行だけ残す）。
+   * 宛先が操作した本人のときは出さない。Slack などの外へは出ない（受信箱・push のみ）。
+   */
+  private async notifyAdr(
+    ctx: ReqCtx,
+    kind: "submitted" | "decided" | "returned",
+    adr: AdrRow,
+    recipientId: string | null,
+    title: string,
+    body: string,
+  ): Promise<void> {
+    if (!recipientId || recipientId === ctx.userId) return;
+    try {
+      await this.deps.publisher.publish(
+        "notification.requested",
+        { type: `event.adr.${kind}`, recipientIds: [recipientId], title, body },
+        { requestId: ctx.requestId, actorId: ctx.userId },
+      );
+    } catch (e) {
+      console.warn(`event.adr.${kind} notify failed adr=${adr.id} request=${ctx.requestId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   /** 確定・差し戻しできるのは、指名された承認者本人か管理者（identity:admin）。 */
@@ -916,6 +942,7 @@ export class EventService {
       decidedAt: now,
     });
     await this.auditWrite(ctx, "event.adr.approved", "adr", id, { eventId: adr.eventId });
+    await this.notifyAdr(ctx, "decided", next, adr.authorId, `ADR が確定しました：${next.title}`, `「${ev.title}」の ADR が確定しました。`);
     return toAdrResponse(next);
   }
 
@@ -938,6 +965,7 @@ export class EventService {
       decidedAt: now,
     });
     await this.auditWrite(ctx, "event.adr.returned", "adr", id, { eventId: adr.eventId });
+    await this.notifyAdr(ctx, "returned", next, adr.authorId, `ADR が差し戻されました：${next.title}`, `「${ev.title}」の ADR が差し戻されました。理由：${reason}`);
     return toAdrResponse(next);
   }
 }
