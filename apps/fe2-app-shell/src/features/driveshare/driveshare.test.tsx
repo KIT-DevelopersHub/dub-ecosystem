@@ -260,7 +260,25 @@ describe("DriveShareScreen", () => {
     await user.type(screen.getByTestId("fe2-driveshare-grant-email"), "new@example.com");
     expect(submit).not.toBeDisabled();
     await user.click(submit);
+    // confirm dialog first; the API is called only after "共有する"
+    expect(grant).not.toHaveBeenCalled();
+    expect(screen.getByText(/new@example.com に「閲覧者」で共有します/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "共有する" }));
     await waitFor(() => expect(grant).toHaveBeenCalledWith("fil_budget", { emailAddress: "new@example.com", role: "reader" }));
+  });
+
+  it("cancelling the grant confirm does not call grant and keeps the input", async () => {
+    const user = userEvent.setup();
+    const grant = vi.fn(() => Promise.reject(new Error("must not be called")));
+    render(wrap(<DriveShareScreen />, stubApi({ grant: grant as never })));
+    await waitFor(() => expect(screen.getAllByTestId("fe2-driveshare-file").length).toBe(2));
+    await user.click(screen.getByRole("button", { name: /予算管理/ }));
+    await screen.findByTestId("fe2-driveshare-grant");
+    await user.type(screen.getByTestId("fe2-driveshare-grant-email"), "new@example.com");
+    await user.click(screen.getByTestId("fe2-driveshare-grant-submit"));
+    await user.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(grant).not.toHaveBeenCalled();
+    expect(screen.getByTestId("fe2-driveshare-grant-email")).toHaveValue("new@example.com");
   });
 
   it("changing a non-owner role calls updateRole", async () => {
@@ -273,8 +291,29 @@ describe("DriveShareScreen", () => {
     await user.click(screen.getByRole("button", { name: /予算管理/ }));
     const rows = await screen.findAllByTestId("fe2-driveshare-permission");
     const select = within(rows[1]!).getByTestId("fe2-driveshare-role-select");
+    // raising to 編集者 asks first
     await user.selectOptions(select, "writer");
+    expect(updateRole).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "編集者にする" }));
     await waitFor(() => expect(updateRole).toHaveBeenCalledWith("fil_budget", "p_reader", "writer"));
+  });
+
+  it("changing a role to commenter needs no confirm; cancelling the 編集者 confirm does not call updateRole", async () => {
+    const user = userEvent.setup();
+    const updateRole = vi.fn((_f: string, id: string, role: "reader" | "commenter" | "writer") =>
+      Promise.resolve({ permission: { ...READER, id, role } }),
+    );
+    render(wrap(<DriveShareScreen />, stubApi({ updateRole })));
+    await waitFor(() => expect(screen.getAllByTestId("fe2-driveshare-file").length).toBe(2));
+    await user.click(screen.getByRole("button", { name: /予算管理/ }));
+    const rows = await screen.findAllByTestId("fe2-driveshare-permission");
+    const select = within(rows[1]!).getByTestId("fe2-driveshare-role-select");
+    await user.selectOptions(select, "commenter");
+    await waitFor(() => expect(updateRole).toHaveBeenCalledWith("fil_budget", "p_reader", "commenter"));
+    updateRole.mockClear();
+    await user.selectOptions(select, "writer");
+    await user.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(updateRole).not.toHaveBeenCalled();
   });
 
   it("revoke goes through the confirm dialog", async () => {
@@ -333,7 +372,21 @@ describe("DriveShareScreen", () => {
     await user.click(screen.getByRole("button", { name: /予算管理/ }));
     await screen.findByTestId("fe2-driveshare-link-switch");
     await user.click(screen.getByTestId("fe2-driveshare-link-switch"));
+    // turning ON asks first
+    expect(setLinkSharing).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "オンにする" }));
     await waitFor(() => expect(setLinkSharing).toHaveBeenCalledWith("fil_budget", { enabled: true, role: "reader" }));
+  });
+
+  it("cancelling the link-on confirm does not call setLinkSharing", async () => {
+    const user = userEvent.setup();
+    const setLinkSharing = vi.fn(() => Promise.resolve({ fileId: "fil_budget", permissions: PERMS.permissions }));
+    render(wrap(<DriveShareScreen />, stubApi({ setLinkSharing })));
+    await waitFor(() => expect(screen.getAllByTestId("fe2-driveshare-file").length).toBe(2));
+    await user.click(screen.getByRole("button", { name: /予算管理/ }));
+    await user.click(await screen.findByTestId("fe2-driveshare-link-switch"));
+    await user.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(setLinkSharing).not.toHaveBeenCalled();
   });
 });
 
