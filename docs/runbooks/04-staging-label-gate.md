@@ -93,6 +93,8 @@ webhook-ingest）で満杯のため、staging が cron を足すと CF がデプ
 - 枠2は PR の head に `infra/deploy/staging-slot.sh` が要る。main より古い PR に `staging2へ` を付けると CI が止める（枠1の上書き防止）ので、main を取り込んでから付ける。
 - 枠2の制約: mail-gateway の Email Routing / Resend secrets は未登録（メール送受信は枠1で確認）。cron は枠1と同じく無し。
 - Worker 枠: 1 枠 20 個。2 枠で 40 個（無料枠 100 個の内訳は §3）。
+- 新しい DO（`[[migrations]]` の追加・付け替え）を含む PR は、枠に載せる前にその Worker の枠2版を空にする（古い DO の移行が残ると `staging2へ` のデプロイが止まる。2026-12 の drive-share-service v2・T-1293/T-1364）。
+- 枠の Worker を `wrangler delete` する前に、service binding で使っている Worker を自分で調べる（各サービスの `wrangler*.toml` の `services` で消す Worker 名を Grep）。非対話の wrangler は「使われています」の確認にも既定で yes と答えて消してしまい、断ってくれない（2026-12-26 T-1364：staging2 の drive-share を消した際、identity-roster・api-gateway・app-health-monitor の枠2が出し直しまで binding 先なしになった）。
 
 `確認した` は作成済み。`stagingへ` が未作成なら:
 
