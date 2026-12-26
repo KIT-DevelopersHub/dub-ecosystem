@@ -22,7 +22,7 @@ export const NAMESPACE_REGISTRY: readonly NamespaceEntry[] = [
   {
     ns: "event",
     ownerUnit: "event-service#4",
-    tables: ["event_events", "event_actions", "event_event_details", "event_event_section_layout"],
+    tables: ["event_events", "event_actions", "event_event_details", "event_event_section_layout", "event_adrs", "event_adr_revisions", "event_adr_decisions"],
   },
   { ns: "task", ownerUnit: "task-service#5", tables: ["task_tasks", "task_dependencies", "task_idempotency", "task_attachments"] },
   { ns: "gantt", ownerUnit: "gantt-service#6", tables: ["gantt_view_states"] },

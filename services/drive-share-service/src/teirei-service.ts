@@ -11,6 +11,7 @@ import { meeting, teirei } from "@dub/types";
 import type { DocsClient } from "./docs-client";
 import type { MeetingsService } from "./meetings-service";
 import type { RoleGrantsService } from "./role-grants-service";
+import { meetingRoleIds, type RoleMembership } from "./role-membership";
 
 interface DocRow {
   meeting_id: string;
@@ -116,13 +117,21 @@ export interface TeireiDeps {
   meetings: () => Promise<MeetingsService>;
   docs: () => Promise<DocsClient>;
   roleGrants: RoleGrantsService;
+  /** 一覧で「対象の定例か」を引く (T-1232)。 */
+  roster: RoleMembership;
   orgId: string;
   now: () => string;
   log?: (event: string, fields: Record<string, unknown>) => void;
 }
 
+/** 一覧を見る人。editor (app:teirei:edit) は全部見える。それ以外は対象の定例だけ Meet・予定のリンクが出る。 */
+export interface TeireiViewer {
+  userId: string;
+  editor: boolean;
+}
+
 export interface TeireiService {
-  list(): Promise<teirei.ListTeireiResponse>;
+  list(viewer: TeireiViewer): Promise<teirei.ListTeireiResponse>;
   create(meetingId: string, date: string, kind: string, body: unknown, userId: string): Promise<teirei.CreateDocResponse>;
   link(meetingId: string, date: string, kind: string, body: unknown, userId: string): Promise<teirei.MeetingDoc>;
   unlink(meetingId: string, date: string, kind: string): Promise<void>;
@@ -193,8 +202,12 @@ export function createTeireiService(deps: TeireiDeps): TeireiService {
   }
 
   return {
-    async list() {
+    async list(viewer) {
       const [{ items, account }, docs, settings] = await Promise.all([recurringMeetings(), store.listDocs(orgId), store.listSettings(orgId)]);
+      // 対象外の member には、役だけが対象の定例の Meet・予定のリンクを出さない (T-1232)。editor は全部見える。
+      const me = viewer.editor ? undefined : (await deps.roster.listActiveUsers()).find((u) => u.id === viewer.userId);
+      const sees = (m: Recurring): boolean =>
+        viewer.editor || m.createdBy === viewer.userId || (me !== undefined && meeting.isInMeetingTargets({ id: me.id, roleIds: meetingRoleIds(me) }, m.targets));
       const nowMs = Date.parse(deps.now());
       const from = jstDate(nowMs - teirei.OCCURRENCE_PAST_DAYS * DAY_MS);
       const to = jstDate(nowMs + teirei.OCCURRENCE_FUTURE_DAYS * DAY_MS);
@@ -216,8 +229,8 @@ export function createTeireiService(deps: TeireiDeps): TeireiService {
           durationMinutes: m.durationMinutes,
           until: m.until,
           targetName: m.targetName,
-          meetUrl: m.meetUrl,
-          htmlLink: m.htmlLink,
+          meetUrl: sees(m) ? m.meetUrl : null,
+          htmlLink: sees(m) ? m.htmlLink : null,
           settings: settings.get(m.id) ?? teirei.EMPTY_SETTINGS,
           occurrences: [...byDate.values()].sort((a, b) => (a.date < b.date ? 1 : -1)),
         };

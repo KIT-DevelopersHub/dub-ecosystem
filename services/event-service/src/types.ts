@@ -225,6 +225,87 @@ export interface SaveEventPageLayoutRequest {
   version: number;
 }
 
+// ---- イベント ADR（運営の決定記録・T-1240）----
+// 状態は3つ：draft（下書き。差し戻しも draft に戻る）→ submitted（提出済み・本文は固定）→
+// decided（確定・本文は変えない）。確定後の置き換えは新しい ADR（supersedesId）で行う。
+export type AdrStatus = "draft" | "submitted" | "decided";
+export interface AdrRow {
+  id: string;
+  eventId: common.EventId;
+  /** イベントごとの連番（1 から）。表示の番号は画面側で作る。 */
+  seq: number;
+  /** Drive にある元の番号（ADR-3001 など）。無くてよい。 */
+  originalNo: string | null;
+  title: string;
+  status: AdrStatus;
+  /** 決めたこと */
+  decision: string;
+  /** 理由 */
+  reason: string;
+  /** Markdown の本文（背景・選択肢・トレードオフ・未決事項など） */
+  body: string;
+  authorId: common.UserId;
+  approverId: common.UserId | null;
+  supersedesId: string | null;
+  submittedAt: common.ISODateTime | null;
+  decidedAt: common.ISODateTime | null;
+  decidedBy: common.UserId | null;
+  version: number;
+  createdAt: common.ISODateTime;
+  updatedAt: common.ISODateTime;
+}
+export interface AdrRevisionRow {
+  adrId: string;
+  rev: number;
+  kind: "submit" | "decide";
+  snapshot: Record<string, unknown>;
+  createdBy: common.UserId;
+  createdAt: common.ISODateTime;
+}
+export interface AdrDecisionRow {
+  id: string;
+  adrId: string;
+  outcome: "approved" | "returned";
+  reason: string | null;
+  decidedBy: common.UserId;
+  decidedAt: common.ISODateTime;
+}
+export interface CreateAdrRequest {
+  title: string;
+  decision?: string;
+  reason?: string;
+  body?: string;
+  originalNo?: string | null;
+  supersedesId?: string | null;
+}
+export interface UpdateAdrRequest extends common.Versioned {
+  title?: string;
+  decision?: string;
+  reason?: string;
+  body?: string;
+  originalNo?: string | null;
+}
+export interface SubmitAdrRequest extends common.Versioned {
+  /** 承認者。省略なら提出済みの承認者（なければ 422）。 */
+  approverId?: string;
+}
+export interface DecideAdrRequest extends common.Versioned {
+  /** 差し戻しのときは必須。 */
+  reason?: string;
+}
+export interface AdrResponse extends Omit<AdrRow, "createdAt" | "updatedAt"> {
+  createdAt: common.ISODateTime;
+  updatedAt: common.ISODateTime;
+  /** 判断の記録（古い順）。詳細（GET /adrs/:id）にだけ付く。 */
+  decisions?: AdrDecisionRow[];
+}
+export interface ListAdrsQuery {
+  status?: AdrStatus;
+}
+export interface ListAdrsResponse {
+  items: AdrResponse[];
+}
+
 // ---- pagination keyset ----
 export interface Keyset {
   // For events sort=startsAt, `s` is the last starts_at (null sorts last).
@@ -324,6 +405,17 @@ export interface EventRepo {
   getEventPageLayout(eventId: common.EventId): Promise<EventPageLayoutRow | null>;
   upsertEventPageLayout(next: EventPageLayoutRow, expectedVersion: number): Promise<boolean>;
 
+  // イベント ADR。seq は INSERT と同時に採番（MAX+1・1 文）して返す。
+  createAdr(row: Omit<AdrRow, "seq">): Promise<AdrRow>;
+  getAdr(id: string): Promise<AdrRow | null>;
+  listAdrs(q: { eventId: common.EventId; status?: AdrStatus }): Promise<AdrRow[]>;
+  /** 楽観ロック：WHERE id=? AND version=expectedVersion。合わなければ false。 */
+  updateAdr(next: AdrRow, expectedVersion: number): Promise<boolean>;
+  addAdrRevision(row: AdrRevisionRow): Promise<void>;
+  addAdrDecision(row: AdrDecisionRow): Promise<void>;
+  listAdrDecisions(adrId: string): Promise<AdrDecisionRow[]>;
+  nextAdrRev(adrId: string): Promise<number>;
+
   // Per-event enabled apps. null => never configured (caller resolves to every app).
   getEventApps(eventId: common.EventId): Promise<EventAppsRow | null>;
   // Full replace (last write wins; the set is small and edited by one toggle list).
@@ -355,6 +447,7 @@ export interface AppDeps {
   now: () => string;
   newEventId: () => common.EventId;
   newActionId: () => common.ActionId;
+  newAdrId: () => string;
   /** AI digest + Q&A (#879). Absent => feature OFF (same as enabled:false). */
   digest?: import("./digest/types").DigestDeps;
 }

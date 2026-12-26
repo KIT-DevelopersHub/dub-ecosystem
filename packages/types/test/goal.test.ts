@@ -24,6 +24,18 @@ describe("goal", () => {
     expect(goal.isAchieved({ percent: 99, kpis: [ok] as never })).toBe(false);
   });
 
+  it("uses Monday-Sunday JST weeks", () => {
+    expect(goal.weekStartOf("2026-12-21")).toBe("2026-12-21"); // 月
+    expect(goal.weekStartOf("2026-12-25")).toBe("2026-12-21"); // 金
+    expect(goal.weekStartOf("2026-12-27")).toBe("2026-12-21"); // 日
+    expect(goal.weekStartOf("2026-12-28")).toBe("2026-12-28");
+    expect(goal.weekStartOf("2027-01-01")).toBe("2026-12-28"); // 年またぎ
+    expect(goal.currentWeekStart(new Date("2026-12-27T14:59:59Z"))).toBe("2026-12-21");
+    expect(goal.currentWeekStart(new Date("2026-12-27T15:00:00Z"))).toBe("2026-12-28");
+    expect(goal.isDate("2026-02-30")).toBe(false);
+    expect(goal.isDate("2026-12-25")).toBe(true);
+  });
+
   it("uses the JST calendar for months", () => {
     expect(goal.currentMonth(new Date("2026-11-30T14:59:59Z"))).toBe("2026-11");
     expect(goal.currentMonth(new Date("2026-11-30T15:00:00Z"))).toBe("2026-12");

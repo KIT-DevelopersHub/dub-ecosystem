@@ -272,6 +272,7 @@ export const POLICY_TABLE = definePolicyTable({
 
   // 目標管理。閲覧 + goals:read で全チームの進捗 (件数だけで個人情報は含まない) を読める。編集は 編集 のみ。
   "GET /members/goals": appLevel("goals", "view", "goals:read"),
+  "GET /members/goals/week": appLevel("goals", "view", "goals:read"),
   "PUT /members/goals/:teamId/:month": appLevel("goals", "edit"),
   "DELETE /members/goals/:teamId/:month": appLevel("goals", "edit"),
 });

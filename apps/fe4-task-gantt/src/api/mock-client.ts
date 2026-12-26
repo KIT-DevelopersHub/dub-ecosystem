@@ -3,7 +3,7 @@
 // server does: version conflicts, status-transition rules, dependency cycles —
 // so optimistic-UI rollback paths (tests 2/3/5/9/11) exercise real branches.
 import type { gantt, identity, event, common, gateway, team, member } from "@dub/types";
-import { task } from "@dub/types";
+import { task, goal } from "@dub/types";
 import type { ErrorResponse } from "@dub/errors";
 import { CommonErrorCodes } from "@dub/errors";
 import type {
@@ -55,6 +55,31 @@ export interface MockSeed {
 }
 
 export class MockApiClient implements ApiClient {
+  private weekProgress(): goal.WeekProgressResponse {
+    const weekStart = goal.currentWeekStart();
+    const weekEnd = new Date(Date.parse(`${weekStart}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+    const all = [...this.taskById.values()];
+    const parents = new Set(all.map((t) => t.parentTaskId).filter(Boolean));
+    const counts = new Map<string, { total: number; done: number }>();
+    for (const t of all) {
+      if (!t.teamId || !t.dueAt || t.status === "cancelled" || parents.has(t.id)) continue;
+      const day = new Date(Date.parse(t.dueAt) + 9 * 3_600_000).toISOString().slice(0, 10);
+      if (day < weekStart || day > weekEnd) continue;
+      const c = counts.get(t.teamId) ?? { total: 0, done: 0 };
+      c.total += 1;
+      if (t.status === "done") c.done += 1;
+      counts.set(t.teamId, c);
+    }
+    return {
+      weekStart,
+      weekEnd,
+      teams: this.teams.map((tm) => {
+        const c = counts.get(tm.id) ?? { total: 0, done: 0 };
+        return { teamId: tm.id, name: tm.name, color: tm.color ?? null, dueTotal: c.total, dueDone: c.done, percent: c.total === 0 ? null : Math.round((c.done / c.total) * 100) };
+      }),
+    };
+  }
+
   private taskById = new Map<common.TaskId, task.Task>();
   private deps = new Map<common.TaskId, common.TaskId[]>(); // taskId -> dependsOnIds
   private users = new Map<common.UserId, identity.UserSummary>();
@@ -165,6 +190,8 @@ export class MockApiClient implements ApiClient {
       // Mirror member-service's canonical { teams } envelope so the mock and prod
       // agree (previously { items }, which hid a prod-only empty team switcher).
       return ({ teams: this.teams } as member.ListTeamsResponse) as T;
+    // チームの今週の達成率 (demo: 持っているタスクから月曜〜日曜 JST で数える)
+    if (path === "/api/v1/members/goals/week" && req.method === "GET") return this.weekProgress() as T;
     // the caller's own teams (担当チーム → My Tasks). Demo: none unless seeded.
     if (path === "/api/v1/members/me/mention-teams" && req.method === "GET")
       return ({ teams: [], myTeamIds: this.myTeamIds } as MyTeamsResponse) as T;

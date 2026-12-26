@@ -353,6 +353,7 @@ export const MEMBER: AreaSpec = {
     { service: "member-service", route: "PUT /members/accounting/privacy-policy" },
     // 目標管理 (/members/goals) も新設したばかり。Commander から操作させるかは使われ方を見て決める。
     { service: "member-service", route: "GET /members/goals" },
+    { service: "member-service", route: "GET /members/goals/week" },
     { service: "member-service", route: "PUT /members/goals/:teamId/:month" },
     { service: "member-service", route: "DELETE /members/goals/:teamId/:month" },
     { service: "member-service", route: "GET /members/sponsor/cards" },

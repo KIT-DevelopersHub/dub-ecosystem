@@ -2,6 +2,7 @@
 // never "fixes" the event — the discrepancy is shown at the top of the digest and a
 // human decides. Deterministic (no LLM): compares normalized values only.
 import type { event } from "@dub/types";
+import { jstDay } from "./jst-day";
 import type { DigestEventFacts, SourceSnapshot } from "./types";
 
 function normVenue(v: string): string {
@@ -10,7 +11,7 @@ function normVenue(v: string): string {
 
 export function findDiscrepancies(ev: DigestEventFacts, snaps: SourceSnapshot[]): event.EventDigestDiscrepancy[] {
   const out: event.EventDigestDiscrepancy[] = [];
-  const evDay = ev.startsAt ? ev.startsAt.slice(0, 10) : null;
+  const evDay = ev.startsAt ? jstDay(ev.startsAt) || null : null;
   for (const s of snaps) {
     const f = s.facts;
     if (!f) continue;

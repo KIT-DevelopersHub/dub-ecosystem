@@ -10,6 +10,7 @@ import { useGanttData } from "../api/useGanttData";
 import { useGanttRealtime } from "../api/useGanttRealtime";
 import { useGanttView } from "../api/useGanttView";
 import { useTeams } from "../api/useTeams";
+import { useWeekProgress } from "../api/useWeekProgress";
 import { useMyTeamIds } from "../api/useMyTeamIds";
 import { useRoster } from "../api/useRoster";
 import { useTaskStore } from "../store/useTaskStore";
@@ -42,6 +43,7 @@ import {
 import { useWriteFeedback } from "../domain/write-feedback";
 import { TaskFilterBar } from "./TaskFilterBar";
 import { TeamViewSwitcher } from "./TeamViewSwitcher";
+import { TeamWeekProgress } from "./TeamWeekProgress";
 import { GanttView } from "./GanttView";
 import { TaskDetailPanel, type RelationEdit } from "./TaskDetailPanel";
 import { TaskCreateModal, type TaskDraft } from "./TaskCreateModal";
@@ -171,6 +173,7 @@ export function TaskWorkspacePage({ eventId, permissions, initialSelectedTaskId 
   // 桁数 input, but keeps its saved value for when it's turned back on.
   const [numberVisible, setNumberVisible] = useTaskNumberVisible(eventId);
   const teams = useTeams().data ?? [];
+  const weekProgress = useWeekProgress().data;
   // Org member roster — the source for the assignee dropdown. Without it the only
   // options were users ALREADY assigned to a task, so a fresh event showed just
   // "未割当" (bug 1b). Best-effort: an organizer lacking identity:read falls back
@@ -1254,6 +1257,8 @@ export function TaskWorkspacePage({ eventId, permissions, initialSelectedTaskId 
         )}
       </header>
 
+      <TeamWeekProgress data={weekProgress} teamId={filter.teamId} />
+
       <div className={styles.toolbar}>
         {teams.length > 0 && (
           <TeamViewSwitcher
@@ -1270,6 +1275,7 @@ export function TaskWorkspacePage({ eventId, permissions, initialSelectedTaskId 
           assigneeOptions={assigneeFilterOptions}
           disabled={!caps.canRead}
         />
+        <div className={styles.toolbarTail} data-testid="fe4-toolbar-tail">
         <label className={styles.numToggle}>
           <input
             type="checkbox"
@@ -1314,6 +1320,7 @@ export function TaskWorkspacePage({ eventId, permissions, initialSelectedTaskId 
         >
           表示をリセット
         </button>
+        </div>
       </div>
 
       {store.lastError && !showErrorDialog && (

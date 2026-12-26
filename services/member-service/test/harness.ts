@@ -96,7 +96,7 @@ export function makeDeps(overrides: Partial<AppDeps> = {}): AppDeps & { repo: In
     sponsorMailRepo: new InMemorySponsorMailRepo(leadRepo),
     newSponsorMailId: (prefix) => `${prefix}_${String(seq++).padStart(6, "0")}`,
     goalRepo: new InMemoryGoalRepo(),
-    goalSources: { teamTasks: async () => [], lpVisitors: async () => 0 },
+    goalSources: { teamTasks: async () => [], teamTasksWeek: async () => [], lpVisitors: async () => 0 },
     accountingRepo: new InMemoryAccountingRepo(),
     ...overrides,
   };

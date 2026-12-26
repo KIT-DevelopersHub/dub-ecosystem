@@ -201,6 +201,7 @@ describe("AccountingScreen プライバシーポリシー", () => {
     openTab();
     fireEvent.change(await screen.findByTestId("fe2-accounting-privacy-body"), { target: { value: "改定した本文  " } });
     fireEvent.click(screen.getByTestId("fe2-accounting-privacy-save"));
+    fireEvent.click(await screen.findByRole("button", { name: "公開する" }));
     await waitFor(() => expect(putPrivacyPolicy).toHaveBeenCalledWith({ body: "改定した本文", expectedVersion: 2 }));
     // 返事を待たずに履歴の先頭に第 3 版が出る。
     expect(await screen.findByTestId("fe2-accounting-privacy-rev-3")).toBeInTheDocument();
@@ -217,9 +218,24 @@ describe("AccountingScreen プライバシーポリシー", () => {
     openTab();
     fireEvent.change(await screen.findByTestId("fe2-accounting-privacy-body"), { target: { value: "私の変更" } });
     fireEvent.click(screen.getByTestId("fe2-accounting-privacy-save"));
+    fireEvent.click(await screen.findByRole("button", { name: "公開する" }));
     expect(await screen.findByText("他の人が先に更新しました。最新の内容を確認してください")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByTestId("fe2-accounting-privacy-rev-3")).toBeNull());
     expect(bodyField()).toHaveValue("私の変更");
+  });
+
+  it("asks for confirmation before publishing and saves nothing on cancel", async () => {
+    const putPrivacyPolicy = vi.fn(async ({ body, expectedVersion }: accounting.PutPrivacyPolicyRequest) => ({ ...POLICY, body, version: expectedVersion + 1 }));
+    mount(fakeApi(ISSUER, { getPrivacyPolicy: vi.fn(async () => POLICY_RES), putPrivacyPolicy }));
+    openTab();
+    fireEvent.change(await screen.findByTestId("fe2-accounting-privacy-body"), { target: { value: "確認のテスト" } });
+    fireEvent.click(screen.getByTestId("fe2-accounting-privacy-save"));
+    expect(await screen.findByText(/公式サイトのプライバシーポリシーにすぐ出ます/)).toBeInTheDocument();
+    expect(putPrivacyPolicy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    await waitFor(() => expect(screen.queryByText(/公式サイトのプライバシーポリシーにすぐ出ます/)).toBeNull());
+    expect(putPrivacyPolicy).not.toHaveBeenCalled();
+    expect(bodyField()).toHaveValue("確認のテスト");
   });
 
   it("blocks an empty body", async () => {
