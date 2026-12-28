@@ -154,6 +154,8 @@ export const MEETING: AreaSpec = {
     { service: SHARE, route: "POST /meetings/teirei/:meetingId/docs/:date/:kind" },
     { service: SHARE, route: "PUT /meetings/teirei/:meetingId/docs/:date/:kind" },
     { service: SHARE, route: "DELETE /meetings/teirei/:meetingId/docs/:date/:kind" },
+    { service: SHARE, route: "GET /meetings/teirei/:meetingId/agenda/:date" },
+    { service: SHARE, route: "PUT /meetings/teirei/:meetingId/agenda/:date" },
     { service: SHARE, route: "GET /meetings/attendance" },
     { service: SHARE, route: "PUT /meetings/:id/attendance/:date/:userId" },
     { service: SHARE, route: "POST /meetings/attendance/ingest" },
