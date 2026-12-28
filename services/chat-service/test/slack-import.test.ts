@@ -1,6 +1,6 @@
 // In-app Slack channel import (src/slack-import.ts): drives the REAL step loop against a fake
 // Slack client and an in-memory SQLite built from the real physical migrations.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type SlackBookmark,
   type SlackChannel,
@@ -8,6 +8,7 @@ import {
   type SlackMessage,
   type SlackUser,
   SlackApiError,
+  createSlackClient,
   bookmarkMessageIdFor,
   channelIdFor,
   messageIdFor,
@@ -355,6 +356,48 @@ describe("Slack import routes", () => {
     expect(slack.calls).toEqual(["auth.test"]);
     expect((await call(app(importer, ALL_CHAT_KEYS), "GET", "/chat/slack-sync/whoami", { userId: ADMIN })).status).toBe(403);
     expect((await call(app(build({ slack: null })), "GET", "/chat/slack-sync/whoami", { userId: ADMIN })).status).toBe(412);
+  });
+
+  it("T-1167 whoami: non-admins (no chat:slack_import) get 403 and Slack is never called", async () => {
+    const a = app(importer, ALL_CHAT_KEYS);
+    for (const userId of [ADMIN, ALICE]) {
+      const res = await call(a, "GET", "/chat/slack-sync/whoami", { userId });
+      expect(res.status).toBe(403);
+    }
+    expect(slack.calls).toEqual([]);
+  });
+
+  it("T-1167 whoami: the token never appears in the response, errors or logs", async () => {
+    const SECRET = "xoxb-1111-2222-SECRETTOKENVALUE";
+    const logs: string[] = [];
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation((...args: unknown[]) => void logs.push(args.map(String).join(" "))));
+    try {
+      const headers = { "x-oauth-scopes": "channels:read,users:read" };
+      const okFetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, team_id: "T_KIT", user: "lmb", url: `https://x.slack.com/?t=${SECRET}` }), { status: 200, headers }));
+      const real = createSlackClient({ token: SECRET, fetchImpl: okFetch as unknown as typeof fetch, maxRetries: 0 });
+      const a = app(build({ slack: real }));
+      const ok = await call(a, "GET", "/chat/slack-sync/whoami", { userId: ADMIN });
+      expect(ok.status).toBe(200);
+      expect(Object.keys(ok.json).sort()).toEqual(["botId", "botName", "botUserId", "scopes", "teamId", "teamName"]);
+      expect(ok.json).toMatchObject({ teamId: "T_KIT", botName: "lmb", scopes: ["channels:read", "users:read"] });
+      expect(JSON.stringify(ok.json)).not.toContain(SECRET);
+
+      const badFetch = vi.fn(async () => new Response(JSON.stringify({ ok: false, error: "invalid_auth" }), { status: 200 }));
+      const failing = createSlackClient({ token: SECRET, fetchImpl: badFetch as unknown as typeof fetch, maxRetries: 0 });
+      const bad = await call(app(build({ slack: failing })), "GET", "/chat/slack-sync/whoami", { userId: ADMIN });
+      expect(bad.status).toBeGreaterThanOrEqual(400);
+      expect(JSON.stringify(bad.json)).not.toContain(SECRET);
+      // The only Slack method called is auth.test (GET, read only); the token sits in the header, never the URL.
+      for (const f of [okFetch, badFetch]) {
+        const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit | undefined];
+        expect(url).toBe("https://slack.com/api/auth.test");
+        expect(init?.method ?? "GET").toBe("GET");
+        expect(url).not.toContain(SECRET);
+      }
+      expect(logs.join("\n")).not.toContain(SECRET);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
   });
 
   it("404s an unknown Slack channel and 400s a missing one", async () => {
