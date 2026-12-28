@@ -154,6 +154,8 @@ function PermissionRow({
   const queryClient = useQueryClient();
   const toast = useToast();
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+  // Raising someone to 編集者 asks first; lowering / reader↔commenter does not.
+  const [confirmWriter, setConfirmWriter] = useState(false);
   const isOwner = permission.role === "owner";
   const isInherited = !isOwner && permission.inherited;
   const grantee = permission.type === "anyone" ? "リンクを知っている全員" : permission.emailAddress ?? permission.displayName ?? "(不明)";
@@ -217,7 +219,7 @@ function PermissionRow({
                 value={permission.role as AssignableRole}
                 options={ASSIGNABLE_OPTIONS}
                 disabled={changeRole.isPending}
-                onChange={(role) => changeRole.mutate(role)}
+                onChange={(role) => (role === "writer" && permission.role !== "writer" ? setConfirmWriter(true) : changeRole.mutate(role))}
               />
               <Button
                 variant="danger"
@@ -231,6 +233,18 @@ function PermissionRow({
           )}
         </Stack>
       </Stack>
+      <ConfirmDialog
+        open={confirmWriter}
+        testId="fe2-driveshare-writer-confirm"
+        title="編集権限に変更しますか？"
+        message={`${grantee} を「編集者」にします。内容を書き換えられるようになります。`}
+        confirmLabel="編集者にする"
+        onConfirm={() => {
+          setConfirmWriter(false);
+          changeRole.mutate("writer");
+        }}
+        onCancel={() => setConfirmWriter(false)}
+      />
       <ConfirmDialog
         open={confirmRevoke}
         testId="fe2-driveshare-revoke-confirm"
@@ -248,10 +262,11 @@ function PermissionRow({
   );
 }
 
-function GrantForm({ fileId, permsKey }: { fileId: string; permsKey: readonly unknown[] }): JSX.Element {
+function GrantForm({ fileId, fileName, permsKey }: { fileId: string; fileName: string; permsKey: readonly unknown[] }): JSX.Element {
   const driveApi = useDriveShareApi();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const [confirmGrant, setConfirmGrant] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<AssignableRole>("reader");
 
@@ -295,12 +310,24 @@ function GrantForm({ fileId, permsKey }: { fileId: string; permsKey: readonly un
             options={ASSIGNABLE_OPTIONS}
             onChange={setRole}
           />
-          <Button testId="fe2-driveshare-grant-submit" disabled={!canSubmit} loading={grant.isPending} onClick={() => grant.mutate()}>
+          <Button testId="fe2-driveshare-grant-submit" disabled={!canSubmit} loading={grant.isPending} onClick={() => setConfirmGrant(true)}>
             共有
           </Button>
         </Stack>
         {!emailValid ? <small style={{ color: "var(--dub-color-danger-fg, #b00)" }}>メールアドレスの形式が正しくありません</small> : null}
       </Stack>
+      <ConfirmDialog
+        open={confirmGrant}
+        testId="fe2-driveshare-grant-confirm"
+        title="このファイルを共有しますか？"
+        message={`「${fileName}」を ${email.trim()} に「${roleLabel(role)}」で共有します。相手にはメールが届きます。${role === "writer" ? "編集者は内容を書き換えられます。" : ""}宛先に間違いがないか確かめてください。`}
+        confirmLabel="共有する"
+        onConfirm={() => {
+          setConfirmGrant(false);
+          grant.mutate();
+        }}
+        onCancel={() => setConfirmGrant(false)}
+      />
     </Card>
   );
 }
@@ -321,6 +348,8 @@ function LinkSharingToggle({
   const driveApi = useDriveShareApi();
   const queryClient = useQueryClient();
   const toast = useToast();
+  // Turning ON opens the file to anyone with the link → ask first. Turning OFF narrows access → no ask.
+  const [confirmLinkOn, setConfirmLinkOn] = useState(false);
 
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => driveApi.setLinkSharing(file.id, { enabled, role: "reader" }),
@@ -357,9 +386,22 @@ function LinkSharingToggle({
           checked={linkShared}
           disabled={toggle.isPending || linkInherited}
           label="リンク共有"
-          onChange={(enabled) => toggle.mutate(enabled)}
+          onChange={(enabled) => (enabled ? setConfirmLinkOn(true) : toggle.mutate(false))}
         />
       </Stack>
+      <ConfirmDialog
+        open={confirmLinkOn}
+        testId="fe2-driveshare-link-confirm"
+        title="リンク共有をオンにしますか？"
+        message={`「${file.name}」を、リンクを知っている全員が閲覧できるようになります。社外の人にも見えます。`}
+        confirmLabel="オンにする"
+        danger
+        onConfirm={() => {
+          setConfirmLinkOn(false);
+          toggle.mutate(true);
+        }}
+        onCancel={() => setConfirmLinkOn(false)}
+      />
     </Card>
   );
 }
@@ -562,6 +604,9 @@ function RolePermissionPanel({ file, grantsKey }: { file: DriveFile; grantsKey: 
     }),
   );
 
+  const [confirmRoleGrant, setConfirmRoleGrant] = useState(false);
+  const pickedRoleName = roles.find((r) => r.id === roleId)?.name ?? roleId;
+
   const submit = (): void => {
     if (!roleId) return;
     const roleName = roles.find((r) => r.id === roleId)?.name ?? roleId;
@@ -649,11 +694,23 @@ function RolePermissionPanel({ file, grantsKey }: { file: DriveFile; grantsKey: 
               options={DRIVE_ROLE_OPTIONS}
               onChange={setDriveRole}
             />
-            <Button testId="fe2-driveshare-role-submit" disabled={!canSubmit} loading={grantRole.isPending} onClick={submit}>
+            <Button testId="fe2-driveshare-role-submit" disabled={!canSubmit} loading={grantRole.isPending} onClick={() => setConfirmRoleGrant(true)}>
               このロールに振る
             </Button>
           </Stack>
         )}
+        <ConfirmDialog
+          open={confirmRoleGrant}
+          testId="fe2-driveshare-role-confirm"
+          title="ロールに共有しますか？"
+          message={`「${file.name}」を「${pickedRoleName}」のメンバー全員に「${driveRoleLabel(driveRole)}」で共有します。あとから加わった人にも自動で共有されます。${driveRole === "writer" ? "編集者は内容を書き換えられます。" : ""}`}
+          confirmLabel="共有する"
+          onConfirm={() => {
+            setConfirmRoleGrant(false);
+            submit();
+          }}
+          onCancel={() => setConfirmRoleGrant(false)}
+        />
         {grantRole.isPending && remaining > 0 ? <small data-testid="fe2-driveshare-role-progress">共有中… 残り{remaining}人</small> : null}
         {roleId && alreadyGranted.has(roleId) ? (
           <small style={{ color: "var(--dub-color-danger-fg, #b00)" }}>このロールには既に権限が設定されています</small>
@@ -784,7 +841,7 @@ function PermissionsPanel({ file }: { file: DriveFile }): JSX.Element {
     const linkInherited = anyonePerm?.inherited ?? false;
     body = (
       <Stack gap={3}>
-        <GrantForm fileId={file.id} permsKey={permsKey} />
+        <GrantForm fileId={file.id} fileName={file.name} permsKey={permsKey} />
         <RolePermissionPanel file={file} grantsKey={roleGrantsKey(file.id)} />
         <ShareDriftCard fileId={file.id} />
         <LinkSharingToggle file={file} permsKey={permsKey} linkShared={linkShared} linkInherited={linkInherited} />
