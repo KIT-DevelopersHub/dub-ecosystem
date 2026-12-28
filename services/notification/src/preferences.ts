@@ -19,12 +19,17 @@ import { CHANNELS, CHAT_DM_NOTIFY_TYPE, CHAT_MENTION_NOTIFY_TYPE } from "./confi
 // exclusion below.
 const CHAT_IN_APP_DEFAULT_ON: ReadonlySet<string> = new Set([CHAT_MENTION_NOTIFY_TYPE, CHAT_DM_NOTIFY_TYPE]);
 
+// Types whose push default is OFF (T-1688): task.created / task.archived fan out to the whole
+// event audience and are noisy as device pushes. The inbox (in_app) stays on. This changes the
+// DEFAULT only — a user's own override row (exact or prefix) still wins in resolveEnabled.
+const PUSH_DEFAULT_OFF: ReadonlySet<string> = new Set(["task.created", "task.archived"]);
+
 // System defaults (theme4 1-5, frozen):
 //   in_app = on for all types EXCEPT chat.* (avoid double-count with FE6 unread),
 //            except chat.mention / chat.dm which default ON (see above)
 //   email  = on only for urgent notifications
 //   chat   = off
-//   push   = on
+//   push   = on, except task.created / task.archived (off)
 export function defaultEnabled(
   type: NotificationType,
   channel: NotificationChannel,
@@ -39,7 +44,7 @@ export function defaultEnabled(
     case "chat":
       return false;
     case "push":
-      return true;
+      return !PUSH_DEFAULT_OFF.has(type);
   }
 }
 
