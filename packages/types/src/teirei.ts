@@ -170,9 +170,11 @@ export function parseDriveFileId(input: string): string | null {
 }
 
 /** 画面に埋め込む URL (閲覧用。編集は openUrl で Google を開く)。 */
-export function embedUrl(kind: DocKind, fileId: string): string {
+export function embedUrl(kind: DocKind, fileId: string, pageId?: string | null): string {
   const id = encodeURIComponent(fileId);
-  return kind === "minutes" ? `https://docs.google.com/document/d/${id}/preview` : `https://docs.google.com/presentation/d/${id}/embed?start=false&loop=false`;
+  if (kind === "minutes") return `https://docs.google.com/document/d/${id}/preview`;
+  // pageId = スライドの 1 ページを開いた状態で埋め込む (議題の進行用)。
+  return `https://docs.google.com/presentation/d/${id}/embed?start=false&loop=false${pageId ? `#slide=id.${encodeURIComponent(pageId)}` : ""}`;
 }
 
 /** 「Google で開く」(編集)。 */

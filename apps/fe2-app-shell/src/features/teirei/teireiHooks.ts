@@ -146,3 +146,39 @@ export function useSaveSettings() {
     onError: o.fail("設定を保存できませんでした"),
   });
 }
+
+// ---- 議題欄 (回ごとの議題リスト) ----
+
+const agendaKey = (meetingId: string, date: string) => queryKeys.feature("teirei", "agenda", meetingId, date);
+
+export function useAgenda(meetingId: string, date: string) {
+  const api = useTeireiApi();
+  return useQuery({ queryKey: agendaKey(meetingId, date), queryFn: () => api.getAgenda(meetingId, date), staleTime: 15_000 });
+}
+
+/** 議題を丸ごと置き換えて保存する (追加・並べ替え・進行の切り替え・削除はすべてこれ)。先にキャッシュへ反映 → 失敗で戻す。 */
+export function useSaveAgenda(meetingId: string, date: string) {
+  const api = useTeireiApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const key = agendaKey(meetingId, date);
+  return useMutation({
+    mutationFn: (items: teirei.UpdateAgendaRequest["items"]) => api.saveAgenda(meetingId, date, { items }),
+    onMutate: async (items) => {
+      await qc.cancelQueries({ queryKey: key });
+      const snapshot = qc.getQueryData<teirei.AgendaResponse>(key);
+      qc.setQueryData<teirei.AgendaResponse>(key, {
+        meetingId,
+        date,
+        items: items.map((i, n) => ({ id: i.id ?? `tmp_${Date.now()}_${n}`, title: i.title, minutes: i.minutes ?? null, slidePageId: i.slidePageId ?? null, status: i.status ?? "todo" })),
+      });
+      return { snapshot };
+    },
+    onSuccess: (res) => qc.setQueryData(key, res),
+    onError: (err, _v, c) => {
+      qc.setQueryData(key, c?.snapshot);
+      void qc.invalidateQueries({ queryKey: key });
+      toast.show({ kind: "error", title: "議題を保存できませんでした", description: messageFor(err) });
+    },
+  });
+}
