@@ -323,3 +323,25 @@
   align-items: flex-end;
   gap: var(--dub-space-3);
 }
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--dub-font-size-md);
+  font-weight: var(--dub-font-weight-medium);
+  color: var(--dub-color-text-primary);
+}
+
+.recordItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dub-space-2);
+  min-width: 0;
+}
+
+.recordBody {
+  margin: 0;
+  color: var(--dub-color-text-primary);
+  font-size: var(--dub-font-size-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

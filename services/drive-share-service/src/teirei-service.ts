@@ -43,6 +43,8 @@ export interface TeireiStore {
   listAgenda(meetingId: string, date: string): Promise<teirei.AgendaItem[]>;
   /** その回の議題を丸ごと置き換える (並びは items の順)。 */
   replaceAgenda(orgId: string, meetingId: string, date: string, items: teirei.AgendaItem[], userId: string, at: string): Promise<void>;
+  /** ids のうち、別の回 (meetingId × date 以外) の議題として既に使われているもの。 */
+  agendaIdsElsewhere(meetingId: string, date: string, ids: string[]): Promise<Set<string>>;
 }
 
 interface AgendaRow {
@@ -95,6 +97,14 @@ export function createD1TeireiStore(db: DbClient): TeireiStore {
         await db.all<AgendaRow>("SELECT id, title, minutes, slide_page_id, status FROM driveshare_teirei_agenda WHERE meeting_id = ? AND date = ? ORDER BY position", meetingId, date)
       ).map(toAgenda);
     },
+    async agendaIdsElsewhere(meetingId, date, ids) {
+      if (ids.length === 0) return new Set();
+      const rows = await db.all<{ id: string }>(
+        "SELECT id FROM driveshare_teirei_agenda WHERE id IN (SELECT value FROM json_each(?)) AND NOT (meeting_id = ? AND date = ?)",
+        JSON.stringify(ids), meetingId, date,
+      );
+      return new Set(rows.map((r) => r.id));
+    },
     async replaceAgenda(orgId, meetingId, date, items, userId, at) {
       // 1 回の batch (= 1 トランザクション) で消して入れ直す。作成者・作成時刻は同じ id なら引き継ぐ。
       await db.batch([
@@ -145,6 +155,12 @@ export function createInMemoryTeireiStore(): TeireiStore {
     },
     async listAgenda(m, d) {
       return [...(agenda.get(`${m}|${d}`) ?? [])];
+    },
+    async agendaIdsElsewhere(m, d, ids) {
+      const want = new Set(ids);
+      const out = new Set<string>();
+      for (const [key, list] of agenda) if (key !== `${m}|${d}`) for (const i of list) if (want.has(i.id)) out.add(i.id);
+      return out;
     },
     async replaceAgenda(_o, m, d, items) {
       agenda.set(`${m}|${d}`, [...items]);
@@ -386,8 +402,11 @@ export function createTeireiService(deps: TeireiDeps): TeireiService {
         return { id, title, minutes: minutes as number | null, slidePageId: page || null, status };
       });
       if (items.filter((x) => x.status === "doing").length > 1) throw bad("items", "multiple_doing");
-      await store.replaceAgenda(orgId, meetingId, date, items, userId, deps.now());
-      return { meetingId, date, items };
+      // 別の回で使われている id (回からコピーした議題など) は黙って捨てず、この回の新しい id を振って保存する。
+      const elsewhere = await store.agendaIdsElsewhere(meetingId, date, items.map((x) => x.id));
+      const saved = elsewhere.size === 0 ? items : items.map((x) => (elsewhere.has(x.id) ? { ...x, id: `agd_${crypto.randomUUID()}` } : x));
+      await store.replaceAgenda(orgId, meetingId, date, saved, userId, deps.now());
+      return { meetingId, date, items: saved };
     },
   };
 }
