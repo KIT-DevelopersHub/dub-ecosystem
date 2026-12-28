@@ -152,6 +152,14 @@ export class InMemoryTaskRepo implements TaskRepo {
       .map((r) => ({ id: r.id, teamId: r.teamId ?? null }));
   }
 
+  async listAssigneeIdsByEvent(eventId: string): Promise<common.UserId[]> {
+    const ids = new Set<common.UserId>();
+    for (const r of this.rows.values()) {
+      if ((r.eventId ?? null) === eventId && r.archivedAt === null && r.assigneeId) ids.add(r.assigneeId);
+    }
+    return [...ids].sort();
+  }
+
   async teamMonthCounts(month: string): Promise<Array<{ teamId: string; dueTotal: number; dueDone: number }>> {
     const live = [...this.rows.values()].filter((r) => r.archivedAt === null);
     const parents = new Set(live.map((r) => r.parentTaskId));

@@ -154,6 +154,15 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return c.json(await svc.listParticipants(reqCtx(c), c.req.param("id")));
   });
 
+  // T-1688: same answer for the notification service, which resolves recipients from the freeq
+  // drain (no acting user). The keyed route above 401s there. INTERNAL = marker only.
+  app.get("/internal/events/:id/participants", async (c) => {
+    const ctx = c.get("dubCtx") as RequestContext | undefined;
+    const requestId = ctx?.requestId ?? c.req.header("x-dub-request-id") ?? "";
+    const userId = (c.get("userId") as string | undefined) ?? c.req.header("x-dub-user-id");
+    return c.json(await svc.listParticipants({ requestId, ...(userId ? { userId } : {}) }, c.req.param("id")));
+  });
+
   // ---- event details (free-form per-event store) ----
   app.get("/events/:id/details", async (c) => {
     return c.json(await svc.getEventDetails(reqCtx(c), c.req.param("id")));
