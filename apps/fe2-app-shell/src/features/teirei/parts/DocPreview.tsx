@@ -30,7 +30,7 @@ function DummyPreview({ doc }: { doc: teirei.MeetingDoc }): JSX.Element {
   );
 }
 
-export function DocPreview({ doc, pending }: { doc: teirei.MeetingDoc; pending: boolean }): JSX.Element {
+export function DocPreview({ doc, pending, pageId }: { doc: teirei.MeetingDoc; pending: boolean; pageId?: string | null }): JSX.Element {
   if (pending) {
     return (
       <div className={styles.frame} data-kind={doc.kind} data-testid="fe2-teirei-preview-skeleton">
@@ -44,7 +44,7 @@ export function DocPreview({ doc, pending }: { doc: teirei.MeetingDoc; pending: 
       className={styles.frame}
       data-kind={doc.kind}
       data-testid="fe2-teirei-embed"
-      src={teirei.embedUrl(doc.kind, doc.fileId)}
+      src={teirei.embedUrl(doc.kind, doc.fileId, pageId)}
       title={`${teirei.DOC_KIND_LABELS[doc.kind]}: ${doc.name}`}
       loading="lazy"
       allow="fullscreen"

@@ -156,11 +156,12 @@ const ATTENDANCE_WRITE = [
   "PUT /meetings/attendance/links/:googleUserId",
   "PUT /meetings/attendance/settings",
 ];
-const TEIREI_READ = ["GET /meetings/teirei"];
+const TEIREI_READ = ["GET /meetings/teirei", "GET /meetings/teirei/:meetingId/agenda/:date"];
 const TEIREI_WRITE = [
   "DELETE /meetings/teirei/:meetingId/docs/:date/:kind",
   "POST /meetings/teirei/:meetingId/docs/:date/:kind",
   "PUT /meetings/teirei/:meetingId/docs/:date/:kind",
+  "PUT /meetings/teirei/:meetingId/agenda/:date",
   "PUT /meetings/teirei/:meetingId/settings",
 ];
 // Not reachable by ANY role: INTERNAL is a different axis from permissions entirely.

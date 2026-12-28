@@ -6,6 +6,7 @@ import { Badge, EmptyState, ErrorState, IconButton, PageHeader, SegmentedControl
 import { teirei } from "@dub/types";
 import { useAppCapability } from "../../auth/AuthProvider.tsx";
 import { useTeirei } from "./teireiHooks.ts";
+import { AgendaPanel } from "./parts/AgendaPanel.tsx";
 import { DocPanel } from "./parts/DocPanel.tsx";
 import { SettingsDrawer } from "./parts/SettingsDrawer.tsx";
 import styles from "./teirei.module.css";
@@ -67,6 +68,7 @@ function MeetingBody({ meeting, canEdit, onSettings }: { meeting: teirei.TeireiM
             </div>
             {occurrence.date >= today && <Badge tone="info">{occurrence.date === today ? "今日" : "これから"}</Badge>}
           </div>
+          <AgendaPanel key={`agenda-${occurrence.date}`} meeting={meeting} occurrence={occurrence} canEdit={canEdit} />
           <Tabs
             testId="fe2-teirei-kind-tabs"
             activeId={kind}

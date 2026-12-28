@@ -121,6 +121,32 @@ describe("TeireiService", () => {
     expect((await svc.list(EDITOR)).items[0]!.occurrences.find((o) => o.date === "2026-11-30")?.minutes).toBeNull();
   });
 
+  it("agenda: replaces a whole occurrence's items in order, keeps ids, and drops the missing ones", async () => {
+    const { svc, weekly } = await setup();
+    expect((await svc.getAgenda(weekly.id, "2026-11-30")).items).toEqual([]);
+    const a = await svc.updateAgenda(weekly.id, "2026-11-30", { items: [{ title: " 報告 ", minutes: 10 }, { title: "議論", slidePageId: "p_1", status: "doing" }] }, "usr_admin");
+    expect(a.items.map((i) => [i.title, i.minutes, i.slidePageId, i.status])).toEqual([["報告", 10, null, "todo"], ["議論", null, "p_1", "doing"]]);
+    const keep = a.items[1]!;
+    const b = await svc.updateAgenda(weekly.id, "2026-11-30", { items: [{ id: keep.id, title: "議論", status: "done" }, { title: "その他" }] }, "usr_admin");
+    expect(b.items[0]!.id).toBe(keep.id);
+    expect((await svc.getAgenda(weekly.id, "2026-11-30")).items.map((i) => [i.title, i.status])).toEqual([["議論", "done"], ["その他", "todo"]]);
+    // 別の回には出ない
+    expect((await svc.getAgenda(weekly.id, "2026-12-07")).items).toEqual([]);
+  });
+
+  it("agenda: rejects bad input (400), a date that is not an occurrence, and an unknown meeting", async () => {
+    const { svc, weekly } = await setup();
+    const put = (body: unknown, date = "2026-11-30") => svc.updateAgenda(weekly.id, date, body, "usr_admin");
+    await expect(put({})).rejects.toMatchObject({ status: 400 });
+    await expect(put({ items: [{ title: " " }] })).rejects.toMatchObject({ status: 400 });
+    await expect(put({ items: [{ title: "x", minutes: -1 }] })).rejects.toMatchObject({ status: 400 });
+    await expect(put({ items: [{ title: "x", status: "nope" }] })).rejects.toMatchObject({ status: 400 });
+    await expect(put({ items: [{ title: "a", status: "doing" }, { title: "b", status: "doing" }] })).rejects.toMatchObject({ status: 400 });
+    await expect(put({ items: [{ id: "same", title: "a" }, { id: "same", title: "b" }] })).rejects.toMatchObject({ status: 400 });
+    await expect(put({ items: [] }, "2026-12-01")).rejects.toMatchObject({ status: 400 });
+    await expect(svc.getAgenda("nope", "2026-11-30")).rejects.toMatchObject({ status: 404 });
+  });
+
   it("404s a single (non-recurring) or unknown meeting", async () => {
     const { svc } = await setup();
     await expect(svc.unlink("nope", "2026-11-30", "minutes")).rejects.toMatchObject({ status: 404 });
