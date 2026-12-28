@@ -383,11 +383,16 @@ export class EventService {
     await this.auditWrite(ctx, "event.event.archived", "event", id, null);
   }
 
-  async listParticipants(ctx: ReqCtx, id: common.EventId): Promise<ListParticipantsResponse> {
+  // ctx.userId is absent on the INTERNAL route (GET /internal/events/:id/participants): the
+  // notification drain has no acting user (T-1688). The participant set does not depend on it.
+  async listParticipants(
+    ctx: { requestId: string; userId?: common.UserId },
+    id: common.EventId,
+  ): Promise<ListParticipantsResponse> {
     const ev = await this.loadEvent(id);
     const actions = await this.deps.repo.actionsForEvent(id, INCLUDE_ACTIONS_CAP);
     const taskAssignees = await this.deps.taskClient.listAssigneeIds(
-      { requestId: ctx.requestId, userId: ctx.userId },
+      { requestId: ctx.requestId, ...(ctx.userId ? { userId: ctx.userId } : {}) },
       id,
     );
     const set = new Set<common.UserId>();

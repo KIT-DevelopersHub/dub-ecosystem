@@ -89,6 +89,7 @@
       "GET /events/{}/details",
       "GET /events/{}/page-layout",
       "GET /events/{}/section-layout",
+      "GET /internal/events/{}/participants",
       "PUT /events/{}/details",
       "PUT /events/{}/page-layout",
       "PUT /events/{}/section-layout"
@@ -231,6 +232,7 @@
     "missingInSpec": [
       "DELETE /tasks/calendar-events/{}",
       "GET /internal/goal-metrics",
+      "GET /internal/tasks/assignees",
       "PATCH /tasks/calendar-events/{}",
       "POST /tasks/calendar-events"
     ],

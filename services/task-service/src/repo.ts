@@ -194,6 +194,8 @@ export interface TaskRepo {
   /** 今週の達成率: 期限が日本時間の週 (`weekStart` = 月曜の YYYY-MM-DD から7日間) に入るチームのタスク件数。
    *  数える条件は teamMonthCounts と同じ (中止・アーカイブ・親タスク・チームなしは数えない)。 */
   teamWeekCounts(weekStart: string): Promise<TeamMonthCount[]>;
+  /** イベントの担当者 ID (重複なし・null なし)。アーカイブ済みのタスクは数えない。通知の宛先決め用 (T-1688)。 */
+  listAssigneeIdsByEvent(eventId: string): Promise<common.UserId[]>;
   /** Find + mark tasks whose due_at is within [now, now+window] and not yet notified. */
   scanDueSoon(nowMs: number, windowMs: number, now: string): Promise<DueSoonRow[]>;
   /** Append an attachment (file/url) to a task. */
@@ -444,6 +446,16 @@ export function createD1TaskRepo(db: DbClient): TaskRepo {
       }
       await db.batch(stmts);
       return { ok: true, added, removed };
+    },
+
+    async listAssigneeIdsByEvent(eventId: string): Promise<common.UserId[]> {
+      const rows = await db.all<{ assignee_id: string }>(
+        `SELECT DISTINCT assignee_id FROM task_tasks
+         WHERE event_id = ? AND archived_at IS NULL AND assignee_id IS NOT NULL
+         ORDER BY assignee_id`,
+        eventId,
+      );
+      return rows.map((r) => r.assignee_id);
     },
 
     async teamMonthCounts(month: string): Promise<TeamMonthCount[]> {
