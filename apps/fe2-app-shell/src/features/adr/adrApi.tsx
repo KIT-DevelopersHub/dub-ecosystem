@@ -1,0 +1,35 @@
+// イベント ADR の api アダプタと runtime provider。/api/v1/events/:id/adrs → gateway → event-service。
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import type { ApiClient } from "../../lib/api-client.tsx";
+import type { AdrStatus, ListAdrsResponse } from "./adrTypes.ts";
+
+export interface AdrApi {
+  list(eventId: string, status?: AdrStatus): Promise<ListAdrsResponse>;
+}
+
+const base = (eventId: string) => `/api/v1/events/${encodeURIComponent(eventId)}/adrs` as `/api/v1/${string}`;
+
+export function createAdrApi(api: ApiClient): AdrApi {
+  return {
+    list: (eventId, status) =>
+      api.request<ListAdrsResponse>({ method: "GET", path: base(eventId), ...(status ? { query: { status } } : {}) }),
+  };
+}
+
+const Ctx = createContext<AdrApi | null>(null);
+
+export function AdrProvider({ api, children }: { api: ApiClient; children: ReactNode }): JSX.Element {
+  const value = useMemo(() => createAdrApi(api), [api]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** テスト用: AdrApi を直接注入する。 */
+export function AdrApiProvider({ value, children }: { value: AdrApi; children: ReactNode }): JSX.Element {
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useAdrApi(): AdrApi {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useAdrApi must be used within <AdrProvider>");
+  return ctx;
+}
