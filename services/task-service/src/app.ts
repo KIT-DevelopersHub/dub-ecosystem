@@ -196,6 +196,16 @@ export function buildApp(deps: Deps): Hono<{ Variables: PolicyGateVars }> {
     return c.json({ teams: await deps.repo.teamMonthCounts(month) });
   });
 
+  // ---- GET /internal/tasks/assignees?eventId= (通知の宛先決め・T-1688) ----
+  // event-service の内部の参加者経路が、イベントの担当者 ID を引く。外向きの GET /tasks は task:read
+  // （ユーザーの鍵）が要り、freeq の drain 経由の通知はユーザーが無いので 401 になっていた。
+  // ここは INTERNAL（印だけ・鍵なし）で、返すのは担当者 ID の一覧だけ（タスクの中身は返さない）。
+  app.get("/internal/tasks/assignees", async (c) => {
+    const eventId = c.req.query("eventId");
+    if (!eventId) throw errors.validationFailed([{ field: "eventId", reason: "required" }]);
+    return c.json({ userIds: await deps.repo.listAssigneeIdsByEvent(eventId) });
+  });
+
   // ---- POST /internal/events-async (free-tier consumer landing route) ----
   // Free-plan replacement for the dub-q-evt-task Queue consumer: event-service's own
   // @dub/freeq drain POSTs each due event.archived envelope here. Runs the SAME
