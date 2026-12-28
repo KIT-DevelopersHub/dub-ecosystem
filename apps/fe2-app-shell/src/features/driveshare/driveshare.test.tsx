@@ -388,6 +388,40 @@ describe("DriveShareScreen", () => {
     await user.click(screen.getByRole("button", { name: "キャンセル" }));
     expect(setLinkSharing).not.toHaveBeenCalled();
   });
+
+  it("role grant asks first; grantRole runs only after 共有する", async () => {
+    const user = userEvent.setup();
+    const grantRole = vi.fn((fileId: string, req: { roleId: string; driveRole: "reader" | "commenter" | "writer" }) =>
+      Promise.resolve({ id: "rg_new", fileId, roleId: req.roleId, roleName: "会場", driveRole: req.driveRole, memberCount: 3, appliedCount: 3, grantedBy: "hackit@gmail.com", grantedAt: "2026-08-13T00:00:00Z" }),
+    );
+    render(wrap(<DriveShareScreen />, stubApi({ grantRole })));
+    await waitFor(() => expect(screen.getAllByTestId("fe2-driveshare-file").length).toBe(2));
+    await user.click(screen.getByRole("button", { name: /予算管理/ }));
+    await screen.findByTestId("fe2-driveshare-role-panel");
+    await user.selectOptions(await screen.findByTestId("fe2-driveshare-role-picker"), "role_venue");
+    await user.click(screen.getByTestId("fe2-driveshare-role-submit"));
+    // confirm dialog first; the API is not called yet
+    expect(screen.getByText("ロールに共有しますか？")).toBeInTheDocument();
+    expect(grantRole).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "共有する" }));
+    await waitFor(() => expect(grantRole).toHaveBeenCalledWith("fil_budget", { roleId: "role_venue", driveRole: "reader" }));
+  });
+
+  it("cancelling the role grant confirm does not call grantRole and keeps the picked role", async () => {
+    const user = userEvent.setup();
+    const grantRole = vi.fn(() => Promise.reject(new Error("must not be called")));
+    render(wrap(<DriveShareScreen />, stubApi({ grantRole: grantRole as never })));
+    await waitFor(() => expect(screen.getAllByTestId("fe2-driveshare-file").length).toBe(2));
+    await user.click(screen.getByRole("button", { name: /予算管理/ }));
+    await screen.findByTestId("fe2-driveshare-role-panel");
+    const picker = await screen.findByTestId("fe2-driveshare-role-picker");
+    await user.selectOptions(picker, "role_venue");
+    await user.click(screen.getByTestId("fe2-driveshare-role-submit"));
+    await user.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(grantRole).not.toHaveBeenCalled();
+    expect(screen.queryByText("ロールに共有しますか？")).toBeNull();
+    expect(screen.getByTestId("fe2-driveshare-role-picker")).toHaveValue("role_venue");
+  });
 });
 
 describe("finishRoleGrant (a role larger than one request can handle)", () => {
