@@ -5,7 +5,7 @@
 -- slide_page_id optionally points at one page of the occurrence's 資料 (driveshare_teirei_docs kind=slides)
 -- so the screen can show that slide while the item is in progress.
 -- No FK to driveshare_meetings (same reason as 0006/0007): deleting a meeting must not fail on these.
-CREATE TABLE driveshare_teirei_agenda (
+CREATE TABLE IF NOT EXISTS driveshare_teirei_agenda (
   id            TEXT PRIMARY KEY,
   org_id        TEXT NOT NULL,
   meeting_id    TEXT NOT NULL,
@@ -19,5 +19,5 @@ CREATE TABLE driveshare_teirei_agenda (
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL
 );
-CREATE INDEX idx_driveshare_teirei_agenda_occ ON driveshare_teirei_agenda(meeting_id, date, position);
-CREATE INDEX idx_driveshare_teirei_agenda_org ON driveshare_teirei_agenda(org_id, meeting_id);
+CREATE INDEX IF NOT EXISTS idx_driveshare_teirei_agenda_occ ON driveshare_teirei_agenda(meeting_id, date, position);
+CREATE INDEX IF NOT EXISTS idx_driveshare_teirei_agenda_org ON driveshare_teirei_agenda(org_id, meeting_id);
