@@ -286,3 +286,28 @@ CREATE TABLE driveshare_meeting_minutes (
 CREATE INDEX idx_driveshare_meeting_minutes_date ON driveshare_meeting_minutes(occurrence_date);
 `.trim(),
 };
+
+// Physical twin: infra/d1/migrations/driveshare/0011_teirei_agenda.sql (lockstep test).
+// 定例 Meeting: 議題欄（occurrence ごとの議題リスト）。
+export const DRIVESHARE_TEIREI_AGENDA_MIGRATION: Migration = {
+  namespace: "driveshare",
+  id: "0011_teirei_agenda",
+  up: `
+CREATE TABLE IF NOT EXISTS driveshare_teirei_agenda (
+  id            TEXT PRIMARY KEY,
+  org_id        TEXT NOT NULL,
+  meeting_id    TEXT NOT NULL,
+  date          TEXT NOT NULL,
+  position      INTEGER NOT NULL,
+  title         TEXT NOT NULL,
+  minutes       INTEGER,
+  slide_page_id TEXT,
+  status        TEXT NOT NULL CHECK (status IN ('todo','doing','done')),
+  created_by    TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_driveshare_teirei_agenda_occ ON driveshare_teirei_agenda(meeting_id, date, position);
+CREATE INDEX IF NOT EXISTS idx_driveshare_teirei_agenda_org ON driveshare_teirei_agenda(org_id, meeting_id);
+`.trim(),
+};

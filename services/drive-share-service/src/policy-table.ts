@@ -75,6 +75,9 @@ export const POLICY_TABLE = definePolicyTable({
   "POST /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit"),
   "PUT /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit"),
   "DELETE /meetings/teirei/:meetingId/docs/:date/:kind": appLevel("teirei", "edit"),
+  // 議題欄 (回ごとの議題リスト)。見るのは view、置き換えは edit。
+  "GET /meetings/teirei/:meetingId/agenda/:date": appLevel("teirei", "view"),
+  "PUT /meetings/teirei/:meetingId/agenda/:date": appLevel("teirei", "edit"),
 
   // ---- カレンダー > ミーティング ----
   "GET /meetings": MEETINGS_VIEW,
