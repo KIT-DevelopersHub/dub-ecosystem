@@ -100,6 +100,7 @@ class FakeSlack {
     const api = {
       listChannels: async () => (this.hit("conversations.list"), this.channels),
       usersPage: async (cursor: string | null) => (this.hit("users.list"), this.paged(USERS, cursor, 2)),
+      authTest: async () => (this.hit("auth.test"), { teamId: "T_KIT", teamName: "KIT DH", botName: "lmb", botUserId: "U_LMB", botId: "B_LMB", scopes: ["channels:read", "users:read"] }),
       joinChannel: async () => this.hit("conversations.join"),
       membersOfChannel: async () => (this.hit("conversations.members"), ["U_ALICE", "U_GONE", "U_BOT"]),
       bookmarksForChannel: async () => (this.hit("bookmarks.list"), this.bookmarks),
@@ -344,6 +345,16 @@ describe("Slack import routes", () => {
     expect((await call(a, "GET", "/chat/slack-import/channels", { userId: ADMIN })).status).toBe(412);
     expect((await call(a, "GET", "/chat/slack-import/jobs", { userId: ADMIN })).json).toEqual({ items: [] });
     expect((await call(app(undefined), "GET", "/chat/slack-import/jobs", { userId: ADMIN })).status).toBe(412);
+  });
+
+  it("T-1167 whoami: admin gets team/bot/scopes only (read-only call), others get 403, no token", async () => {
+    const a = app(importer);
+    const res = await call(a, "GET", "/chat/slack-sync/whoami", { userId: ADMIN });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ teamId: "T_KIT", teamName: "KIT DH", botName: "lmb", botUserId: "U_LMB", botId: "B_LMB", scopes: ["channels:read", "users:read"] });
+    expect(slack.calls).toEqual(["auth.test"]);
+    expect((await call(app(importer, ALL_CHAT_KEYS), "GET", "/chat/slack-sync/whoami", { userId: ADMIN })).status).toBe(403);
+    expect((await call(app(build({ slack: null })), "GET", "/chat/slack-sync/whoami", { userId: ADMIN })).status).toBe(412);
   });
 
   it("404s an unknown Slack channel and 400s a missing one", async () => {

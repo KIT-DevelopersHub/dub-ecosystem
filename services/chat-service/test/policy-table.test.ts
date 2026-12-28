@@ -135,6 +135,7 @@ const CHANGE_VISIBILITY = ["PUT /chat/channels/:id/visibility"]; // + chat:chang
 // Slack channel import: 編集 + chat:slack_import (admin only by default).
 const SLACK_IMPORT = [
   "GET /chat/slack-import/channels",
+  "GET /chat/slack-sync/whoami",
   "GET /chat/slack-import/jobs",
   "GET /chat/slack-import/jobs/:id",
   "POST /chat/slack-import/jobs",
