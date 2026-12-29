@@ -44,7 +44,7 @@ import { goalsRoutes, goalsNav, GoalsProvider } from "../features/goals/index.ts
 import { accountingRoutes, accountingNav, AccountingProvider } from "../features/accounting/index.tsx";
 import { slackBotRoutes, slackBotNav, SlackBotProvider } from "../features/slackbot/index.tsx";
 import { teireiRoutes, teireiNav, TeireiProvider } from "../features/teirei/index.tsx";
-import { AdrProvider, AdrRoute } from "../features/adr/index.tsx";
+import { AdrProvider, AdrRoute, AdrDecidedSection } from "../features/adr/index.tsx";
 import { LpProvider } from "../features/lp/LpProvider.tsx";
 import { commanderRoutes, commanderNav } from "../features/commander/index.tsx";
 import { CommanderProvider } from "../features/commander/CommanderProvider.tsx";
@@ -186,7 +186,10 @@ function adaptEvents(api: ApiClient): FeatureModule {
   const wAdr = providerWrapper(AdrProvider, api);
   const src = eventFeatureModule.routes as readonly SourceRoute[];
   const routes: FeatureRoute[] = src.map((r) => {
-    const route = wrapRoute(r, wEvent);
+    // イベント詳細だけ、本体の下に「確定した決定記録」（T-1240）を足す。子ルート（tasks・adrs）は別画面なので影響しない。
+    const route = r.path === routePaths.detail
+      ? wrapRoute(r, (node) => wEvent(wAdr(createElement(Fragment, null, node, createElement(AdrDecidedSection)))))
+      : wrapRoute(r, wEvent);
     // Splice FE4's real event-scoped task nest under FE3's event detail route.
     // FE4 owns these paths; FE3 declares no tasks body, so no duplicate results.
     if (r.path === routePaths.detail) {
