@@ -151,6 +151,11 @@ export function MyTasksPage({ currentUserId, people, teams, permissions }: MyTas
     return (id: common.TaskId) => !id.startsWith("task_temp_") && check(id);
   }, [tasks, currentUserId, permissions, myTeamIds]);
 
+  // 「タスクを発行」 is shown only to people who may create tasks (task:write). The server
+  // already refuses POST /tasks without it; this just stops offering a button that fails.
+  // Omitted permissions (standalone hosts) keep the old always-shown behaviour.
+  const canIssue = permissions === undefined || (permissions !== null && permissions.includes("task:write"));
+
   // #880 kanban status change (drag or 「移動」). Optimistic: the card jumps column at once,
   // reconciles with the server row, and rolls back with a toast on failure.
   const onMove = async (t: task.Task, to: task.TaskStatus) => {
@@ -251,9 +256,11 @@ export function MyTasksPage({ currentUserId, people, teams, permissions }: MyTas
           <h1 className={styles.myTitle}>マイタスク</h1>
           <p className={styles.mySubtitle}>自分に関わるタスクを状態ごとに並べます。カードをドラッグするか「移動」で状態を変えられます。</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} testId="fe4-mytasks-create-open">
-          ＋ タスクを発行
-        </Button>
+        {canIssue && (
+          <Button onClick={() => setCreateOpen(true)} testId="fe4-mytasks-create-open">
+            ＋ タスクを発行
+          </Button>
+        )}
       </header>
 
       <div className={styles.lensTabs} role="tablist" aria-label="表示するタスクの範囲">

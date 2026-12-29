@@ -95,3 +95,29 @@ describe("MeTasksRoute — 「タスクを発行」 is pressable (unlinked-issue
     });
   });
 });
+
+describe("MeTasksRoute — 「タスクを発行」 follows task:write", () => {
+  function renderWith(permissions: string[] | null) {
+    return render(
+      <ApiClientProvider client={new MockApiClient({ events: EVENTS, currentUserId: ME })}>
+        <TaskRouteProvider value={{ currentUserId: ME, permissions: permissions as never }}>
+          <MeTasksRoute />
+        </TaskRouteProvider>
+      </ApiClientProvider>,
+    );
+  }
+  it("hides the button for a read-only role (task:read only)", async () => {
+    renderWith(["task:read"]);
+    await screen.findByTestId("fe4-me-tasks");
+    expect(screen.queryByTestId("fe4-mytasks-create-open")).toBeNull();
+  });
+  it("hides the button while permissions are unloaded (null, fail-closed)", async () => {
+    renderWith(null);
+    await screen.findByTestId("fe4-me-tasks");
+    expect(screen.queryByTestId("fe4-mytasks-create-open")).toBeNull();
+  });
+  it("shows the button with task:write", async () => {
+    renderWith(["task:read", "task:write"]);
+    expect(await screen.findByTestId("fe4-mytasks-create-open")).toBeTruthy();
+  });
+});
