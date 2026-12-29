@@ -25,6 +25,7 @@ import {
   layoutSpans,
   layoutTimedDay,
   monthGridDays,
+  pickMonthTimed,
   sameDates,
   shiftAnchor,
   toCalendarItem,
@@ -357,5 +358,25 @@ describe("datesAfterDrag", () => {
     const { startAt, dueAt } = timed.task;
     expect(sameDates(timed.task, { startAt: new Date(startAt!).toISOString(), dueAt })).toBe(true);
     expect(sameDates(timed.task, { startAt, dueAt: new Date(Date.parse(dueAt!) + 60_000).toISOString() })).toBe(false);
+  });
+});
+
+describe("pickMonthTimed (月表示で入りきらない日はミーティングを先に残す)", () => {
+  const at = (id: string, h: number) =>
+    toCalendarItem(mk(id, { startAt: local(2026, 12, 21, h).toISOString(), dueAt: local(2026, 12, 21, h + 1).toISOString() }))!;
+  const morning = [at("a", 9), at("b", 10), at("c", 11), at("d", 13)];
+  const teirei = at("meet:dsm_teirei@2026-12-21", 20);
+
+  it("returns everything (same order) when it all fits", () => {
+    expect(pickMonthTimed([...morning, teirei], 5).map((i) => i.task.id)).toEqual(["a", "b", "c", "d", "meet:dsm_teirei@2026-12-21"]);
+  });
+  it("keeps the 20:00 meeting instead of dropping it into 他N件, drawn in time order", () => {
+    expect(pickMonthTimed([...morning, teirei], 3).map((i) => i.task.id)).toEqual(["a", "b", "meet:dsm_teirei@2026-12-21"]);
+  });
+  it("without meetings, keeps the earliest ones as before", () => {
+    expect(pickMonthTimed(morning, 2).map((i) => i.task.id)).toEqual(["a", "b"]);
+  });
+  it("no free rows → nothing", () => {
+    expect(pickMonthTimed([...morning, teirei], 0)).toEqual([]);
   });
 });
