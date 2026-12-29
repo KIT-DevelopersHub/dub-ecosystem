@@ -26,7 +26,7 @@ export interface Env {
   // real downstream port through this binding when present, and record "skipped"
   // (detail=channel_not_wired) when the binding is absent — never a fake/stub delivery.
   SVC_IDENTITY: Fetcher; // roles expansion + email resolution + authz/check
-  SVC_EVENT: Fetcher; // GET /events/:id/participants
+  SVC_EVENT: Fetcher; // GET /internal/events/:id/participants
   SVC_AUDIT?: Fetcher; // audit-log async ingest (free-tier outbox drain delivery target)
   SVC_MAIL_GATEWAY?: Fetcher; // POST /send (absent = EmailAdapter -> skipped)
   SVC_CHAT?: Fetcher; // POST /internal/system-messages (absent = ChatAdapter -> skipped)

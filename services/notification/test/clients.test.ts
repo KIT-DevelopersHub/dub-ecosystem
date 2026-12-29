@@ -5,7 +5,7 @@
 // role fan-out call 404'd and was swallowed as best-effort.
 import { describe, it, expect } from "vitest";
 import type { Fetcher } from "@cloudflare/workers-types";
-import { makeIdentityPort, makePushPort } from "../src/clients";
+import { makeEventPort, makeIdentityPort, makePushPort } from "../src/clients";
 import { ctx } from "./helpers";
 
 // Records the path + query of every request and answers role expansion with a page.
@@ -107,5 +107,35 @@ describe("makePushPort.dispatch", () => {
       ctx(),
     );
     expect((calls[0]!.body as { payload: { body: string } }).payload.body).toBe("");
+  });
+});
+
+// T-1688: recipients of event-audience notifications (task.created / due_soon / archived,
+// event.*) are resolved from the freeq drain, which has no acting user. The keyed external
+// GET /events/:id/participants answered 401 there (-> 502 on all 104 failed rows). The port
+// MUST use the INTERNAL route.
+describe("makeEventPort.listParticipantIds", () => {
+  it("calls the INTERNAL route /internal/events/:id/participants, with the marker and no user id", async () => {
+    const seen: { path: string; internal: string | null; user: string | null }[] = [];
+    const binding = {
+      async fetch(req: Request): Promise<Response> {
+        const url = new URL(req.url);
+        seen.push({
+          path: url.pathname,
+          internal: req.headers.get("x-dub-internal"),
+          user: req.headers.get("x-dub-user-id"),
+        });
+        return new Response(JSON.stringify({ userIds: ["usr_a", "usr_b"] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    } as unknown as Fetcher;
+    const ids = await makeEventPort(binding).listParticipantIds("evt 1", ctx());
+    expect(ids).toEqual(["usr_a", "usr_b"]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.path).toBe("/internal/events/evt%201/participants");
+    expect(seen[0]!.internal).not.toBeNull();
+    expect(seen[0]!.user).toBeNull();
   });
 });

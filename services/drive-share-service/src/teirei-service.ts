@@ -40,7 +40,19 @@ export interface TeireiStore {
   deleteDoc(meetingId: string, date: string, kind: teirei.DocKind): Promise<void>;
   listSettings(orgId: string): Promise<Map<string, teirei.TeireiSettings>>;
   putSettings(orgId: string, meetingId: string, s: teirei.TeireiSettings, userId: string, at: string): Promise<void>;
+  listAgenda(meetingId: string, date: string): Promise<teirei.AgendaItem[]>;
+  /** その回の議題を丸ごと置き換える (並びは items の順)。 */
+  replaceAgenda(orgId: string, meetingId: string, date: string, items: teirei.AgendaItem[], userId: string, at: string): Promise<void>;
 }
+
+interface AgendaRow {
+  id: string;
+  title: string;
+  minutes: number | null;
+  slide_page_id: string | null;
+  status: teirei.AgendaStatus;
+}
+const toAgenda = (r: AgendaRow): teirei.AgendaItem => ({ id: r.id, title: r.title, minutes: r.minutes, slidePageId: r.slide_page_id, status: r.status });
 
 const toDoc = (r: DocRow): teirei.MeetingDoc => ({
   meetingId: r.meeting_id, date: r.date, kind: r.kind, fileId: r.file_id, name: r.name, origin: r.origin, createdBy: r.created_by, createdAt: r.created_at,
@@ -78,12 +90,34 @@ export function createD1TeireiStore(db: DbClient): TeireiStore {
         orgId, meetingId, s.minutesTemplateId, s.slidesTemplateId, s.folderId, userId, at,
       );
     },
+    async listAgenda(meetingId, date) {
+      return (
+        await db.all<AgendaRow>("SELECT id, title, minutes, slide_page_id, status FROM driveshare_teirei_agenda WHERE meeting_id = ? AND date = ? ORDER BY position", meetingId, date)
+      ).map(toAgenda);
+    },
+    async replaceAgenda(orgId, meetingId, date, items, userId, at) {
+      // 1 回の batch (= 1 トランザクション) で消して入れ直す。作成者・作成時刻は同じ id なら引き継ぐ。
+      await db.batch([
+        {
+          sql: "DELETE FROM driveshare_teirei_agenda WHERE meeting_id = ? AND date = ? AND id NOT IN (SELECT value FROM json_each(?))",
+          binds: [meetingId, date, JSON.stringify(items.map((i) => i.id))],
+        },
+        ...items.map((i, position) => ({
+          sql:
+            "INSERT INTO driveshare_teirei_agenda (id, org_id, meeting_id, date, position, title, minutes, slide_page_id, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+            "ON CONFLICT(id) DO UPDATE SET position = excluded.position, title = excluded.title, minutes = excluded.minutes, slide_page_id = excluded.slide_page_id, status = excluded.status, updated_at = excluded.updated_at " +
+            "WHERE driveshare_teirei_agenda.meeting_id = excluded.meeting_id AND driveshare_teirei_agenda.date = excluded.date",
+          binds: [i.id, orgId, meetingId, date, position, i.title, i.minutes, i.slidePageId, i.status, userId, at, at],
+        })),
+      ]);
+    },
   };
 }
 
 export function createInMemoryTeireiStore(): TeireiStore {
   const docs = new Map<string, teirei.MeetingDoc>();
   const settings = new Map<string, teirei.TeireiSettings>();
+  const agenda = new Map<string, teirei.AgendaItem[]>();
   const k = (m: string, d: string, kind: string) => `${m}|${d}|${kind}`;
   return {
     async listDocs() {
@@ -108,6 +142,12 @@ export function createInMemoryTeireiStore(): TeireiStore {
     },
     async putSettings(_o, m, s) {
       settings.set(m, s);
+    },
+    async listAgenda(m, d) {
+      return [...(agenda.get(`${m}|${d}`) ?? [])];
+    },
+    async replaceAgenda(_o, m, d, items) {
+      agenda.set(`${m}|${d}`, [...items]);
     },
   };
 }
@@ -136,6 +176,8 @@ export interface TeireiService {
   link(meetingId: string, date: string, kind: string, body: unknown, userId: string): Promise<teirei.MeetingDoc>;
   unlink(meetingId: string, date: string, kind: string): Promise<void>;
   updateSettings(meetingId: string, body: unknown, userId: string): Promise<teirei.TeireiSettings>;
+  getAgenda(meetingId: string, date: string): Promise<teirei.AgendaResponse>;
+  updateAgenda(meetingId: string, date: string, body: unknown, userId: string): Promise<teirei.AgendaResponse>;
 }
 
 const DAY_MS = 86_400_000;
@@ -311,6 +353,41 @@ export function createTeireiService(deps: TeireiDeps): TeireiService {
       };
       await store.putSettings(orgId, meetingId, s, userId, deps.now());
       return s;
+    },
+
+    async getAgenda(meetingId, date) {
+      if (!teirei.isIsoDate(date)) throw bad("date", "invalid");
+      assertOccurrence(await findMeeting(meetingId), date);
+      return { meetingId, date, items: await store.listAgenda(meetingId, date) };
+    },
+
+    async updateAgenda(meetingId, date, body, userId) {
+      if (!teirei.isIsoDate(date)) throw bad("date", "invalid");
+      assertOccurrence(await findMeeting(meetingId), date);
+      const raw = (body as { items?: unknown } | null)?.items;
+      if (!Array.isArray(raw)) throw bad("items", "invalid");
+      if (raw.length > teirei.AGENDA_MAX_ITEMS) throw bad("items", "too_many");
+      const seen = new Set<string>();
+      const items: teirei.AgendaItem[] = raw.map((r, i) => {
+        const f = `items[${i}]`;
+        const o = (r ?? {}) as Record<string, unknown>;
+        const title = typeof o.title === "string" ? o.title.trim() : "";
+        if (!title) throw bad(`${f}.title`, "required");
+        if (title.length > teirei.AGENDA_TITLE_MAX) throw bad(`${f}.title`, "too_long");
+        const minutes = o.minutes ?? null;
+        if (minutes !== null && !(typeof minutes === "number" && Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440)) throw bad(`${f}.minutes`, "invalid");
+        const page = typeof o.slidePageId === "string" ? o.slidePageId.trim() : "";
+        if (page && !/^[A-Za-z0-9_-]{1,200}$/.test(page)) throw bad(`${f}.slidePageId`, "invalid");
+        const status = o.status ?? "todo";
+        if (!teirei.isAgendaStatus(status)) throw bad(`${f}.status`, "invalid");
+        const id = typeof o.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o.id) ? o.id : `agd_${crypto.randomUUID()}`;
+        if (seen.has(id)) throw bad(`${f}.id`, "duplicate");
+        seen.add(id);
+        return { id, title, minutes: minutes as number | null, slidePageId: page || null, status };
+      });
+      if (items.filter((x) => x.status === "doing").length > 1) throw bad("items", "multiple_doing");
+      await store.replaceAgenda(orgId, meetingId, date, items, userId, deps.now());
+      return { meetingId, date, items };
     },
   };
 }

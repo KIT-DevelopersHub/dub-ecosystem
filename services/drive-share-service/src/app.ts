@@ -223,6 +223,12 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   app.put("/meetings/teirei/:meetingId/docs/:date/:kind", async (c) =>
     c.json(await teireiSvc().link(c.req.param("meetingId"), c.req.param("date"), c.req.param("kind"), await parseBody<unknown>(c), c.get("userId"))),
   );
+  app.get("/meetings/teirei/:meetingId/agenda/:date", async (c) =>
+    c.json(await teireiSvc().getAgenda(c.req.param("meetingId"), c.req.param("date"))),
+  );
+  app.put("/meetings/teirei/:meetingId/agenda/:date", async (c) =>
+    c.json(await teireiSvc().updateAgenda(c.req.param("meetingId"), c.req.param("date"), await parseBody<unknown>(c), c.get("userId"))),
+  );
   app.delete("/meetings/teirei/:meetingId/docs/:date/:kind", async (c) => {
     await teireiSvc().unlink(c.req.param("meetingId"), c.req.param("date"), c.req.param("kind"));
     return c.body(null, 204);

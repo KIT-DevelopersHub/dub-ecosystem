@@ -117,6 +117,40 @@ export interface UpdateSettingsRequest {
   folder: string;
 }
 
+// ---- 議題欄 (回ごとの議題リスト。T-1232 ②) ----
+
+export type AgendaStatus = "todo" | "doing" | "done";
+export const AGENDA_STATUSES: readonly AgendaStatus[] = ["todo", "doing", "done"];
+export const isAgendaStatus = (v: unknown): v is AgendaStatus => (AGENDA_STATUSES as readonly unknown[]).includes(v);
+export const AGENDA_MAX_ITEMS = 50;
+export const AGENDA_TITLE_MAX = 200;
+
+export function agendaPath(meetingId: string, date: ISODate): string {
+  return `${BASE}/${encodeURIComponent(meetingId)}/agenda/${encodeURIComponent(date)}`;
+}
+
+export interface AgendaItem {
+  id: string;
+  title: string;
+  /** 目安の時間 (分)。無ければ null。 */
+  minutes: number | null;
+  /** 資料 (スライド) のページ ID。進行中にこのページを出す。無ければ null。 */
+  slidePageId: string | null;
+  status: AgendaStatus;
+}
+
+/** GET /meetings/teirei/:meetingId/agenda/:date。並びは進行の順。 */
+export interface AgendaResponse {
+  meetingId: string;
+  date: ISODate;
+  items: AgendaItem[];
+}
+
+/** PUT /meetings/teirei/:meetingId/agenda/:date = その回の議題を丸ごと置き換える (id があれば引き継ぐ。status の既定は todo)。 */
+export interface UpdateAgendaRequest {
+  items: Array<{ id?: string; title: string; minutes?: number | null; slidePageId?: string | null; status?: AgendaStatus }>;
+}
+
 // ---- Drive の URL ----
 
 const ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
@@ -136,9 +170,11 @@ export function parseDriveFileId(input: string): string | null {
 }
 
 /** 画面に埋め込む URL (閲覧用。編集は openUrl で Google を開く)。 */
-export function embedUrl(kind: DocKind, fileId: string): string {
+export function embedUrl(kind: DocKind, fileId: string, pageId?: string | null): string {
   const id = encodeURIComponent(fileId);
-  return kind === "minutes" ? `https://docs.google.com/document/d/${id}/preview` : `https://docs.google.com/presentation/d/${id}/embed?start=false&loop=false`;
+  if (kind === "minutes") return `https://docs.google.com/document/d/${id}/preview`;
+  // pageId = スライドの 1 ページを開いた状態で埋め込む (議題の進行用)。
+  return `https://docs.google.com/presentation/d/${id}/embed?start=false&loop=false${pageId ? `#slide=id.${encodeURIComponent(pageId)}` : ""}`;
 }
 
 /** 「Google で開く」(編集)。 */

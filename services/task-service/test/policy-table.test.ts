@@ -106,7 +106,12 @@ const ARCHIVE = ["DELETE /tasks/:id"];
 const CALENDAR_WRITES = ["PATCH /tasks/calendar-events/:id", "POST /tasks/calendar-events"];
 const CALENDAR_ARCHIVE = ["DELETE /tasks/calendar-events/:id"];
 // Not reachable by ANY role: INTERNAL is a different axis from permissions entirely.
-const INTERNAL_ROUTES = ["GET /health", "GET /internal/goal-metrics", "POST /internal/events-async"];
+const INTERNAL_ROUTES = [
+  "GET /health",
+  "GET /internal/goal-metrics",
+  "GET /internal/tasks/assignees",
+  "POST /internal/events-async",
+];
 // The whole external surface — what a caller can reach through api-gateway at most.
 const FULL = [...READS, ...WRITES, ...ARCHIVE].sort();
 const EVERY_EXTERNAL = [...FULL, ...CALENDAR_WRITES, ...CALENDAR_ARCHIVE].sort();
@@ -168,6 +173,44 @@ describe("INTERNAL routes at runtime", () => {
     expect(((await res.json()) as { error: { details: { reason: string } } }).error.details.reason).toBe(
       "internal_only",
     );
+  });
+});
+
+// T-1688: 通知の宛先決め用の内部ルート。印なし=403（外から呼べない）・印あり=ユーザー無しで 200。
+describe("GET /internal/tasks/assignees (T-1688)", () => {
+  const S2S = { "x-dub-internal": "1" };
+
+  it("403s without the marker, even for an authenticated user holding every key", async () => {
+    const res = await buildTestApp().request("/internal/tasks/assignees?eventId=evt_1", userInit("GET"));
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: { details: { reason: string } } }).error.details.reason).toBe(
+      "internal_only",
+    );
+  });
+
+  it("403s with no headers at all", async () => {
+    const res = await buildTestApp().request("/internal/tasks/assignees?eventId=evt_1");
+    expect(res.status).toBe(403);
+  });
+
+  it("answers a marker-only call (no user id, no keys) with the distinct assignee ids only", async () => {
+    const h = makeHarness();
+    const app = buildApp(h.deps);
+    for (const [title, assigneeId] of [["a", "usr_b"], ["b", "usr_a"], ["c", "usr_b"]] as const) {
+      expect((await app.request("/tasks", userInit("POST", { eventId: "evt_1", title, assigneeId }))).status).toBe(201);
+    }
+    expect((await app.request("/tasks", userInit("POST", { eventId: "evt_1", title: "none" }))).status).toBe(201);
+    expect((await app.request("/tasks", userInit("POST", { eventId: "evt_2", title: "x", assigneeId: "usr_z" }))).status).toBe(201);
+    // keyed routes would refuse everything now; the INTERNAL route must not ask.
+    for (const k of ["app:tasks:view", "task:read"] as const) h.authz.denied.add(k);
+    const res = await app.request("/internal/tasks/assignees?eventId=evt_1", { headers: S2S });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ userIds: ["usr_a", "usr_b"] });
+  });
+
+  it("400s without eventId", async () => {
+    const res = await buildTestApp().request("/internal/tasks/assignees", { headers: S2S });
+    expect(res.status).toBe(400);
   });
 });
 

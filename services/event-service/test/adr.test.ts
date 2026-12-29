@@ -1,6 +1,6 @@
 // T-1240 / N-18: イベント ADR（作成 → 提出 → 確定／差し戻し）。権限は新しいキーを足さず既存の
 // event:read / event:write / event:admin ＋ 指名された承認者で決める。
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createDbClient } from "@dub/db";
 import { makeD1 } from "./d1";
@@ -203,5 +203,78 @@ describe("D1: migration 0008 + repo on real SQLite", () => {
     expect(await repo.nextAdrRev("adr_a")).toBe(2);
     await repo.addAdrDecision({ id: "d1", adrId: "adr_a", outcome: "returned", reason: "x", decidedBy: "lead", decidedAt: "2026-08-03T00:00:00.000Z" });
     expect((await repo.listAdrDecisions("adr_a")).map((d) => d.outcome)).toEqual(["returned"]);
+  });
+});
+
+describe("ADR: Dub 内の通知（T-1645・notification.requested）", () => {
+  const requested = (deps: ReturnType<typeof makeDeps>) => deps.publisher.events.filter((e) => e.name === "notification.requested");
+
+  it("提出は承認者へ、確定は作成者へ、差し戻しは作成者へ（理由つき）出る", async () => {
+    const deps = makeDeps();
+    const ev = seedEvent(deps);
+    const app = createApp(deps);
+    const a = await draft(app, ev);
+    expect(requested(deps)).toHaveLength(0); // 下書きでは出ない
+
+    await call(app, "POST", `/events/${ev}/adrs/${a.id}/submit`, { userId: "user_author", body: { version: 1, approverId: "user_lead" } });
+    expect(requested(deps).map((e) => e.payload)).toEqual([expect.objectContaining({ type: "event.adr.submitted", recipientIds: ["user_lead"] })]);
+
+    await call(app, "POST", `/events/${ev}/adrs/${a.id}/return`, { userId: "user_lead", body: { version: 2, reason: "費用の根拠が無い" } });
+    const ret = requested(deps)[1]!.payload as any;
+    expect(ret).toMatchObject({ type: "event.adr.returned", recipientIds: ["user_author"] });
+    expect(ret.body).toContain("費用の根拠が無い");
+
+    await call(app, "POST", `/events/${ev}/adrs/${a.id}/submit`, { userId: "user_author", body: { version: 3 } });
+    await call(app, "POST", `/events/${ev}/adrs/${a.id}/approve`, { userId: "user_lead", body: { version: 4 } });
+    const all = requested(deps).map((e) => e.payload as any);
+    expect(all.map((p) => [p.type, p.recipientIds])).toEqual([
+      ["event.adr.submitted", ["user_lead"]],
+      ["event.adr.returned", ["user_author"]],
+      ["event.adr.submitted", ["user_lead"]],
+      ["event.adr.decided", ["user_author"]],
+    ]);
+    expect(requested(deps).every((e) => e.actorId !== null)).toBe(true);
+  });
+
+  it("失敗した操作（403・409・入力不正）では出ない", async () => {
+    const deps = makeDeps();
+    const ev = seedEvent(deps);
+    const app = createApp(deps);
+    const a = await draft(app, ev);
+    expect((await call(app, "POST", `/events/${ev}/adrs/${a.id}/submit`, { userId: "user_author", body: { version: 1 } })).status).toBe(400); // 承認者なし
+    expect((await call(app, "POST", `/events/${ev}/adrs/${a.id}/submit`, { userId: "user_author", body: { version: 9, approverId: "user_lead" } })).status).toBe(409);
+    await call(app, "POST", `/events/${ev}/adrs/${a.id}/submit`, { userId: "user_author", body: { version: 1, approverId: "user_lead" } });
+    const before = requested(deps).length;
+    expect((await call(app, "POST", `/events/${ev}/adrs/${a.id}/approve`, { userId: "user_other", body: { version: 2 } })).status).toBe(403);
+    expect((await call(app, "POST", `/events/${ev}/adrs/${a.id}/return`, { userId: "user_lead", body: { version: 2 } })).status).toBe(400);
+    expect(requested(deps)).toHaveLength(before);
+  });
+
+  it("宛先が操作した本人のときは出さない（自分を承認者にして提出）", async () => {
+    const deps = makeDeps();
+    const ev = seedEvent(deps);
+    const app = createApp(deps);
+    const a = await draft(app, ev);
+    const sub = await call(app, "POST", `/events/${ev}/adrs/${a.id}/submit`, { userId: "user_author", body: { version: 1, approverId: "user_author" } });
+    expect(sub.status).toBe(200);
+    expect(requested(deps)).toHaveLength(0);
+  });
+
+  it("通知の送信が失敗しても操作は 200 のまま（ログに1行だけ残る）", async () => {
+    const deps = makeDeps();
+    const ev = seedEvent(deps);
+    const app = createApp(deps);
+    const a = await draft(app, ev);
+    deps.publisher.publish = async () => { throw new Error("outbox down"); };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const sub = await call(app, "POST", `/events/${ev}/adrs/${a.id}/submit`, { userId: "user_author", body: { version: 1, approverId: "user_lead" } });
+      expect(sub.status).toBe(200);
+      expect(sub.json.status).toBe("submitted");
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain("event.adr.submitted notify failed");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

@@ -23,7 +23,7 @@ import type { RouteRule } from "@dub/policy-gate";
 import type { identity } from "@dub/types";
 import { createApp } from "../src/app";
 import { POLICY_TABLE } from "../src/policy-table";
-import { makeDeps, call, fakeAuthz, FULL, VIEWER, EDITOR } from "./harness";
+import { makeDeps, call, fakeAuthz, FakeTaskClient, FULL, VIEWER, EDITOR } from "./harness";
 import type { ActionRow, EventRow } from "../src/types";
 
 const ORG = "org_devhub";
@@ -195,7 +195,7 @@ const WRITES = [
 // ADR の確定・差し戻し（T-1240）も event:admin。指名された承認者かどうかは EventService で見る。
 const ADMIN_ONLY = ["DELETE /events/:id", "POST /events/:id/adrs/:adrId/approve", "POST /events/:id/adrs/:adrId/return", "POST /events/:id/digest/run"];
 // Not reachable by ANY role: INTERNAL is a different axis from permissions entirely.
-const INTERNAL_ROUTES = ["GET /health"];
+const INTERNAL_ROUTES = ["GET /health", "GET /internal/events/:id/participants"];
 // Signed in is enough (T-1020, owner decision M-9: every member may use the header AI
 // panel). It reads no app data, so even a role with イベント set to 無効 reaches it.
 const SIGNED_IN = ["POST /ai/ask"];
@@ -287,6 +287,42 @@ describe("GET /health (INTERNAL) at runtime", () => {
     const res = await call(createApp(makeDeps()), "GET", "/health");
     expect(res.status).toBe(403);
     expect(res.json.error.details.reason).toBe("internal_only");
+  });
+});
+
+// T-1688: the recipient lookup the notification service makes from the freeq drain (no acting user).
+describe("GET /internal/events/:id/participants (INTERNAL) at runtime", () => {
+  async function seeded() {
+    const deps = makeDeps({ taskClient: new FakeTaskClient(["user_T"]) });
+    const app = createApp(deps);
+    const created = await call(app, "POST", "/events", { userId: "user_A", body: { title: "Ev" } });
+    return { app, eventId: created.json.id as string };
+  }
+
+  it("answers a marker-only call (no user id, no keys) with the participant user ids", async () => {
+    const { app, eventId } = await seeded();
+    const res = await call(app, "GET", `/internal/events/${eventId}/participants`, { userId: null, internal: true });
+    expect(res.status).toBe(200);
+    expect([...res.json.userIds].sort()).toEqual(["user_A", "user_T"]);
+  });
+
+  it("403s without the marker, even for an authenticated caller holding every permission", async () => {
+    const { app, eventId } = await seeded();
+    const res = await call(app, "GET", `/internal/events/${eventId}/participants`);
+    expect(res.status).toBe(403);
+    expect(res.json.error.details.reason).toBe("internal_only");
+  });
+
+  it("403s with no headers at all", async () => {
+    const { app, eventId } = await seeded();
+    const res = await call(app, "GET", `/internal/events/${eventId}/participants`, { userId: null });
+    expect(res.status).toBe(403);
+  });
+
+  it("404s an unknown event", async () => {
+    const { app } = await seeded();
+    const res = await call(app, "GET", "/internal/events/nope/participants", { userId: null, internal: true });
+    expect(res.status).toBe(404);
   });
 });
 

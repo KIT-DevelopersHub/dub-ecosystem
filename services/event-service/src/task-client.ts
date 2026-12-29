@@ -37,11 +37,12 @@ export function buildTaskClient(taskBinding: Fetcher | undefined): TaskClient {
       if (!taskBinding) return []; // SVC_TASK optional in local/preview
       const client = createServiceClient(taskBinding, { service: "task-service", caller: "event-service" });
       const rc: RequestContext = { requestId: ctx.requestId, ...(ctx.userId ? { userId: ctx.userId } : {}) };
-      return collectAssigneeIds((cursor) =>
-        client.get<task.ListTasksResponse>(rc, "/tasks", {
-          query: { eventId, limit: TASK_PAGE_LIMIT, ...(cursor ? { cursor } : {}) },
-        }),
-      );
+      // T-1688: the INTERNAL route (no user key needed, ids only, not paged). The keyed GET /tasks
+      // 401s for a caller with no acting user — the notification drain's lookup.
+      const res = await client.get<{ userIds: common.UserId[] }>(rc, "/internal/tasks/assignees", {
+        query: { eventId },
+      });
+      return res.userIds;
     },
   };
 }

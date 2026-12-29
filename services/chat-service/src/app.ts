@@ -339,6 +339,11 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     reqCtx(c);
     return c.json(await importer().listSlackChannels());
   });
+  // T-1167: read-only auth.test (team / bot / scopes). Same gate as the picker; no Slack write.
+  app.get("/chat/slack-sync/whoami", async (c) => {
+    reqCtx(c);
+    return c.json(await importer().whoami());
+  });
   app.get("/chat/slack-import/jobs", async (c) => {
     reqCtx(c);
     return c.json(await importer().listJobs(qNum(c.req.query("limit")) ?? 20));

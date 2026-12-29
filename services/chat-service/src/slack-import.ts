@@ -55,6 +55,7 @@ import {
   placeholderDisplayName,
   placeholderEmailFor,
   placeholderUserIdFor,
+  type SlackAuthInfo,
 } from "@dub/slack-import";
 
 // ---- bounds per step (free plan: 50 subrequests / invocation) ----
@@ -371,6 +372,12 @@ export class SlackImporter {
       .all<JobRow>();
     const now = this.deps.now();
     return { items: (res.results ?? []).map((r) => toWire(r, now)) };
+  }
+
+  /** T-1167: who the Slack token is (team / bot / granted scopes). Read-only; never the token. */
+  async whoami(): Promise<SlackAuthInfo> {
+    const slack = this.requireSlack();
+    return this.callSlack(() => slack.authTest());
   }
 
   /** Channels the bot can see, for the picker. Private ones appear only once LMB is invited. */

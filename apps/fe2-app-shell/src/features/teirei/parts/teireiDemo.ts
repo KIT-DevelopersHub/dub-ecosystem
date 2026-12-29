@@ -5,6 +5,7 @@ import { meeting as meetingValues, teirei, type meeting } from "@dub/types";
 
 const LIST = "/api/v1/meetings/teirei";
 const DOC = /^\/api\/v1\/meetings\/teirei\/([^/]+)\/docs\/([^/]+)\/([^/]+)$/;
+const AGENDA = /^\/api\/v1\/meetings\/teirei\/([^/]+)\/agenda\/([^/]+)$/;
 const SETTINGS = /^\/api\/v1\/meetings\/teirei\/([^/]+)\/settings$/;
 const DAY = 86_400_000;
 const jst = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
@@ -25,6 +26,7 @@ const KNOWN: Record<string, string> = {
 export function createTeireiDemoStore(meetings: () => meeting.Meeting[], me: () => { id: string }) {
   const docs = new Map<string, teirei.MeetingDoc>();
   const settings = new Map<string, teirei.TeireiSettings>([["mtg_all", { minutesTemplateId: "mock_tpl_minutes", slidesTemplateId: "mock_tpl_slides", folderId: "mock_folder_teirei" }]]);
+  const agendas = new Map<string, teirei.AgendaItem[]>();
   let seq = 0;
   const key = (m: string, d: string, k: string) => `${m}|${d}|${k}`;
   const recurring = () => meetings().filter((m) => m.recurrence !== "none");
@@ -100,6 +102,31 @@ export function createTeireiDemoStore(meetings: () => meeting.Meeting[], me: () 
       }
       settings.set(meetingId, out);
       return json(out);
+    }
+    const ag = pathname.match(AGENDA);
+    if (ag) {
+      const meetingId = decodeURIComponent(ag[1]!);
+      const date = decodeURIComponent(ag[2]!);
+      const mtg = recurring().find((x) => x.id === meetingId);
+      if (!mtg) return json({ error: { code: "NOT_FOUND", message: "not found" } }, 404);
+      if (!teirei.isIsoDate(date)) return invalid("date", "invalid");
+      if (meetingValues.occurrenceStarts(mtg, date, date).length === 0) return invalid("date", "not_an_occurrence");
+      const k = `${meetingId}|${date}`;
+      if (method === "GET") return json({ meetingId, date, items: agendas.get(k) ?? [] } satisfies teirei.AgendaResponse);
+      if (method !== "PUT") return null;
+      const raw = (body as { items?: unknown } | undefined)?.items;
+      if (!Array.isArray(raw)) return invalid("items", "invalid");
+      const items: teirei.AgendaItem[] = [];
+      for (const r of raw as Array<Record<string, unknown>>) {
+        const title = typeof r.title === "string" ? r.title.trim() : "";
+        if (!title) return invalid("items", "required");
+        const status = r.status ?? "todo";
+        if (!teirei.isAgendaStatus(status)) return invalid("items", "invalid");
+        items.push({ id: typeof r.id === "string" && r.id ? r.id : `agd_${++seq}`, title, minutes: typeof r.minutes === "number" ? r.minutes : null, slidePageId: typeof r.slidePageId === "string" && r.slidePageId ? r.slidePageId : null, status });
+      }
+      if (items.filter((x) => x.status === "doing").length > 1) return invalid("items", "multiple_doing");
+      agendas.set(k, items);
+      return json({ meetingId, date, items } satisfies teirei.AgendaResponse);
     }
     const m = pathname.match(DOC);
     if (!m) return null;

@@ -177,6 +177,23 @@ describe("preferences", () => {
     expect(defaultEnabled("x.y", "push", "normal")).toBe(true);
   });
 
+  it("T-1688: task.created / task.archived push default OFF, inbox ON; others unchanged; user override wins", () => {
+    for (const t of ["task.created", "task.archived"]) {
+      expect(defaultEnabled(t, "push", "normal")).toBe(false);
+      expect(defaultEnabled(t, "in_app", "normal")).toBe(true);
+    }
+    for (const t of ["task.assigned", "task.status_changed", "task.due_soon", "event.created", "chat.mention"]) {
+      expect(defaultEnabled(t, "push", "normal")).toBe(true);
+    }
+    const now = new Date().toISOString();
+    const on = [{ user_id: "u1", type: "task.created", channel: "push" as const, enabled: 1, updated_at: now }];
+    expect(resolveEnabled(on, "task.created", "push", "normal")).toBe(true); // user-set ON kept
+    expect(resolveEnabled(on, "task.archived", "push", "normal")).toBe(false);
+    const prefixOn = [{ user_id: "u1", type: "task.", channel: "push" as const, enabled: 1, updated_at: now }];
+    expect(resolveEnabled(prefixOn, "task.archived", "push", "normal")).toBe(true);
+    expect(resolveEnabled([], "task.created", "push", "normal")).toBe(false);
+  });
+
   it("chat.mention / chat.dm are the deliberate chat.* in_app exception (default ON)", () => {
     expect(defaultEnabled("chat.mention", "in_app", "normal")).toBe(true);
     expect(defaultEnabled("chat.dm", "in_app", "normal")).toBe(true);
