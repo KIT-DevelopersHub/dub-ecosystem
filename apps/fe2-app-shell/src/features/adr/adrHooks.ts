@@ -35,3 +35,9 @@ export const useSubmitAdr = (eventId: string) => useAdrTransition<SubmitAdrInput
 export const useApproveAdr = (eventId: string) => useAdrTransition<ApproveAdrInput>(eventId, (api, id, i) => api.approve(eventId, id, i));
 /** 差し戻し（承認者・理由必須）。 */
 export const useRejectAdr = (eventId: string) => useAdrTransition<ReturnAdrInput>(eventId, (api, id, i) => api.reject(eventId, id, i));
+
+/** 承認者の候補（提出ダイアログ用）。 */
+export function useAdrApprovers(enabled = true) {
+  const api = useAdrApi();
+  return useQuery({ queryKey: queryKeys.feature("adr", "approvers"), queryFn: () => api.listApprovers(), staleTime: 5 * 60_000, enabled });
+}

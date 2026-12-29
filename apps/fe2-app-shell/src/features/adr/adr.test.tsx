@@ -2,7 +2,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { AdrApiProvider } from "./adrApi.tsx";
+import { AdrApiProvider, createAdrApi } from "./adrApi.tsx";
+import type { ApiClient } from "../../lib/api-client.tsx";
 import type { AdrApi } from "./adrApi.tsx";
 import { AdrListScreen } from "./AdrListScreen.tsx";
 import { adrLabel, type AdrItem } from "./adrTypes.ts";
@@ -16,7 +17,7 @@ const adr = (over: Partial<AdrItem> = {}): AdrItem => ({
 const noCall = async (): Promise<AdrItem> => { throw new Error("unused"); };
 
 function mount(partial: Pick<AdrApi, "list"> & Partial<AdrApi>, canCreate = false) {
-  const api: AdrApi = { create: noCall, submit: noCall, approve: noCall, reject: noCall, ...partial };
+  const api: AdrApi = { create: noCall, submit: noCall, approve: noCall, reject: noCall, listApprovers: async () => [], ...partial };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -94,5 +95,21 @@ describe("AdrListScreen 作成", () => {
     fireEvent.click(screen.getByTestId("fe2-adr-create-submit"));
     expect(await screen.findByTestId("fe2-adr-create-error")).toBeInTheDocument();
     expect(screen.getByTestId("fe2-adr-create-title")).toHaveValue("A");
+  });
+});
+
+describe("listApprovers", () => {
+  it("役職 organizer か役割に統括を含み、ログインのひも付きがある人だけ返す", async () => {
+    const members = [
+      { id: "m1", name: "山田", position: "organizer", roleTitle: null, identityUserId: "usr_1" },
+      { id: "m2", name: "佐藤", position: "member", roleTitle: "統括リーダー", identityUserId: "usr_2" },
+      { id: "m3", name: "鈴木", position: "organizer", roleTitle: null, identityUserId: null },
+      { id: "m4", name: "高橋", position: "member", roleTitle: "会場", identityUserId: "usr_4" },
+    ];
+    const api = createAdrApi({ request: vi.fn(async () => ({ teams: [], members })) } as unknown as ApiClient);
+    expect(await api.listApprovers()).toEqual([
+      { id: "usr_1", name: "山田" },
+      { id: "usr_2", name: "佐藤", roleLabel: "統括リーダー" },
+    ]);
   });
 });

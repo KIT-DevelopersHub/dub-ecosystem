@@ -43,3 +43,6 @@ export const ADR_TITLE_MAX = 200;
 export interface SubmitAdrInput { version: number; approverId?: string }
 export interface ApproveAdrInput { version: number }
 export interface ReturnAdrInput { version: number; reason: string }
+
+/** 提出時に選べる承認者の候補（統括）。id は identity の userId（approverId に入る値）。 */
+export interface AdrApprover { id: string; name: string; roleLabel?: string }
