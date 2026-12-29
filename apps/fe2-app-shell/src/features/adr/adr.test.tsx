@@ -6,6 +6,7 @@ import { AdrApiProvider, createAdrApi } from "./adrApi.tsx";
 import type { ApiClient } from "../../lib/api-client.tsx";
 import type { AdrApi } from "./adrApi.tsx";
 import { AdrListScreen } from "./AdrListScreen.tsx";
+import { AdrDecidedPanel } from "./AdrDecidedPanel.tsx";
 import { adrLabel, type AdrItem } from "./adrTypes.ts";
 
 const adr = (over: Partial<AdrItem> = {}): AdrItem => ({
@@ -111,5 +112,36 @@ describe("listApprovers", () => {
       { id: "usr_1", name: "山田" },
       { id: "usr_2", name: "佐藤", roleLabel: "統括リーダー" },
     ]);
+  });
+});
+
+describe("AdrDecidedPanel", () => {
+  const mountPanel = (list: AdrApi["list"], onOpenAll = vi.fn()) => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const api: AdrApi = { list, create: noCall, submit: noCall, approve: noCall, reject: noCall, listApprovers: async () => [] };
+    render(<QueryClientProvider client={qc}><AdrApiProvider value={api}><AdrDecidedPanel eventId="evt_1" onOpenAll={onOpenAll} /></AdrApiProvider></QueryClientProvider>);
+    return onOpenAll;
+  };
+
+  it("確定だけを取り、新しい順に最大 5 件出す", async () => {
+    const items = Array.from({ length: 7 }, (_, i) => adr({ id: `adr_${i}`, seq: i + 1, title: `決定${i}`, status: "decided", decidedAt: `2026-12-0${i + 1}T00:00:00Z` }));
+    const list = vi.fn(async () => ({ items }));
+    mountPanel(list);
+    expect(await screen.findByTestId("fe2-adr-decided-adr_6")).toHaveTextContent("決定6");
+    expect(screen.queryByTestId("fe2-adr-decided-adr_1")).toBeNull();
+    expect(screen.getAllByTestId(/^fe2-adr-decided-adr_/)).toHaveLength(5);
+    expect(list).toHaveBeenCalledWith("evt_1", "decided");
+  });
+
+  it("0 件なら空の文言と、全件への導線", async () => {
+    const onOpenAll = mountPanel(async () => ({ items: [] }));
+    expect(await screen.findByTestId("fe2-adr-decided-empty")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("fe2-adr-decided-open-all"));
+    expect(onOpenAll).toHaveBeenCalled();
+  });
+
+  it("読み込めなかったら何も出さない", async () => {
+    mountPanel(async () => { throw new Error("x"); });
+    await waitFor(() => expect(screen.queryByTestId("fe2-adr-decided")).toBeNull());
   });
 });
