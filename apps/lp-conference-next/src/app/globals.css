@@ -3036,13 +3036,17 @@ img { max-width: 100%; height: auto; display: block; }
   .hero--v31 .hero-scroll { display: none; }
 }
 
-/* header legibility while transparent over the dark hero (this LP only) */
-.site-head:not(.is-scrolled) .brand-name-en,
-.site-head:not(.is-scrolled) .site-nav-list a,
-.site-head:not(.is-scrolled) .site-head-link {
-  color: #eef4ff;
+/* header legibility while transparent over the dark hero (this LP only).
+   Desktop only: at <=860px the header (and the opened menu) always has a light
+   background, so white text there would be unreadable. */
+@media (min-width: 861px) {
+  .site-head:not(.is-scrolled) .brand-name-en,
+  .site-head:not(.is-scrolled) .site-nav-list a,
+  .site-head:not(.is-scrolled) .site-head-link {
+    color: #eef4ff;
+  }
+  .site-head:not(.is-scrolled) .brand-name-yr { color: #7fe6c6; }
 }
-.site-head:not(.is-scrolled) .brand-name-yr { color: #7fe6c6; }
 
 /* mobile: full-width copy, tuned headline */
 @media (max-width: 820px) {
