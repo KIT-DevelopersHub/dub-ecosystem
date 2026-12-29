@@ -13,10 +13,10 @@ const adr = (over: Partial<AdrItem> = {}): AdrItem => ({
   submittedAt: null, decidedAt: null, version: 1, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-02T00:00:00Z", ...over,
 });
 
-const noCreate = async (): Promise<AdrItem> => { throw new Error("unused"); };
+const noCall = async (): Promise<AdrItem> => { throw new Error("unused"); };
 
 function mount(partial: Pick<AdrApi, "list"> & Partial<AdrApi>, canCreate = false) {
-  const api: AdrApi = { create: noCreate, ...partial };
+  const api: AdrApi = { create: noCall, submit: noCall, approve: noCall, reject: noCall, ...partial };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>

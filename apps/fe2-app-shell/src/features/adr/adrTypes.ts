@@ -38,3 +38,8 @@ export interface CreateAdrInput {
   reason?: string;
 }
 export const ADR_TITLE_MAX = 200;
+
+/** 提出・確定・差し戻しは version（楽観ロック）を付けて送る。 */
+export interface SubmitAdrInput { version: number; approverId?: string }
+export interface ApproveAdrInput { version: number }
+export interface ReturnAdrInput { version: number; reason: string }

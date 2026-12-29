@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../../lib/queryKeys.tsx";
 import { useAdrApi } from "./adrApi.tsx";
-import type { AdrStatus, CreateAdrInput } from "./adrTypes.ts";
+import type { AdrStatus, ApproveAdrInput, CreateAdrInput, ReturnAdrInput, SubmitAdrInput } from "./adrTypes.ts";
 
 export const adrListKey = (eventId: string, status?: AdrStatus) => queryKeys.feature("adr", "list", eventId, status ?? "all");
 
@@ -19,3 +19,19 @@ export function useCreateAdr(eventId: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.feature("adr", "list", eventId) }),
   });
 }
+
+function useAdrTransition<T>(eventId: string, call: (api: ReturnType<typeof useAdrApi>, adrId: string, input: T) => Promise<unknown>) {
+  const api = useAdrApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ adrId, input }: { adrId: string; input: T }) => call(api, adrId, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.feature("adr", "list", eventId) }),
+  });
+}
+
+/** 提出（作成者）。 */
+export const useSubmitAdr = (eventId: string) => useAdrTransition<SubmitAdrInput>(eventId, (api, id, i) => api.submit(eventId, id, i));
+/** 確定（承認者）。 */
+export const useApproveAdr = (eventId: string) => useAdrTransition<ApproveAdrInput>(eventId, (api, id, i) => api.approve(eventId, id, i));
+/** 差し戻し（承認者・理由必須）。 */
+export const useRejectAdr = (eventId: string) => useAdrTransition<ReturnAdrInput>(eventId, (api, id, i) => api.reject(eventId, id, i));
