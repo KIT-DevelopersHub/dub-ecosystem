@@ -1,0 +1,10 @@
+.section { margin-top: 24px; }
+.heading { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.item { border: 1px solid var(--dub-border, #e5e7eb); border-radius: 8px; padding: 10px 14px; }
+.itemHead { display: flex; gap: 8px; align-items: baseline; }
+.no { font-weight: 600; font-variant-numeric: tabular-nums; }
+.date { margin-left: auto; font-size: 12px; color: var(--dub-text-muted, #6b7280); }
+.title { margin: 4px 0 0; }
+.decision { margin: 2px 0 0; font-size: 14px; color: var(--dub-text-muted, #6b7280); }
+.empty { margin: 0; font-size: 14px; color: var(--dub-text-muted, #6b7280); }
