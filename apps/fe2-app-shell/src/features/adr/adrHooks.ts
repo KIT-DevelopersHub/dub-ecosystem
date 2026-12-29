@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../../lib/queryKeys.tsx";
+import { ApiError } from "../../lib/api-client.tsx";
 import { useAdrApi } from "./adrApi.tsx";
 import type { AdrStatus, ApproveAdrInput, CreateAdrInput, ReturnAdrInput, SubmitAdrInput } from "./adrTypes.ts";
 
@@ -39,5 +40,12 @@ export const useRejectAdr = (eventId: string) => useAdrTransition<ReturnAdrInput
 /** 承認者の候補（提出ダイアログ用）。 */
 export function useAdrApprovers(enabled = true) {
   const api = useAdrApi();
-  return useQuery({ queryKey: queryKeys.feature("adr", "approvers"), queryFn: () => api.listApprovers(), staleTime: 5 * 60_000, enabled });
+  return useQuery({
+    queryKey: queryKeys.feature("adr", "approvers"),
+    queryFn: () => api.listApprovers(),
+    staleTime: 5 * 60_000,
+    enabled,
+    // 権限なし（403）は待ち直しても変わらないので、すぐ画面に出す。
+    retry: (count, e) => !(e instanceof ApiError && e.status === 403) && count < 2,
+  });
 }
