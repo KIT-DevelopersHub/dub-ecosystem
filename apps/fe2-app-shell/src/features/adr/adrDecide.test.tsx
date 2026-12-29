@@ -47,6 +47,18 @@ describe("AdrSubmitDialog", () => {
     expect(screen.getByTestId("fe2-adr-submit-no-approver")).toBeInTheDocument();
   });
 
+  it("候補を読めなかった（権限なし）ときは、空の候補と区別して理由を出す", () => {
+    render(<AdrSubmitDialog adr={adr()} approvers={[]} approversError="forbidden" onSubmit={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByTestId("fe2-adr-submit-approvers-error")).toHaveTextContent("承認者の候補を読めません（権限なし）");
+    expect(screen.queryByTestId("fe2-adr-submit-no-approver")).toBeNull();
+    expect(screen.getByTestId("fe2-adr-submit-send")).toBeDisabled();
+  });
+
+  it("候補の読み込みが権限以外で失敗したときは別の文を出す", () => {
+    render(<AdrSubmitDialog adr={adr()} approvers={[]} approversError="failed" onSubmit={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByTestId("fe2-adr-submit-approvers-error")).toHaveTextContent("読み込めませんでした");
+  });
+
   it("失敗したらエラーを出して開いたまま", async () => {
     const onClose = vi.fn();
     render(<AdrSubmitDialog adr={adr({ approverId: "usr_9" })} approvers={approvers} onSubmit={async () => { throw new Error("x"); }} onClose={onClose} />);

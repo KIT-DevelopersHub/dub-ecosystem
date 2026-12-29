@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { AdrApiProvider, createAdrApi } from "./adrApi.tsx";
-import type { ApiClient } from "../../lib/api-client.tsx";
+import { ApiError, type ApiClient } from "../../lib/api-client.tsx";
 import type { AdrApi } from "./adrApi.tsx";
 import { AdrListScreen } from "./AdrListScreen.tsx";
 import { AdrDecidedPanel } from "./AdrDecidedPanel.tsx";
@@ -17,12 +17,12 @@ const adr = (over: Partial<AdrItem> = {}): AdrItem => ({
 
 const noCall = async (): Promise<AdrItem> => { throw new Error("unused"); };
 
-function mount(partial: Pick<AdrApi, "list"> & Partial<AdrApi>, canCreate = false) {
+function mount(partial: Pick<AdrApi, "list"> & Partial<AdrApi>, canCreate = false, viewer?: { id: string; isIdentityAdmin: boolean }) {
   const api: AdrApi = { create: noCall, submit: noCall, approve: noCall, reject: noCall, listApprovers: async () => [], ...partial };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <AdrApiProvider value={api}><AdrListScreen eventId="evt_1" canCreate={canCreate} /></AdrApiProvider>
+      <AdrApiProvider value={api}><AdrListScreen eventId="evt_1" canCreate={canCreate} viewer={viewer} /></AdrApiProvider>
     </QueryClientProvider>,
   );
 }
@@ -96,6 +96,25 @@ describe("AdrListScreen 作成", () => {
     fireEvent.click(screen.getByTestId("fe2-adr-create-submit"));
     expect(await screen.findByTestId("fe2-adr-create-error")).toBeInTheDocument();
     expect(screen.getByTestId("fe2-adr-create-title")).toHaveValue("A");
+  });
+});
+
+describe("AdrListScreen 提出ダイアログ", () => {
+  const draftList = async () => ({ items: [adr()] });
+
+  it("承認者の候補を読めない（403）ときは「権限なし」と出す", async () => {
+    const listApprovers = vi.fn(async () => { throw new ApiError(403, { error: { code: "FORBIDDEN", message: "forbidden" } } as never); });
+    mount({ list: draftList, listApprovers }, true, { id: "usr_1", isIdentityAdmin: false });
+    fireEvent.click(await screen.findByTestId("fe2-adr-submit-open-adr_1"));
+    expect(await screen.findByTestId("fe2-adr-submit-approvers-error")).toHaveTextContent("承認者の候補を読めません（権限なし）");
+    expect(screen.queryByTestId("fe2-adr-submit-no-approver")).toBeNull();
+  });
+
+  it("403 以外の失敗は「読み込めませんでした」と出す", { timeout: 15000 }, async () => {
+    mount({ list: draftList, listApprovers: async () => { throw new Error("boom"); } }, true, { id: "usr_1", isIdentityAdmin: false });
+    fireEvent.click(await screen.findByTestId("fe2-adr-submit-open-adr_1"));
+    // フック側の再試行（最大2回）が終わってから出る。
+    expect(await screen.findByTestId("fe2-adr-submit-approvers-error", undefined, { timeout: 8000 })).toHaveTextContent("読み込めませんでした");
   });
 });
 

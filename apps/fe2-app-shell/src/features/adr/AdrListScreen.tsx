@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Badge, Button, EmptyState, ErrorState, PageHeader, SegmentedControl, SkeletonCard, Stack } from "@dub/ui";
 import { useAdrApprovers, useAdrs, useApproveAdr, useRejectAdr, useSubmitAdr } from "./adrHooks.ts";
+import { ApiError } from "../../lib/api-client.tsx";
 import { AdrCreateDrawer } from "./AdrCreateDrawer.tsx";
 import { AdrDecidePanel } from "./AdrDecidePanel.tsx";
 import { AdrSubmitDialog } from "./AdrSubmitDialog.tsx";
@@ -96,6 +97,7 @@ export function AdrListScreen({ eventId, canCreate = false, viewer }: { eventId:
       <AdrSubmitDialog
         adr={submitting}
         approvers={approvers.data ?? []}
+        approversError={approvers.isError ? (approvers.error instanceof ApiError && approvers.error.status === 403 ? "forbidden" : "failed") : null}
         onSubmit={async ({ adr: x, approverId }) => { await submit.mutateAsync({ adrId: x.id, input: { version: x.version, approverId } }); }}
         onClose={() => setSubmitting(null)}
       />

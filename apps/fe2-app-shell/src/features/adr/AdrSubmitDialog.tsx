@@ -27,20 +27,23 @@ export function approverOptions(approvers: readonly AdrApprover[]): SelectOption
 export function AdrSubmitDialog({
   adr,
   approvers,
+  approversError = null,
   onSubmit,
   onClose,
 }: {
   adr: AdrItem | null;
   approvers: readonly AdrApprover[];
+  /** 候補を読めなかった理由（forbidden＝権限なし）。空の候補と区別して画面に出す。 */
+  approversError?: "forbidden" | "failed" | null;
   /** 提出の処理。失敗は throw（画面にエラーを出して開いたままにする）。 */
   onSubmit: (input: { adr: AdrItem; approverId: string }) => Promise<void>;
   onClose: () => void;
 }): JSX.Element | null {
   if (!adr) return null;
-  return <SubmitForm key={adr.id} adr={adr} approvers={approvers} onSubmit={onSubmit} onClose={onClose} />;
+  return <SubmitForm key={adr.id} adr={adr} approvers={approvers} approversError={approversError} onSubmit={onSubmit} onClose={onClose} />;
 }
 
-function SubmitForm({ adr, approvers, onSubmit, onClose }: { adr: AdrItem; approvers: readonly AdrApprover[]; onSubmit: (input: { adr: AdrItem; approverId: string }) => Promise<void>; onClose: () => void }): JSX.Element {
+function SubmitForm({ adr, approvers, approversError, onSubmit, onClose }: { adr: AdrItem; approvers: readonly AdrApprover[]; approversError: "forbidden" | "failed" | null; onSubmit: (input: { adr: AdrItem; approverId: string }) => Promise<void>; onClose: () => void }): JSX.Element {
   const [approverId, setApproverId] = useState<string>(adr.approverId ?? NONE);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +80,11 @@ function SubmitForm({ adr, approvers, onSubmit, onClose }: { adr: AdrItem; appro
         <p className={styles.note}>提出すると、指名した承認者が確定か差し戻しをします。</p>
         {blocker ? <p className={styles.alert} role="alert" data-testid="fe2-adr-submit-blocker">{blocker}</p> : null}
         <FormField label="承認者（統括リーダー）" htmlFor="adr-approver" required>
-          {approvers.length === 0 ? (
+          {approversError ? (
+            <p className={styles.alert} role="alert" data-testid="fe2-adr-submit-approvers-error">
+              {approversError === "forbidden" ? "承認者の候補を読めません（権限なし）。" : "承認者の候補を読み込めませんでした。時間をおいてもう一度お試しください。"}
+            </p>
+          ) : approvers.length === 0 ? (
             <p className={styles.alert} role="alert" data-testid="fe2-adr-submit-no-approver">承認者の候補がいません。</p>
           ) : (
             <Select<string> id="adr-approver" value={approverId} onChange={setApproverId} options={approverOptions(approvers)} testId="fe2-adr-submit-approver" />
