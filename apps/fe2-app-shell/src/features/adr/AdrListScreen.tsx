@@ -1,8 +1,9 @@
 // イベントの ADR（運営の決定記録）の一覧。状態（下書き・提出済み・確定）で絞れる。
-// 作成・提出・確定の操作は次の段（PR2 の後半）。eventId はルート側が渡す。
+// 作成は canCreate（event:write）のときだけ出す。提出・確定の操作は別 PR。eventId はルート側が渡す。
 import { useState } from "react";
-import { Badge, EmptyState, ErrorState, PageHeader, SegmentedControl, SkeletonCard, Stack } from "@dub/ui";
+import { Badge, Button, EmptyState, ErrorState, PageHeader, SegmentedControl, SkeletonCard, Stack } from "@dub/ui";
 import { useAdrs } from "./adrHooks.ts";
+import { AdrCreateDrawer } from "./AdrCreateDrawer.tsx";
 import { adrLabel, STATUS_LABELS, STATUS_TONES, type AdrItem, type AdrStatus } from "./adrTypes.ts";
 import styles from "./adr.module.css";
 
@@ -31,15 +32,18 @@ function AdrRow({ adr }: { adr: AdrItem }): JSX.Element {
   );
 }
 
-export function AdrListScreen({ eventId }: { eventId: string }): JSX.Element {
+export function AdrListScreen({ eventId, canCreate = false }: { eventId: string; canCreate?: boolean }): JSX.Element {
   const [filter, setFilter] = useState<Filter>("all");
+  const [creating, setCreating] = useState(false);
   const list = useAdrs(eventId, filter === "all" ? undefined : filter);
   const items = list.data?.items ?? [];
 
   return (
     <div className={styles.page}>
       <Stack gap={5} testId="fe2-adr-screen">
-        <PageHeader testId="fe2-adr-header" title="決定記録（ADR）" description="運営が決めたことと、その理由の記録です。" />
+        <PageHeader testId="fe2-adr-header" title="決定記録（ADR）" description="運営が決めたことと、その理由の記録です。"
+          actions={canCreate ? <Button variant="primary" onClick={() => setCreating(true)} testId="fe2-adr-create-open">決定記録を作る</Button> : undefined}
+        />
         <SegmentedControl
           aria-label="状態で絞る"
           testId="fe2-adr-filter"
@@ -59,6 +63,7 @@ export function AdrListScreen({ eventId }: { eventId: string }): JSX.Element {
           </ul>
         )}
       </Stack>
+      {creating && <AdrCreateDrawer eventId={eventId} onClose={() => setCreating(false)} />}
     </div>
   );
 }

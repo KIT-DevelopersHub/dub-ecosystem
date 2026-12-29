@@ -30,3 +30,11 @@ export const STATUS_TONES: Record<AdrStatus, "neutral" | "info" | "success"> = {
 
 /** 表示の番号。Drive の元の番号があればそれ、なければ連番から作る。 */
 export const adrLabel = (a: Pick<AdrItem, "seq" | "originalNo">): string => a.originalNo ?? `ADR-${String(a.seq).padStart(3, "0")}`;
+
+/** 作成の入力。サーバの CreateAdrRequest（title 必須・ほかは任意）に合わせる。 */
+export interface CreateAdrInput {
+  title: string;
+  decision?: string;
+  reason?: string;
+}
+export const ADR_TITLE_MAX = 200;

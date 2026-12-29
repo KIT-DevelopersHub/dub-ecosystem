@@ -1,10 +1,11 @@
 // イベント ADR の api アダプタと runtime provider。/api/v1/events/:id/adrs → gateway → event-service。
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { ApiClient } from "../../lib/api-client.tsx";
-import type { AdrStatus, ListAdrsResponse } from "./adrTypes.ts";
+import type { AdrItem, AdrStatus, CreateAdrInput, ListAdrsResponse } from "./adrTypes.ts";
 
 export interface AdrApi {
   list(eventId: string, status?: AdrStatus): Promise<ListAdrsResponse>;
+  create(eventId: string, input: CreateAdrInput): Promise<AdrItem>;
 }
 
 const base = (eventId: string) => `/api/v1/events/${encodeURIComponent(eventId)}/adrs` as `/api/v1/${string}`;
@@ -13,6 +14,7 @@ export function createAdrApi(api: ApiClient): AdrApi {
   return {
     list: (eventId, status) =>
       api.request<ListAdrsResponse>({ method: "GET", path: base(eventId), ...(status ? { query: { status } } : {}) }),
+    create: (eventId, input) => api.request<AdrItem>({ method: "POST", path: base(eventId), body: input }),
   };
 }
 

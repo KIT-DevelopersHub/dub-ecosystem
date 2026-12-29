@@ -13,11 +13,14 @@ const adr = (over: Partial<AdrItem> = {}): AdrItem => ({
   submittedAt: null, decidedAt: null, version: 1, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-02T00:00:00Z", ...over,
 });
 
-function mount(api: AdrApi) {
+const noCreate = async (): Promise<AdrItem> => { throw new Error("unused"); };
+
+function mount(partial: Pick<AdrApi, "list"> & Partial<AdrApi>, canCreate = false) {
+  const api: AdrApi = { create: noCreate, ...partial };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <AdrApiProvider value={api}><AdrListScreen eventId="evt_1" /></AdrApiProvider>
+      <AdrApiProvider value={api}><AdrListScreen eventId="evt_1" canCreate={canCreate} /></AdrApiProvider>
     </QueryClientProvider>,
   );
 }
@@ -54,5 +57,42 @@ describe("AdrListScreen", () => {
   it("失敗したらエラーと再読み込み", async () => {
     mount({ list: async () => { throw new Error("x"); } });
     expect(await screen.findByTestId("fe2-adr-error")).toBeInTheDocument();
+  });
+});
+
+describe("AdrListScreen 作成", () => {
+  it("event:write が無ければ作成ボタンを出さない", async () => {
+    mount({ list: async () => ({ items: [] }) });
+    await screen.findByText("決定記録がありません");
+    expect(screen.queryByTestId("fe2-adr-create-open")).toBeNull();
+  });
+
+  it("題名が空のうちは作れない", async () => {
+    mount({ list: async () => ({ items: [] }) }, true);
+    fireEvent.click(await screen.findByTestId("fe2-adr-create-open"));
+    expect(await screen.findByTestId("fe2-adr-create-submit")).toBeDisabled();
+  });
+
+  it("題名を入れて作ると create を呼び、閉じて一覧を取り直す", async () => {
+    const list = vi.fn(async () => ({ items: [] as AdrItem[] }));
+    const create = vi.fn(async () => adr({ id: "adr_9", title: "懇親会を開く" }));
+    mount({ list, create }, true);
+    fireEvent.click(await screen.findByTestId("fe2-adr-create-open"));
+    fireEvent.change(await screen.findByTestId("fe2-adr-create-title"), { target: { value: " 懇親会を開く " } });
+    fireEvent.change(screen.getByTestId("fe2-adr-create-reason"), { target: { value: "交流のため" } });
+    fireEvent.click(screen.getByTestId("fe2-adr-create-submit"));
+    await waitFor(() => expect(create).toHaveBeenCalledWith("evt_1", { title: "懇親会を開く", reason: "交流のため" }));
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect(screen.queryByTestId("fe2-adr-create-drawer")).toBeNull());
+  });
+
+  it("作成に失敗したら入力を残してエラーを出す", async () => {
+    const create = vi.fn(async () => { throw new Error("boom"); });
+    mount({ list: async () => ({ items: [] }), create }, true);
+    fireEvent.click(await screen.findByTestId("fe2-adr-create-open"));
+    fireEvent.change(await screen.findByTestId("fe2-adr-create-title"), { target: { value: "A" } });
+    fireEvent.click(screen.getByTestId("fe2-adr-create-submit"));
+    expect(await screen.findByTestId("fe2-adr-create-error")).toBeInTheDocument();
+    expect(screen.getByTestId("fe2-adr-create-title")).toHaveValue("A");
   });
 });
