@@ -10,6 +10,8 @@ export interface TeireiApi {
   linkDoc(meetingId: string, date: string, kind: teirei.DocKind, body: teirei.LinkDocRequest): Promise<teirei.MeetingDoc>;
   unlinkDoc(meetingId: string, date: string, kind: teirei.DocKind): Promise<void>;
   saveSettings(meetingId: string, body: teirei.UpdateSettingsRequest): Promise<teirei.TeireiSettings>;
+  getAgenda(meetingId: string, date: string): Promise<teirei.AgendaResponse>;
+  saveAgenda(meetingId: string, date: string, body: teirei.UpdateAgendaRequest): Promise<teirei.AgendaResponse>;
 }
 
 const api1 = (path: string) => `/api/v1${path}` as `/api/v1/${string}`;
@@ -23,6 +25,9 @@ export function createTeireiApi(api: ApiClient): TeireiApi {
     unlinkDoc: (m, d, k) => api.request<void>({ method: "DELETE", path: api1(teirei.docPath(m, d, k)) }),
     saveSettings: (m, body) =>
       api.request<teirei.TeireiSettings, teirei.UpdateSettingsRequest>({ method: "PUT", path: api1(teirei.settingsPath(m)), body }),
+    getAgenda: (m, d) => api.request<teirei.AgendaResponse>({ method: "GET", path: api1(teirei.agendaPath(m, d)) }),
+    saveAgenda: (m, d, body) =>
+      api.request<teirei.AgendaResponse, teirei.UpdateAgendaRequest>({ method: "PUT", path: api1(teirei.agendaPath(m, d)), body }),
   };
 }
 

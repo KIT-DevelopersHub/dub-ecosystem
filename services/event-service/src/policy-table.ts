@@ -72,6 +72,10 @@ export const POLICY_TABLE = definePolicyTable({
   // Archive is the one event-level destructive op: event:admin, not event:write.
   "DELETE /events/:id": appLevel("events", "edit", "event:admin"),
   "GET /events/:id/participants": appLevel("events", "view", "event:read"),
+  // T-1688: the notification service's recipient lookup. Its callers (freeq drain -> notification)
+  // carry no acting user, so the keyed route above answered 401 and every event-audience
+  // notification failed (502). INTERNAL = marker only; returns user ids, nothing else.
+  "GET /internal/events/:id/participants": INTERNAL,
 
   // ---- per-event free-form detail store ----
   "GET /events/:id/details": appLevel("events", "view", "event:read"),

@@ -419,6 +419,11 @@ export const CHAT: AreaSpec = {
       route: "POST /chat/slack-import/jobs/:id/step",
       reason: "取り込みの進行はチャットの取り込み画面が担う。開くと自動で再開する",
     },
+    {
+      service: S,
+      route: "GET /chat/slack-sync/whoami",
+      reason: "Slack 連携の管理者が Bot トークンの持ち主（team・bot・付与スコープ）を確かめる読み取り専用の確認用で、ボットの操作対象ではない",
+    },
     { service: S, route: "GET /chat/custom-emojis/:name/image", reason: "絵文字の画像そのもの（バイナリ）の配信で、データとして読むものではない" },
   ],
   pending: [

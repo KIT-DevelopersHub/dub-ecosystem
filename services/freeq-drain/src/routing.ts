@@ -155,6 +155,29 @@ export function makeDeliver(env: Env): Deliver {
       body: JSON.stringify(payload), // payload IS the envelope the producer built; verbatim
       signal: AbortSignal.timeout(DELIVER_TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`freeq-drain: ${topic} -> ${route.binding}${route.path} returned ${res.status}`);
+    if (!res.ok) {
+      const code = await errorCodeOf(res);
+      throw new Error(
+        `freeq-drain: ${topic} -> ${route.binding}${route.path} returned ${res.status}${code ? ` (${code})` : ""}`,
+      );
+    }
   };
+}
+
+const ERROR_CODE_SHAPE = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+/**
+ * The `error.code` of a failed delivery's response body, for last_error (T-1688). Only the code:
+ * never `message` or `details`, which can carry ids and are free text, and last_error is stored
+ * in the shared outbox for 30 days. Anything that is not a short code-shaped string is dropped,
+ * and a body that is not the standard `{ error: { code } }` JSON yields null (status only).
+ */
+export async function errorCodeOf(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.clone().json()) as { error?: { code?: unknown } } | null;
+    const code = body?.error?.code;
+    return typeof code === "string" && ERROR_CODE_SHAPE.test(code) ? code : null;
+  } catch {
+    return null;
+  }
 }

@@ -30,7 +30,7 @@ export interface PermissionHolders {
 
 // ---- event ----
 export interface EventPort {
-  /** GET /events/:id/participants — organizers assigned to the event's work. */
+  /** GET /internal/events/:id/participants (T-1688) — organizers assigned to the event's work. */
   listParticipantIds(eventId: string, ctx: RequestContext): Promise<string[]>;
 }
 
@@ -91,9 +91,12 @@ export function makeEventPort(binding: Fetcher): EventPort {
   const client = createServiceClient(binding, { service: "event-service", caller: SERVICE_NAME });
   return {
     async listParticipantIds(eventId, ctx) {
+      // INTERNAL route (T-1688): recipients are resolved from the freeq drain, which has no acting
+      // user. The keyed GET /events/:id/participants answered 401 there -> 502 on every
+      // event-audience notification (task.created / due_soon / archived, event.*).
       const res = await client.get<{ userIds: string[] }>(
         ctx,
-        `/events/${encodeURIComponent(eventId)}/participants`,
+        `/internal/events/${encodeURIComponent(eventId)}/participants`,
       );
       return res.userIds;
     },

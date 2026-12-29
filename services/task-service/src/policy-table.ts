@@ -48,6 +48,10 @@ export const POLICY_TABLE = definePolicyTable({
   // member-service の目標管理が月ごとのチーム別件数を読む。件数だけで行の中身は返さない。
   "GET /internal/goal-metrics": INTERNAL,
 
+  // event-service の内部の参加者経路が、イベントの担当者 ID を引く（T-1688）。担当者 ID だけを返す。
+  // 通知の drain 経由はユーザーが無いので、鍵つきの GET /tasks は使えない。INTERNAL＝印だけ。
+  "GET /internal/tasks/assignees": INTERNAL,
+
   // ---- reads: マイタスク 閲覧 + task:read ----
   "GET /tasks/dependencies": appLevel("tasks", "view", "task:read"),
   "GET /tasks": appLevel("tasks", "view", "task:read"),

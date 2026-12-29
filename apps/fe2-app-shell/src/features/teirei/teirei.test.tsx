@@ -37,6 +37,8 @@ function fakeApi(over: Partial<TeireiApi> = {}, items = [meetingOf()]): TeireiAp
     linkDoc: vi.fn(async (m, d, k) => ({ ...slidesDoc, meetingId: m, date: d, kind: k, origin: "linked" as const, name: "貼ったファイル" })),
     unlinkDoc: vi.fn(async () => undefined),
     saveSettings: vi.fn(async () => ({ minutesTemplateId: null, slidesTemplateId: null, folderId: null })),
+    getAgenda: vi.fn(async (m, d) => ({ meetingId: m, date: d, items: [] })),
+    saveAgenda: vi.fn(async (m, d, b) => ({ meetingId: m, date: d, items: b.items.map((i: teirei.UpdateAgendaRequest["items"][number], n: number) => ({ id: i.id ?? `agd_${n}`, title: i.title, minutes: i.minutes ?? null, slidePageId: i.slidePageId ?? null, status: i.status ?? ("todo" as const) })) })),
     ...over,
   };
 }
@@ -127,6 +129,31 @@ describe("TeireiScreen", () => {
     fireEvent.click(screen.getByTestId("fe2-teirei-link-minutes"));
     await waitFor(() => expect(api.linkDoc).toHaveBeenCalledWith("mtg_all", "2020-01-13", "minutes", { url: `https://docs.google.com/document/d/${FILE}/edit` }));
     expect(await screen.findByText("貼ったファイル")).toBeInTheDocument();
+  });
+
+  it("agenda: adds an item, starts it, and embeds the slide page of the item in progress", async () => {
+    const api = fakeApi();
+    mount(api);
+    await screen.findByTestId("fe2-teirei-occurrence");
+    pick("2020-01-06");
+    await screen.findByTestId("fe2-teirei-agenda");
+    fireEvent.change(screen.getByTestId("fe2-teirei-agenda-title"), { target: { value: "今週の報告" } });
+    fireEvent.change(screen.getByTestId("fe2-teirei-agenda-minutes"), { target: { value: "10" } });
+    fireEvent.change(screen.getByTestId("fe2-teirei-agenda-page"), { target: { value: "g_page_1" } });
+    fireEvent.click(screen.getByTestId("fe2-teirei-agenda-add"));
+    await waitFor(() => expect(api.saveAgenda).toHaveBeenCalledWith("mtg_all", "2020-01-06", { items: [{ title: "今週の報告", minutes: 10, slidePageId: "g_page_1" }] }));
+    fireEvent.click(await screen.findByTestId("fe2-teirei-agenda-start-agd_0"));
+    const slide = await screen.findByTestId("fe2-teirei-agenda-slide");
+    expect(slide.querySelector("iframe")!.getAttribute("src")).toBe(`https://docs.google.com/presentation/d/${FILE}/embed?start=false&loop=false#slide=id.g_page_1`);
+    fireEvent.click(screen.getByTestId("fe2-teirei-agenda-done-agd_0"));
+    await waitFor(() => expect(screen.queryByTestId("fe2-teirei-agenda-slide")).toBeNull());
+  });
+
+  it("agenda: a viewer sees the list but gets no controls", async () => {
+    mount(fakeApi({ getAgenda: vi.fn(async (m, d) => ({ meetingId: m, date: d, items: [{ id: "a1", title: "報告", minutes: null, slidePageId: null, status: "todo" as const }] })) }), VIEWER);
+    await screen.findByTestId("fe2-teirei-agenda-item-a1");
+    expect(screen.queryByTestId("fe2-teirei-agenda-start-a1")).toBeNull();
+    expect(screen.queryByTestId("fe2-teirei-agenda-add")).toBeNull();
   });
 
   it("disables writes for a viewer but still shows the embed", async () => {
