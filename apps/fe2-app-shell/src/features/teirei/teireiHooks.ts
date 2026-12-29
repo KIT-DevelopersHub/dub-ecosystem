@@ -182,3 +182,11 @@ export function useSaveAgenda(meetingId: string, date: string) {
     },
   });
 }
+
+// ---- カレンダー側の議事録 (Meet の文字起こし・Gemini のメモ) ----
+
+/** その定例のカレンダー側の議事録 (全回ぶん)。会議のあとに自動で入るので、開くたびに読み直す (1 分は使い回す)。 */
+export function useCalendarMinutes(meetingId: string) {
+  const api = useTeireiApi();
+  return useQuery({ queryKey: queryKeys.feature("teirei", "calendar-minutes", meetingId), queryFn: () => api.listCalendarMinutes(meetingId), staleTime: 60_000, retry: false });
+}
