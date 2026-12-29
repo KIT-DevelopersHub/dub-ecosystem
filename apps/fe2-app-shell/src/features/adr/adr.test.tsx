@@ -100,18 +100,48 @@ describe("AdrListScreen 作成", () => {
 });
 
 describe("listApprovers", () => {
-  it("役職 organizer か役割に統括を含み、ログインのひも付きがある人だけ返す", async () => {
-    const members = [
-      { id: "m1", name: "山田", position: "organizer", roleTitle: null, identityUserId: "usr_1" },
-      { id: "m2", name: "佐藤", position: "member", roleTitle: "統括リーダー", identityUserId: "usr_2" },
-      { id: "m3", name: "鈴木", position: "organizer", roleTitle: null, identityUserId: null },
-      { id: "m4", name: "高橋", position: "member", roleTitle: "会場", identityUserId: "usr_4" },
-    ];
-    const api = createAdrApi({ request: vi.fn(async () => ({ teams: [], members })) } as unknown as ApiClient);
+  const members = [
+    { id: "m1", name: "山田", position: "member", roleTitle: null, identityUserId: "usr_1" },
+    { id: "m2", name: "佐藤", position: "member", roleTitle: "統括リーダー", identityUserId: "usr_2" },
+    { id: "m3", name: "鈴木", position: "organizer", roleTitle: null, identityUserId: null },
+    { id: "m4", name: "高橋", position: "organizer", roleTitle: "会場", identityUserId: "usr_4" },
+    { id: "m5", name: "田中", position: "member", roleTitle: null, identityUserId: "usr_5" },
+  ];
+  const roles = [
+    { id: "role_admin", name: "admin", permissions: ["event:admin", "event:write"] },
+    { id: "role_member", name: "member", permissions: ["event:read"] },
+  ];
+  const users = [
+    { id: "usr_1", roleIds: ["role_admin"], status: "active" },
+    { id: "usr_2", roleIds: ["role_member", "role_admin"], status: "active" },
+    { id: "usr_3", roleIds: ["role_admin"], status: "active" }, // 名簿にひも付きなし
+    { id: "usr_4", roleIds: ["role_member"], status: "active" }, // organizer でも event:admin なし
+    { id: "usr_5", roleIds: ["role_member"], status: "active" },
+  ];
+
+  it("event:admin を持ち、ログインのひも付きがある人だけ返す（役職・役割名は見ない）", async () => {
+    const request = vi.fn(async ({ path }: { path: string }) => {
+      if (path === "/api/v1/identity/roles") return { items: roles, nextCursor: null };
+      if (path === "/api/v1/identity/users") return { items: users, nextCursor: null };
+      return { teams: [], members };
+    });
+    const api = createAdrApi({ request } as unknown as ApiClient);
     expect(await api.listApprovers()).toEqual([
       { id: "usr_1", name: "山田" },
       { id: "usr_2", name: "佐藤", roleLabel: "統括リーダー" },
     ]);
+  });
+
+  it("ユーザー一覧が次のページに続くときは最後まで読む", async () => {
+    const request = vi.fn(async ({ path, query }: { path: string; query?: Record<string, string> }) => {
+      if (path === "/api/v1/identity/roles") return { items: roles, nextCursor: null };
+      if (path === "/api/v1/identity/users") {
+        return query?.cursor ? { items: [users[1]], nextCursor: null } : { items: [users[3]], nextCursor: "c2" };
+      }
+      return { teams: [], members };
+    });
+    const api = createAdrApi({ request } as unknown as ApiClient);
+    expect(await api.listApprovers()).toEqual([{ id: "usr_2", name: "佐藤", roleLabel: "統括リーダー" }]);
   });
 });
 
