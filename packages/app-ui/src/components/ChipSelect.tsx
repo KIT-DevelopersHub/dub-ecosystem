@@ -110,12 +110,15 @@ export function ChipSelect({
         }
       }}
     >
-      {chosen.map((o) => (
+      {chosen.map((o, i) => (
         <span key={o.value} className={styles.chip} data-tone={o.tone ?? "neutral"} data-testid={testId ? `${testId}-chip` : undefined} data-value={o.value}>
           {o.icon ? <span className={styles.chipIcon}>{o.icon}</span> : null}
-          <span className={styles.chipLabel}>{o.label}</span>
+          <span id={`${autoId}-chip-${i}`} className={styles.chipLabel}>{o.label}</span>
           {o.kind ? <span className={styles.srOnly}>（{o.kind}）</span> : null}
-          <button type="button" aria-label={`${o.label} を外す`} className={styles.chipRemove} onClick={() => {
+          {/* The button's name is just 「外す」, not 「<対象名> を外す」. The target's own name (a role or a member) went into
+              the operator tools' click command, and a name with a confirm word in it (…ロール, …招待, …更新) sent a plain ×
+              to approval. The chip it belongs to is its description; data-chip-remove is a stable handle. */}
+          <button type="button" aria-label="外す" aria-describedby={`${autoId}-chip-${i}`} data-chip-remove={o.value} className={styles.chipRemove} onClick={() => {
               remove(o.value);
               inputRef.current?.focus(); // the button goes away with the chip: keep typing / Backspace
             }}>

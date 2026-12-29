@@ -67,7 +67,7 @@ import {
 } from "./meeting-form";
 import { formatOccurrence, meetingTasks, type MeetingOccurrence } from "./meeting-occurrences";
 import { ItemDragProvider, useItemDrag } from "./useItemDrag.tsx";
-import { useMeetingMutations, useMeetingTargetsQuery, useMeetingsAccess, useMeetingsQuery } from "./useMeetings.tsx";
+import { canManageMeeting, useMeetingMutations, useMeetingTargetsQuery, useMeetingsAccess, useMeetingsQuery } from "./useMeetings.tsx";
 import {
   KIND_VISUALS,
   STATUS_ORDER,
@@ -231,8 +231,14 @@ export function CalendarScreen(): JSX.Element {
   const accountReady = !!account?.email && account.calendarReady;
   /** 繰り返し in the 作成 dialog: only where a 定例ミーティング can be set up. */
   const repeatOffered = access.canEdit && accountReady;
-  /** 作成: 予定 write permission, or meetings_edit alone (the dialog then opens on the ミーティング tab). */
-  const canCreate = canWrite || access.canEdit;
+  /** 作成: 予定 write permission, or meetings_edit / meetings_own alone (the dialog then opens on the ミーティング tab). */
+  const canCreate = canWrite || access.canCreate;
+  /** The ミーティング form of someone with meetings_own only: メンバー個人だけ・出席なし。 */
+  const ownForm = !access.canEdit;
+  /** Defaults of a new ミーティング form: for ownForm the caller alone (the server adds them anyway). */
+  const startForm = <T extends { targets: meeting.MeetingTargetRef[]; trackAttendance: boolean }>(f: T): T =>
+    ownForm && currentUserId ? { ...f, targets: [{ kind: "person", id: currentUserId }], trackAttendance: false } : f;
+  const manageable = (m: meeting.Meeting) => canManageMeeting(access, m, currentUserId);
   const firstKey = dayKeyOf(days[0]!);
   const lastKey = dayKeyOf(days[days.length - 1]!);
   const meetingOcc = useMemo(() => {
@@ -493,9 +499,9 @@ export function CalendarScreen(): JSX.Element {
   };
   const openCreate = (draft: EventDraft, ghost: SlotGhost | null = null) => {
     if (canWrite) setPanel({ kind: "create", draft, ghost, recurrence: "none", meeting: null });
-    else if (access.canEdit) {
+    else if (access.canCreate) {
       const d = withKind(draft, "meeting");
-      setPanel({ kind: "create", draft: d, ghost, recurrence: "none", meeting: meetingFormForTab(d) });
+      setPanel({ kind: "create", draft: d, ghost, recurrence: "none", meeting: startForm(meetingFormForTab(d)) });
     }
   };
   const openCreateDialog = () => openCreate(nextHourDraft(anchorDay));
@@ -508,10 +514,10 @@ export function CalendarScreen(): JSX.Element {
       draft,
       meeting:
         p.meeting ??
-        (access.canEdit && draft.kind === "meeting"
+        (access.canCreate && draft.kind === "meeting"
           ? p.recurrence !== "none"
             ? meetingFormFromDraft(draft, p.recurrence, targets)
-            : meetingFormForTab(draft)
+            : startForm(meetingFormForTab(draft))
           : null),
     });
   const selectItem = (item: CalendarItem, anchor: AnchorRect) => {
@@ -546,12 +552,13 @@ export function CalendarScreen(): JSX.Element {
   const mayMoveItem = useCallback(
     (it: CalendarItem) => {
       if (isMeetingTask(it.task)) {
-        return access.canEdit && accountReady && meetingOccById.get(it.task.id)?.meeting.recurrence === "none";
+        const m = meetingOccById.get(it.task.id)?.meeting;
+        return !!m && canManageMeeting(access, m, currentUserId) && accountReady && m.recurrence === "none";
       }
       // Only one's own: a stray 4px drag must not move a colleague's 予定 (編集 still can).
       return canWrite && isScheduleTask(it.task) && (it.task.assigneeId ?? it.task.createdBy) === currentUserId;
     },
-    [access.canEdit, accountReady, canWrite, currentUserId, meetingOccById],
+    [access, accountReady, canWrite, currentUserId, meetingOccById],
   );
   const isItemBusy = useCallback(
     (it: CalendarItem) =>
@@ -903,7 +910,8 @@ export function CalendarScreen(): JSX.Element {
 
               <p className={styles.sideNote}>
                 予定はタスクとして保存され、タスク（カンバン・ガント）にも表示されます。
-                {access.canView && " ミーティングは共有 Google アカウントのカレンダーに登録され、対象ロールのメンバーへ招待が届きます。"}
+                {access.canView &&
+                  " ミーティングは、共有 Google アカウントが Google カレンダーに予定と Meet を作り、対象に選んだ人（全体・ロール・メンバー）に Google カレンダーの招待を送ります。"}
               </p>
             </aside>
           )}
@@ -928,7 +936,7 @@ export function CalendarScreen(): JSX.Element {
             onClose={close}
             saving={createMut.isPending}
             {...(repeatOffered ? { repeat: { value: panel.recurrence, onChange: (recurrence) => setPanel({ ...panel, recurrence }) } } : {})}
-            {...(access.canEdit && panel.meeting
+            {...(access.canCreate && panel.meeting
               ? {
                   meetingForm: (kindSwitch: ReactNode) => (
                     <MeetingForm
@@ -944,6 +952,8 @@ export function CalendarScreen(): JSX.Element {
                       // Not connected yet: same fields, 登録 off and why (the former button was disabled).
                       notice={accountReady ? null : meetingNoticeFor("calendar-meeting-form")}
                       blocked={!accountReady}
+                      limited={ownForm}
+                      currentUserId={currentUserId}
                       saving={createMeeting.isPending}
                       onSubmit={(body) => submitMeeting(body, null)}
                       onCancel={close}
@@ -1005,7 +1015,7 @@ export function CalendarScreen(): JSX.Element {
         {access.canView && (
           <MeetingDetailDialog
             occurrence={selectedMeeting}
-            canEdit={access.canEdit}
+            canEdit={selectedMeeting ? manageable(selectedMeeting.meeting) : false}
             onClose={() => setSelectedMeeting(null)}
             onEdit={(m) => {
               setSelectedMeeting(null);
@@ -1023,7 +1033,7 @@ export function CalendarScreen(): JSX.Element {
           />
         )}
 
-        {panel?.kind === "meetingEdit" && access.canEdit && (
+        {panel?.kind === "meetingEdit" && manageable(panel.editing) && (
           <Modal open onClose={close} title="ミーティングを編集" size="md" testId="calendar-meeting-edit-dialog">
             <MeetingForm
               form={panel.form}
@@ -1033,6 +1043,8 @@ export function CalendarScreen(): JSX.Element {
               people={meetingPeople}
               targetsLoading={targetsQ.isPending}
               accountEmail={account?.email ?? null}
+              limited={ownForm}
+              currentUserId={currentUserId}
               onSubmit={(body) => submitMeeting(body, panel.editing)}
               onCancel={close}
             />

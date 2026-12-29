@@ -19,10 +19,21 @@ function Harness({ initial }: { initial: string[] }) {
 const chips = () => screen.queryAllByTestId("cs-chip").map((c) => c.getAttribute("data-value"));
 
 describe("ChipSelect", () => {
+  it("every × is named 「外す」 with the chip's own name as its description (a target name never sits in its label)", () => {
+    render(<Harness initial={["all", "person:hana"]} />);
+    const removes = screen.getAllByRole("button", { name: "外す" });
+    expect(removes).toHaveLength(2);
+    expect(removes.map((b) => b.getAttribute("data-chip-remove"))).toEqual(["all", "person:hana"]);
+    expect(removes[0]).toHaveAccessibleDescription("全体");
+    expect(removes[1]).toHaveAccessibleDescription(/花子/);
+  });
+
   it("after × hands focus back, the list still opens and Enter adds (the blur timer is cancelled)", async () => {
     render(<Harness initial={["all", "role:lead"]} />);
     await userEvent.click(screen.getByTestId("cs")); // typing in the field, then reaching for a chip ×
-    await userEvent.click(screen.getByRole("button", { name: "全体 を外す" }));
+    // The × is named 「外す」 only (no target name in it); the chip it sits in says which one.
+    await userEvent.click(within(screen.getAllByTestId("cs-chip")[0]!).getByRole("button", { name: "外す" }));
+    expect(chips()).toEqual(["role:lead"]);
     expect(screen.getByTestId("cs")).toHaveFocus();
     // Longer than the 120ms blur delay: a real person never types faster than that.
     await new Promise((r) => setTimeout(r, 200));

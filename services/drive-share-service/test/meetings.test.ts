@@ -829,7 +829,7 @@ describe("calendar scope gate", () => {
     return createApp({
       service: createDriveShareService({ client, config: { listPageSize: 50 } }),
       roleGrants,
-      authz: memAuthzHolding("app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_edit"),
+      authz: memAuthzHolding("app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_own", "calendar:meetings_edit"),
       googleAccount: stubGoogleAccount(),
       meetings: async () => meetings.service,
       attendance: () => buildAttendance().service,

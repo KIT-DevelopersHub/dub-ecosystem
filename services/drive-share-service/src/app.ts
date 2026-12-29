@@ -234,13 +234,33 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return c.body(null, 204);
   });
 
-  app.get("/meetings", async (c) => c.json(await (await deps.meetings()).list()));
+  // Who the caller is, for the meetings routes. The gate only proves 閲覧 + (meetings_view | meetings_own); here the
+  // keys decide HOW MUCH. A caller with カレンダー 編集 + meetings_edit may touch any meeting (the former rule);
+  // anyone else the gate let in holds meetings_own only: their own meetings, individual members as targets.
+  // `onlyFor` on reads: meetings_own without meetings_edit sees the meetings they made or are invited to.
+  const meetingsScope = async (c: Context<{ Variables: Vars }>) => {
+    const userId = c.get("userId");
+    const held = new Set(
+      await deps.authz(userId, common.DUB_DEFAULT_ORG_ID, ["app:calendar:edit", "calendar:meetings_edit", "calendar:meetings_own"]),
+    );
+    const edit = held.has("calendar:meetings_edit");
+    return {
+      userId,
+      /** Write as an owner only (not a full editor). */
+      ownOnly: !(edit && held.has("app:calendar:edit")),
+      /** Read as a member sees meetings. */
+      onlyFor: !edit && held.has("calendar:meetings_own") ? userId : undefined,
+    };
+  };
+
+  app.get("/meetings", async (c) => c.json(await (await deps.meetings()).list((await meetingsScope(c)).onlyFor)));
 
   app.get("/meetings/targets", async (c) => c.json(await (await deps.meetings()).targets(c.get("userId"))));
 
   app.post("/meetings", async (c) => {
     const body = await parseBody<unknown>(c);
-    return c.json(await (await deps.meetings()).create(c.get("userId"), body), 201);
+    const { userId, ownOnly } = await meetingsScope(c);
+    return c.json(await (await deps.meetings()).create(userId, body, ownOnly), 201);
   });
 
   // Reconcile invitations / calendar shares with role membership now (the alarm does it hourly).
@@ -250,20 +270,25 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   });
 
   // 参加者を再同期: this one meeting's attendees now, with who still cannot be invited.
-  app.post("/meetings/:id/sync", async (c) => c.json(await (await deps.meetings()).syncOne(c.req.param("id"))));
+  app.post("/meetings/:id/sync", async (c) => {
+    const { userId, ownOnly } = await meetingsScope(c);
+    return c.json(await (await deps.meetings()).syncOne(c.req.param("id"), ownOnly ? userId : undefined));
+  });
 
   app.patch("/meetings/:id", async (c) => {
     const body = await parseBody<unknown>(c);
-    return c.json(await (await deps.meetings()).update(c.req.param("id"), body, c.get("userId")));
+    const { userId, ownOnly } = await meetingsScope(c);
+    return c.json(await (await deps.meetings()).update(c.req.param("id"), body, userId, ownOnly));
   });
 
   app.delete("/meetings/:id", async (c) => {
-    await (await deps.meetings()).remove(c.req.param("id"));
+    const { userId, ownOnly } = await meetingsScope(c);
+    await (await deps.meetings()).remove(c.req.param("id"), ownOnly ? userId : undefined);
     return c.body(null, 204);
   });
 
   // Who is invited and their answers in Google Calendar (?date= one occurrence of a series).
-  app.get("/meetings/:id/attendees", async (c) => c.json(await (await deps.meetings()).attendees(c.req.param("id"), c.req.query("date"))));
+  app.get("/meetings/:id/attendees", async (c) => c.json(await (await deps.meetings()).attendees(c.req.param("id"), c.req.query("date"), (await meetingsScope(c)).onlyFor)));
 
   // The Meet transcript / notes read after the meeting (本文は D1 だけ。Drive では共有しない).
   // Route is AUTHENTICATED; the instance check (creator / invited / meetings_edit holder) is the service's.

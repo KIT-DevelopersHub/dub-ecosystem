@@ -55,7 +55,7 @@ import { GoogleQuotaError, isCalendarQuota } from "./drive-client";
 import type { AttendanceStore } from "./attendance-store";
 import type { MemberDirectory, MemberGoogleInfo } from "./member-directory";
 import type { MeetingRow, MeetingStore } from "./meetings-store";
-import { DESCRIPTION_MAX, DURATION_MAX, DURATION_MIN, endsAt, fromRecurrence, lastEndMs, TITLE_MAX, toRecurrence, validateMeeting, type MeetingFields } from "./meeting-rules";
+import { DESCRIPTION_MAX, DURATION_MAX, DURATION_MIN, endsAt, fromRecurrence, lastEndMs, OWN_DAILY_MAX, restrictToOwn, TITLE_MAX, toRecurrence, validateMeeting, type MeetingFields } from "./meeting-rules";
 import { createInMemorySyncState, type CalendarAclState, type MeetingSyncSnapshot, type MeetingSyncState } from "./meeting-sync-state";
 import { meetingRoleIds, type ActiveUser, type RoleMembership } from "./role-membership";
 
@@ -116,7 +116,23 @@ export const ACL_WRITE_INTERVAL_MS = 15 * 60 * 1000;
 export const ENDED_SYNC_GRACE_MS = 24 * 60 * 60 * 1000;
 /** Org-domain mailboxes that are routing aliases / bots, not a person's Google account. */
 const ORG_MAIL_DOMAIN = "developershub.jp";
-const NON_PERSONAL_LOCAL_PARTS = new Set(["member", "maintainer", "commander-bot"]);
+const NON_PERSONAL_LOCAL_PARTS = new Set([
+  "member",
+  "maintainer",
+  "commander-bot",
+  "bot",
+  // System / shared mailboxes seen in production identity_users (T-418, T-432): no Google account of a person.
+  "admin", // Demo Admin
+  "account",
+  "gcp-admin",
+  "info",
+  "dev-monitor", // メール監視（システム）
+]);
+/** An org mailbox that is no person (shared / bot): never invited, never listed as 「未招待」. */
+export const isOrgNonPerson = (email: string): boolean => {
+  const [local, domain] = email.trim().toLowerCase().split("@");
+  return domain === ORG_MAIL_DOMAIN && (NON_PERSONAL_LOCAL_PARTS.has(local ?? "") || /(^|[-_.])bot$/.test(local ?? ""));
+};
 const NO_CALENDAR_SCOPE =
   "Google アカウントにカレンダーの権限がありません。Drive共有 > 設定 で同じアカウントを「再接続」してください。";
 
@@ -168,18 +184,24 @@ export interface SyncResult extends meeting.SyncMeetingsResponse {
 }
 
 export interface MeetingsService {
-  list(): Promise<meeting.ListMeetingsResponse>;
+  /** `onlyFor` = a viewer who holds meetings_own but not meetings_edit (a member): only the meetings they made or are
+   *  invited to (a 全体 / role target counts), so another member's private meeting is never listed. */
+  list(onlyFor?: string): Promise<meeting.ListMeetingsResponse>;
   targets(userId: string | undefined): Promise<meeting.ListMeetingTargetsResponse>;
-  create(userId: string, body: unknown): Promise<meeting.Meeting>;
-  update(id: string, body: unknown, userId?: string): Promise<meeting.Meeting>;
-  remove(id: string): Promise<void>;
+  /** `ownOnly` = the caller holds meetings_own but not meetings_edit (a member): individual members only,
+   *  at most OWN_MAX_PEOPLE, no 出席 tracking, OWN_DAILY_MAX a day (see restrictToOwn). */
+  create(userId: string, body: unknown, ownOnly?: boolean): Promise<meeting.Meeting>;
+  /** `ownOnly` as in create, and only a meeting the caller made (never a 定例 or one with a role / 全体 in it). */
+  update(id: string, body: unknown, userId?: string, ownOnly?: boolean): Promise<meeting.Meeting>;
+  /** `ownOnly` = the caller's id: only a meeting that user made, and not a 定例. */
+  remove(id: string, ownOnly?: string): Promise<void>;
   /** Invitees and their answers in Google Calendar; `date` (JST) = one occurrence of a series. */
-  attendees(id: string, date?: string): Promise<meeting.ListMeetingAttendeesResponse>;
+  attendees(id: string, date?: string, onlyFor?: string): Promise<meeting.ListMeetingAttendeesResponse>;
   /** opts.system = the alarm: a not-ready account is skipped instead of a 409.
    *  opts.aclOnly = a paced continuation: only the calendar shares. */
   sync(opts?: { system?: boolean; aclOnly?: boolean }): Promise<SyncResult>;
   /** One meeting now (参加者を再同期): the same reconcile as the sync, for this meeting only. */
-  syncOne(id: string): Promise<meeting.SyncMeetingResponse>;
+  syncOne(id: string, ownOnly?: string): Promise<meeting.SyncMeetingResponse>;
   /** Read-only, no Google call: the invitations the sync would add / remove now (ledger vs roster).
    *  Ended meetings are counted, never planned: their attendees are frozen. */
   plan(): Promise<meeting.RoleGrantReconcilePlan["calendar"]>;
@@ -446,6 +468,26 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
     return new Map((await deps.roster.listRoles()).map((r) => [r.id, r.name]));
   }
 
+  /** The meetings `userId` made or is invited to (by person, role or 全体). */
+  async function visibleTo(rows: readonly MeetingRow[], userId: string): Promise<MeetingRow[]> {
+    const mine = rows.filter((r) => r.createdBy === userId);
+    const rest = rows.filter((r) => r.createdBy !== userId);
+    if (rest.length === 0) return mine;
+    const me = (await deps.roster.listActiveUsers()).find((u) => u.id === userId);
+    const user = { id: userId, roleIds: me ? meetingRoleIds(me) : [] };
+    const seen = new Set(rows.filter((r) => r.createdBy === userId || meeting.isInMeetingTargets(user, r.targets)).map((r) => r.id));
+    return rows.filter((r) => seen.has(r.id));
+  }
+
+  /** A meetings_own caller may change only what they made, and never a 定例 (出席を取る会) or one that
+   *  already invites a role / 全体 (an admin may have widened it). 全体定例 is therefore never theirs. */
+  async function assertOwnedBy(row: MeetingRow, userId: string | undefined): Promise<void> {
+    const mine = userId !== undefined && row.createdBy === userId;
+    const plain = row.targets.every((t) => t.kind === "person");
+    if (mine && plain && !(await deps.attendance.listRegularIds(orgId)).has(row.id)) return;
+    throw errors.forbidden("このミーティングは、作った本人でも「ミーティングを設定」の権限がないと変更できません。", { reason: mine ? "own_not_editable" : "not_yours" });
+  }
+
   /** Check a write's targets: each role must exist and each person be an active member, except a
    *  target the meeting already had (a role deleted since stays until someone removes it). Returns
    *  the targets with names, and the name of the calendar the event goes on. */
@@ -494,8 +536,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
   /** Has a Google account to receive the invite / share (see the header). */
   const reachable = (i: Invitee) => {
     if (!i.hasGoogle) return false;
-    const [local, domain] = i.email.split("@");
-    return !(domain === ORG_MAIL_DOMAIN && NON_PERSONAL_LOCAL_PARTS.has(local ?? ""));
+    return !isOrgNonPerson(i.email);
   };
 
   /** Members of one calendar's target (a role or 全体; the 個別 calendar has none). */
@@ -527,6 +568,8 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
     const out = new Map<string, meeting.MeetingNotInvitedMember>();
     for (const i of all) {
       if (out.has(i.userId) || !inTargets(i, targets) || invited.has(i.email)) continue;
+      // A bot / shared org mailbox is no person to invite, with or without a 名簿 Gmail.
+      if (isOrgNonPerson(i.email)) continue;
       const reason = !i.hasGoogle ? "no_email" : reachable(i) ? "pending" : null;
       if (reason) out.set(i.userId, { userId: i.userId as meeting.MeetingNotInvitedMember["userId"], name: i.name, reason });
     }
@@ -888,8 +931,9 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
   }
 
   const service: MeetingsService = {
-    async list() {
-      const [rows, counts, regulars] = await Promise.all([store.listMeetings(orgId), store.inviteCounts(orgId), deps.attendance.listRegularIds(orgId)]);
+    async list(onlyFor) {
+      const [allRows, counts, regulars] = await Promise.all([store.listMeetings(orgId), store.inviteCounts(orgId), deps.attendance.listRegularIds(orgId)]);
+      const rows = onlyFor === undefined ? allRows : await visibleTo(allRows, onlyFor);
       // Ended meetings never move syncedAt again: counting them would kick on every list.
       const nowMs = Date.parse(deps.now());
       const synced = rows.filter((r) => inSync(r, nowMs));
@@ -945,9 +989,18 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       return { items, people };
     },
 
-    async create(userId, body) {
-      const f = validateMeeting(body);
+    async create(userId, body, ownOnly = false) {
+      let f = validateMeeting(body);
       const track = trackAttendanceOf(body) ?? false;
+      if (ownOnly) {
+        f = restrictToOwn(f, userId);
+        if (track) throw errors.forbidden("出席を取る定例は、「ミーティングを設定」の権限が必要です。", { reason: "own_no_attendance" });
+        const today = jstDay(deps.now());
+        const made = (await store.listMeetings(orgId)).filter((r) => r.createdBy === userId && jstDay(r.createdAt) === today).length;
+        if (made >= OWN_DAILY_MAX) {
+          throw errors.forbidden(`1日に作れるミーティングは ${OWN_DAILY_MAX} 件までです。明日またお試しください。`, { reason: "own_daily_limit", max: OWN_DAILY_MAX });
+        }
+      }
       await assertNotPaused();
       const began = Date.now();
       const [{ infos, calendarName }, account, everyone] = await Promise.all([requireTargets(f.targets), readyAccount(), inviteesOf(f.targets)]);
@@ -1011,11 +1064,16 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       return toMeeting(done, infos, members.length, track);
     },
 
-    async update(id, body, userId) {
+    async update(id, body, userId, ownOnly = false) {
       const row = await store.getMeeting(orgId, id);
       if (!row) throw errors.notFound("meeting", id);
-      const f = validateMeeting(body, fieldsOf(row));
+      if (ownOnly) await assertOwnedBy(row, userId);
+      let f = validateMeeting(body, fieldsOf(row));
       const track = trackAttendanceOf(body);
+      if (ownOnly) {
+        f = restrictToOwn(f, userId!);
+        if (track) throw errors.forbidden("出席を取る定例は、「ミーティングを設定」の権限が必要です。", { reason: "own_no_attendance" });
+      }
       await assertNotPaused();
       const { infos, calendarName } = await requireTargets(f.targets, row.targets);
       const calendarTarget = meeting.calendarTargetOf(f.targets);
@@ -1112,9 +1170,10 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       return toMeeting(next, infos, attendeeCount, regular);
     },
 
-    async remove(id) {
+    async remove(id, ownOnly) {
       const row = await store.getMeeting(orgId, id);
       if (!row) throw errors.notFound("meeting", id);
+      if (ownOnly !== undefined) await assertOwnedBy(row, ownOnly);
       await assertNotPaused(); // a delete mails a cancellation to everyone
       const account = await readyAccount();
       if (account.accountId === row.accountId) {
@@ -1125,12 +1184,12 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       await store.deleteMeeting(id);
     },
 
-    async attendees(id, date) {
+    async attendees(id, date, onlyFor) {
       if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         throw errors.validationFailed([{ field: "date", reason: "invalid" }], "日付の形式が正しくありません。");
       }
       const row = await store.getMeeting(orgId, id);
-      if (!row) throw errors.notFound("meeting", id);
+      if (!row || (onlyFor !== undefined && (await visibleTo([row], onlyFor)).length === 0)) throw errors.notFound("meeting", id);
       const [ledger, users] = await Promise.all([store.listInvites(row.id), deps.roster.listActiveUsers()]);
       const nameOf = new Map(users.map((u) => [u.id, u.name]));
       const byEmail = new Map(ledger.map((r) => [r.email, r]));
@@ -1196,9 +1255,10 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       return { items, responsesAvailable: available, notInvited };
     },
 
-    async syncOne(id) {
+    async syncOne(id, ownOnly) {
       const row = await store.getMeeting(orgId, id);
       if (!row) throw errors.notFound("meeting", id);
+      if (ownOnly !== undefined) await assertOwnedBy(row, ownOnly);
       const account = await readyAccount();
       if (account.accountId !== row.accountId) {
         throw errors.conflict("このミーティングは以前の Google アカウントで作成されています。削除して作り直してください。", { reason: "account_switched" });
@@ -1322,7 +1382,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       // invites and shares to login addresses, then back, mailing everyone both ways.
       const all = await invitees(undefined, true);
       const targetDeleted = deletedRoleChecker();
-      const out: SyncResult = { ...empty, withoutGoogleAccount: uniqueEmails(all).filter((i) => !i.hasGoogle).map((i) => ({ userId: i.userId, name: i.name, email: i.email })) };
+      const out: SyncResult = { ...empty, withoutGoogleAccount: uniqueEmails(all).filter((i) => !i.hasGoogle && !isOrgNonPerson(i.email)).map((i) => ({ userId: i.userId, name: i.name, email: i.email })) };
 
       try {
         if (!opts?.aclOnly) {
@@ -1376,8 +1436,8 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
 
   return {
     ...service,
-    create: (userId, body) => pausingOnQuota(() => service.create(userId, body)),
-    update: (id, body, userId) => pausingOnQuota(() => service.update(id, body, userId)),
-    remove: (id) => pausingOnQuota(() => service.remove(id)),
+    create: (userId, body, ownOnly) => pausingOnQuota(() => service.create(userId, body, ownOnly)),
+    update: (id, body, userId, ownOnly) => pausingOnQuota(() => service.update(id, body, userId, ownOnly)),
+    remove: (id, ownOnly) => pausingOnQuota(() => service.remove(id, ownOnly)),
   };
 }

@@ -88,7 +88,7 @@ export const APP_MANIFEST = [
   // カレンダー rides タスク's task:* keys (so it claims none of them); its own 詳細 knobs are the ミーティング
   // pair (meetings on the shared Google account, drive-share-service /meetings).
   { id: "calendar", label: "カレンダー", navPath: "/calendar", domain: "task", permissions: ["task:read"], access: { view: "app:calendar:view", edit: "app:calendar:edit" },
-    detailPermissions: ["calendar:schedule_edit", "calendar:meetings_view", "calendar:meetings_edit"] },
+    detailPermissions: ["calendar:schedule_edit", "calendar:meetings_view", "calendar:meetings_own", "calendar:meetings_edit"] },
   // 通知's 詳細 dialog lists only knobs that change something: WHO RECEIVES which audience
   // (notif:receive_*) and the two admin surfaces. The self-service inbox/preference keys ride
   // the 3 段階 instead (in `permissions`, so turning 通知 on bundles them — see

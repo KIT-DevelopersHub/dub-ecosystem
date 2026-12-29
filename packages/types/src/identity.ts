@@ -88,6 +88,7 @@ export const PERMISSION_CATALOG = [
   { key: "calendar:schedule_edit", name: "Edit schedules", description: "Add/change/delete 予定 in the カレンダー app (saved as the caller's tasks)", domain: "calendar", dangerous: false },
   { key: "calendar:meetings_view", name: "View meetings", description: "See the meetings set up on the shared Google account (カレンダー > ミーティング)", domain: "calendar", dangerous: false },
   { key: "calendar:meetings_edit", name: "Edit meetings", description: "Create/change/delete meetings on the shared Google account and invite role members (implies view)", domain: "calendar", dangerous: true },
+  { key: "calendar:meetings_own", name: "Own meetings", description: "Create meetings of one's own (invite individual members only) and change/delete only the ones one made (カレンダー > ミーティング)", domain: "calendar", dangerous: false },
   { key: "webhook:read", name: "Read webhooks", description: "Search webhook delivery records", domain: "webhook", dangerous: false },
   // ── per-app access tier (domain "app") — one graded pair per launcher app ──────
   { key: "app:events:view", name: "Open イベント app", description: "Open and view the イベント app", domain: "app", dangerous: false },

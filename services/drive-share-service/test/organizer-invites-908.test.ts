@@ -322,7 +322,7 @@ describe("#908 POST /meetings/:id/sync", () => {
       });
     const req = { method: "POST", headers: { "x-dub-user-id": "usr_1" } };
     expect((await appWith("app:calendar:view", "calendar:meetings_view").request(`/meetings/${m.id}/sync`, req)).status).toBe(403);
-    const ok = await appWith("app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_edit").request(`/meetings/${m.id}/sync`, req);
+    const ok = await appWith("app:calendar:view", "app:calendar:edit", "calendar:meetings_view", "calendar:meetings_own", "calendar:meetings_edit").request(`/meetings/${m.id}/sync`, req);
     expect(ok.status).toBe(200);
     expect((await ok.json()) as meeting.SyncMeetingResponse).toEqual({ invitedAdded: 0, invitedRemoved: 0, notInvited: [] });
   });

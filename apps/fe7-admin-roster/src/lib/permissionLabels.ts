@@ -129,6 +129,7 @@ const PERMISSION_LABELS: Record<string, { label: string; description: string }> 
   "drive:settings_edit": { label: "Drive共有の設定の変更", description: "Drive共有が使う Google アカウントの追加・切り替え・削除ができるようになります（保存すると閲覧も ON になります）。" },
   "calendar:schedule_edit": { label: "予定を登録", description: "カレンダーで予定（休暇・ラベル付きの予定など）を追加・変更・削除できるようになります。カレンダーの「編集」と、予定の保存先であるタスクの「編集」も必要です。" },
   "calendar:meetings_view": { label: "ミーティングを見る", description: "カレンダーの「ミーティング」で、共有 Google アカウントに設定した定例・会議の一覧を見られるようになります。" },
+  "calendar:meetings_own": { label: "自分のミーティングを作る", description: "共有 Google アカウントで Meet 付きのミーティングを、メンバー個人だけを招待して作り、自分が作ったものだけ変更・削除できるようになります（保存すると「見る」も ON になります）。全体・ロールへの招待や他の人のミーティングの変更には「ミーティングを設定」が要ります。" },
   "calendar:meetings_edit": { label: "ミーティングを設定", description: "共有 Google アカウントで Meet 付きのミーティングを作成・変更・削除し、ロールのメンバーを自動で招待できるようになります（保存すると「見る」も ON になります）。" },
   "webhook:read": { label: "Webhook の閲覧", description: "Webhook の配信履歴を検索・確認できるようになります。" },
   // 引退した鍵（policy.RETIRED_APP_ACCESS_KEYS）。ロール管理には出さない。#880 でガントはタスクのタブになった。

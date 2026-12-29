@@ -60,6 +60,9 @@ function targetOptions(targets: readonly meeting.MeetingTarget[], people: readon
   ];
 }
 
+/** 自分のミーティング (meetings_own): 自分を含めて何人まで (drive-share-service の OWN_MAX_PEOPLE と同じ)。 */
+export const OWN_MAX_PEOPLE = 10;
+
 export function MeetingForm({
   form,
   onChange,
@@ -72,6 +75,8 @@ export function MeetingForm({
   notice,
   blocked = false,
   saving = false,
+  limited = false,
+  currentUserId,
   onSubmit,
   onCancel,
 }: {
@@ -93,13 +98,17 @@ export function MeetingForm({
   blocked?: boolean;
   /** A meeting is still being registered: no second one meanwhile. */
   saving?: boolean;
+  /** meetings_own without meetings_edit: メンバー個人だけを対象にでき（自分を含め OWN_MAX_PEOPLE 人まで）、出席は取れない。 */
+  limited?: boolean;
+  /** The caller (always one of a limited meeting's people: the server adds them if left out). */
+  currentUserId?: string | null;
   onSubmit: (body: meeting.CreateMeetingRequest) => void;
   onCancel: () => void;
 }): JSX.Element {
   const tid = "calendar-meeting-form";
   const [errors, setErrors] = useState<MeetingFormErrors>({});
 
-  const options = useMemo(() => targetOptions(targets, people), [targets, people]);
+  const options = useMemo(() => targetOptions(limited ? [] : targets, people), [limited, targets, people]);
   // A target the list no longer has (deleted role / gone member) keeps its name from the meeting.
   const fallbackOption = useMemo(() => {
     const known = new Map((editing ? meetingValues.targetsOfMeeting(editing) : []).map((t) => [targetValue(t), t]));
@@ -118,6 +127,10 @@ export function MeetingForm({
   const submit = () => {
     if (saving || blocked) return;
     const e = validateMeetingForm(form);
+    if (limited && !e.targets) {
+      const people = new Set([...form.targets.map((t) => t.id), ...(currentUserId ? [currentUserId] : [])]);
+      if (people.size > OWN_MAX_PEOPLE) e.targets = `招待できるのは自分を含めて${OWN_MAX_PEOPLE}人までです`;
+    }
     setErrors(e);
     if (Object.values(e).some(Boolean)) return;
     onSubmit(toMeetingRequest(form));
@@ -130,7 +143,9 @@ export function MeetingForm({
       {kindSwitch}
       {notice}
       <p style={hintStyle} data-testid={`${tid}-hint`}>
-        共有アカウント（{accountEmail ?? "未接続"}）で Google カレンダーに登録し、Meet を発行して対象のメンバーを招待します。メンバーが増減すると招待も自動で追従します。
+        {limited
+          ? `共有アカウント（${accountEmail ?? "未接続"}）が Google カレンダーに予定と Meet を作り、対象に選んだメンバーに Google カレンダーの招待を送ります。`
+          : `共有アカウント（${accountEmail ?? "未接続"}）で Google カレンダーに登録し、Meet を発行して対象のメンバーを招待します。メンバーが増減すると招待も自動で追従します。`}
       </p>
 
       <FormField label="タイトル" htmlFor={`${tid}-title`} required error={errors.title}>
@@ -142,7 +157,11 @@ export function MeetingForm({
         htmlFor={`${tid}-target`}
         required
         error={errors.targets}
-        help="全体・ロール・メンバーを入力して追加できます（複数可）。どれかに含まれる人を全員招待します"
+        help={
+          limited
+            ? `メンバーの名前を入力して追加します（自分を含めて${OWN_MAX_PEOPLE}人まで）。選んだ人にだけ招待が届きます`
+            : "全体・ロール・メンバーを入力して追加できます（複数可）。どれかに含まれる人を全員招待します"
+        }
       >
         <ChipSelect
           id={`${tid}-target`}
@@ -154,7 +173,7 @@ export function MeetingForm({
           fallbackOption={fallbackOption}
           loading={targetsLoading}
           invalid={!!errors.targets}
-          placeholder="ロールやメンバーの名前を入力"
+          placeholder={limited ? "メンバーの名前を入力" : "ロールやメンバーの名前を入力"}
         />
       </FormField>
 
@@ -201,6 +220,7 @@ export function MeetingForm({
         <Textarea id={`${tid}-description`} value={form.description} onChange={(v) => set("description", v)} rows={3} testId={`${tid}-description`} />
       </FormField>
 
+      {limited ? null : (
       <FormField
         label="出席"
         htmlFor={`${tid}-track`}
@@ -214,6 +234,7 @@ export function MeetingForm({
           onChange={(v) => set("trackAttendance", v)}
         />
       </FormField>
+      )}
 
       <div className={styles.formFooter}>
         <Button variant="ghost" onClick={onCancel} testId={`${tid}-cancel`}>
