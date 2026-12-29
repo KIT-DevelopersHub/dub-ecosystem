@@ -30,6 +30,14 @@ function EventDetailInner({ eventId }: { eventId: string }) {
             タスク・ガント
           </Button>
           <Button
+            iconLeft={<Icon name="file" />}
+            variant="secondary"
+            onClick={() => nav.navigate(eventRoutes.adrs(eventId))}
+            testId="fe3-detail-open-adrs"
+          >
+            決定記録
+          </Button>
+          <Button
             iconLeft={<Icon name="message-circle" />}
             variant="secondary"
             onClick={() => nav.navigate(chatHref(eventId))}
