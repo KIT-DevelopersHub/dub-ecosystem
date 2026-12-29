@@ -134,6 +134,16 @@ describe("TeireiService", () => {
     expect((await svc.getAgenda(weekly.id, "2026-12-07")).items).toEqual([]);
   });
 
+  it("agenda: an id used by another occurrence gets a fresh id here (not silently dropped), and the other occurrence is untouched", async () => {
+    const { svc, weekly } = await setup();
+    const a = await svc.updateAgenda(weekly.id, "2026-11-30", { items: [{ title: "報告", minutes: 5 }] }, "usr_admin");
+    const copied = await svc.updateAgenda(weekly.id, "2026-12-07", { items: [{ id: a.items[0]!.id, title: "報告（コピー）" }, { title: "新規" }] }, "usr_admin");
+    expect(copied.items.map((i) => i.title)).toEqual(["報告（コピー）", "新規"]);
+    expect(copied.items[0]!.id).not.toBe(a.items[0]!.id);
+    expect((await svc.getAgenda(weekly.id, "2026-12-07")).items.map((i) => i.title)).toEqual(["報告（コピー）", "新規"]);
+    expect((await svc.getAgenda(weekly.id, "2026-11-30")).items.map((i) => [i.id, i.title])).toEqual([[a.items[0]!.id, "報告"]]);
+  });
+
   it("agenda: rejects bad input (400), a date that is not an occurrence, and an unknown meeting", async () => {
     const { svc, weekly } = await setup();
     const put = (body: unknown, date = "2026-11-30") => svc.updateAgenda(weekly.id, date, body, "usr_admin");
