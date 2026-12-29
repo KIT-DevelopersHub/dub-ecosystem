@@ -55,6 +55,7 @@
       "GET /chat/slack-import/jobs/{}",
       "GET /chat/slack-sync/channel-roles/{}",
       "GET /chat/slack-sync/map",
+      "GET /chat/slack-sync/whoami",
       "GET /chat/times/preview",
       "POST /chat/custom-emojis/slack-import",
       "POST /chat/events/{}/slack-bots",

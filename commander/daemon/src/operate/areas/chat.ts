@@ -426,6 +426,11 @@ export const CHAT: AreaSpec = {
     { service: S, route: "DELETE /chat/slack-sync/map/:id", reason: SLACK_SYNC },
     { service: S, route: "GET /chat/slack-sync/channel-roles/:channelId", reason: SLACK_SYNC },
     { service: S, route: "PUT /chat/slack-sync/channel-roles/:channelId", reason: SLACK_SYNC },
+    {
+      service: S,
+      route: "GET /chat/slack-sync/whoami",
+      reason: "Slack 連携の管理者が Bot トークンの持ち主（team・bot・付与スコープ）を確かめる読み取り専用の確認用で、ボットの操作対象ではない",
+    },
     { service: S, route: "GET /chat/custom-emojis/:name/image", reason: "絵文字の画像そのもの（バイナリ）の配信で、データとして読むものではない" },
   ],
   pending: [

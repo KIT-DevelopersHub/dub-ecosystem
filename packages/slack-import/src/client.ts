@@ -38,7 +38,17 @@ export interface SlackPage<T> {
   nextCursor: string | null;
 }
 
-const SLACK_API_BASE = "https://slack.com/api";
+/** auth.test result: identifiers and scope names only (never the token). */
+export interface SlackAuthInfo {
+  teamId: string | null;
+  teamName: string | null;
+  botName: string | null;
+  botUserId: string | null;
+  botId: string | null;
+  scopes: string[];
+}
+
+const SLACK_API_BASE ="https://slack.com/api";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -141,6 +151,33 @@ export function createSlackClient(opts: SlackClientOptions) {
     historyPage,
     repliesPage,
     membersPage,
+
+    /**
+     * auth.test (read-only, no scope): who the token is + the scopes it was granted (response
+     * header x-oauth-scopes). Returns ONLY team / bot identifiers and scope names — the token
+     * and the raw response are never returned. No retry: a 429 throws SlackApiError.
+     */
+    async authTest(): Promise<SlackAuthInfo> {
+      const res = await fetchImpl(`${SLACK_API_BASE}/auth.test`, { headers: { Authorization: `Bearer ${opts.token}` } });
+      if (res.status === 429) {
+        const header = res.headers.get("Retry-After");
+        throw new SlackApiError("auth.test", "rate_limited", header !== null && Number.isFinite(Number(header)) ? Number(header) : 30);
+      }
+      const body = (await res.json()) as { ok: boolean; error?: string; team_id?: string; team?: string; user?: string; user_id?: string; bot_id?: string };
+      if (!body.ok) throw new SlackApiError("auth.test", body.error ?? "unknown_error");
+      const scopes = (res.headers.get("x-oauth-scopes") ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      return {
+        teamId: body.team_id ?? null,
+        teamName: body.team ?? null,
+        botName: body.user ?? null,
+        botUserId: body.user_id ?? null,
+        botId: body.bot_id ?? null,
+        scopes,
+      };
+    },
 
     /** All channels the bot can see (public + private it's a member of). */
     listChannels: (types?: string) => all((c) => channelsPage(c, types)),

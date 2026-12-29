@@ -141,6 +141,7 @@ const SLACK_IMPORT = [
   "DELETE /chat/slack-sync/map/:id",
   "GET /chat/slack-sync/channel-roles/:channelId",
   "PUT /chat/slack-sync/channel-roles/:channelId",
+  "GET /chat/slack-sync/whoami",
   "GET /chat/slack-import/jobs",
   "GET /chat/slack-import/jobs/:id",
   "POST /chat/slack-import/jobs",

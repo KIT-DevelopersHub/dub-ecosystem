@@ -187,3 +187,29 @@ describe("createSlackClient — postMessage", () => {
     await expect(client.postMessage("C123", "x")).rejects.toMatchObject({ slackError: "not_in_channel" });
   });
 });
+
+describe("createSlackClient — authTest (T-1167)", () => {
+  it("returns team / bot / scopes from the x-oauth-scopes header and never the token", async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(
+      jsonResponse(
+        { ok: true, team_id: "T1", team: "KIT DH", user: "lmb", user_id: "U1", bot_id: "B1", url: "https://x.slack.com/" },
+        { headers: { "x-oauth-scopes": "channels:read, groups:read,users:read" } },
+      ),
+    );
+    const client = createSlackClient({ token: "xoxb-secret-token", fetchImpl });
+    const info = await client.authTest();
+    expect(info).toEqual({ teamId: "T1", teamName: "KIT DH", botName: "lmb", botUserId: "U1", botId: "B1", scopes: ["channels:read", "groups:read", "users:read"] });
+    expect(JSON.stringify(info)).not.toContain("xoxb-secret-token");
+    expect(String(fetchImpl.mock.calls[0]![0])).toBe("https://slack.com/api/auth.test");
+    expect(fetchImpl.mock.calls[0]![1]?.method).toBeUndefined(); // GET, read only
+  });
+
+  it("gives an empty scope list when the header is missing, and throws on ok:false / 429", async () => {
+    const ok = createSlackClient({ token: "t", fetchImpl: vi.fn().mockResolvedValueOnce(jsonResponse({ ok: true, team_id: "T1" })) });
+    expect((await ok.authTest()).scopes).toEqual([]);
+    const bad = createSlackClient({ token: "t", fetchImpl: vi.fn().mockResolvedValueOnce(jsonResponse({ ok: false, error: "invalid_auth" })) });
+    await expect(bad.authTest()).rejects.toMatchObject({ slackError: "invalid_auth" });
+    const limited = createSlackClient({ token: "t", fetchImpl: vi.fn().mockResolvedValueOnce(jsonResponse({}, { status: 429, headers: { "Retry-After": "7" } })) });
+    await expect(limited.authTest()).rejects.toMatchObject({ slackError: "rate_limited", retryAfterSec: 7 });
+  });
+});
