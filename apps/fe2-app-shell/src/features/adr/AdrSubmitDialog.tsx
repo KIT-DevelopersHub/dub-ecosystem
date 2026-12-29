@@ -4,15 +4,8 @@
 import { useRef, useState } from "react";
 import { Button, FormField, Modal, Select } from "@dub/ui";
 import type { SelectOption } from "@dub/ui";
-import { adrLabel, type AdrItem } from "./adrTypes.ts";
+import { adrLabel, type AdrApprover, type AdrItem } from "./adrTypes.ts";
 import styles from "./adrDecide.module.css";
-
-export interface AdrApprover {
-  id: string;
-  name: string;
-  /** 役割の添え書き（例「統括リーダー」）。 */
-  roleLabel?: string;
-}
 
 const NONE = "";
 

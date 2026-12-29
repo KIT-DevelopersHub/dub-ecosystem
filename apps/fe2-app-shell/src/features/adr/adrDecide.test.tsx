@@ -1,9 +1,12 @@
 // ADR の提出ダイアログ・確定/差し戻しパネルのテスト。
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
+import { AdrApiProvider, type AdrApi } from "./adrApi.tsx";
+import { AdrListScreen } from "./AdrListScreen.tsx";
 import { AdrDecidePanel, canDecideAdr } from "./AdrDecidePanel.tsx";
-import { AdrSubmitDialog, submitBlocker, type AdrApprover } from "./AdrSubmitDialog.tsx";
-import type { AdrItem } from "./adrTypes.ts";
+import { AdrSubmitDialog, submitBlocker } from "./AdrSubmitDialog.tsx";
+import type { AdrApprover, AdrItem } from "./adrTypes.ts";
 
 const adr = (over: Partial<AdrItem> = {}): AdrItem => ({
   id: "adr_1", eventId: "evt_1", seq: 1, originalNo: null, title: "会場を A 館にする", status: "draft",
@@ -96,5 +99,53 @@ describe("AdrDecidePanel", () => {
     render(<AdrDecidePanel adr={sub} user={me} onApprove={async () => { throw new Error("x"); }} onReturn={vi.fn()} />);
     fireEvent.click(screen.getByTestId("fe2-adr-approve"));
     expect(await screen.findByTestId("fe2-adr-decide-error")).toBeInTheDocument();
+  });
+});
+
+describe("AdrListScreen の結線（提出・確定・差し戻し）", () => {
+  const unused = async (): Promise<AdrItem> => { throw new Error("unused"); };
+  function mountList(items: AdrItem[], over: Partial<AdrApi>, viewer: { id: string; isIdentityAdmin: boolean }, canCreate = true) {
+    const api: AdrApi = { list: async () => ({ items }), create: unused, submit: unused, approve: unused, reject: unused, listApprovers: async () => approvers, ...over };
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <AdrApiProvider value={api}><AdrListScreen eventId="evt_1" canCreate={canCreate} viewer={viewer} /></AdrApiProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("作成者は下書きから承認者を選んで提出できる（version を付けて送る）", async () => {
+    const submit = vi.fn(async () => adr({ status: "submitted" }));
+    mountList([adr({ version: 3 })], { submit }, { id: "usr_1", isIdentityAdmin: false });
+    fireEvent.click(await screen.findByTestId("fe2-adr-submit-open-adr_1"));
+    await screen.findByTestId("fe2-adr-submit-dialog");
+    await waitFor(() => expect(screen.getByTestId("fe2-adr-submit-approver")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("fe2-adr-submit-approver"), { target: { value: "usr_9" } });
+    fireEvent.click(screen.getByTestId("fe2-adr-submit-send"));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith("evt_1", "adr_1", { version: 3, approverId: "usr_9" }));
+  });
+
+  it("作成者以外・権限なしには提出ボタンを出さない", async () => {
+    mountList([adr()], {}, { id: "usr_2", isIdentityAdmin: false });
+    await screen.findByTestId("fe2-adr-row-adr_1");
+    expect(screen.queryByTestId("fe2-adr-submit-open-adr_1")).toBeNull();
+  });
+
+  it("指名された承認者は確定でき、差し戻しは理由つきで送る", async () => {
+    const approve = vi.fn(async () => adr({ status: "decided" }));
+    const reject = vi.fn(async () => adr({ status: "draft" }));
+    mountList([adr({ status: "submitted", approverId: "usr_9", version: 5 })], { approve, reject }, { id: "usr_9", isIdentityAdmin: false });
+    fireEvent.click(await screen.findByTestId("fe2-adr-approve"));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith("evt_1", "adr_1", { version: 5 }));
+    fireEvent.click(await screen.findByTestId("fe2-adr-return-open"));
+    fireEvent.change(screen.getByTestId("fe2-adr-return-reason"), { target: { value: "根拠を足して" } });
+    fireEvent.click(screen.getByTestId("fe2-adr-return-send"));
+    await waitFor(() => expect(reject).toHaveBeenCalledWith("evt_1", "adr_1", { version: 5, reason: "根拠を足して" }));
+  });
+
+  it("承認者でない人には確定パネルを出さない", async () => {
+    mountList([adr({ status: "submitted", approverId: "usr_9" })], {}, { id: "usr_2", isIdentityAdmin: false });
+    await screen.findByTestId("fe2-adr-row-adr_1");
+    expect(screen.queryByTestId("fe2-adr-decide-panel")).toBeNull();
   });
 });
