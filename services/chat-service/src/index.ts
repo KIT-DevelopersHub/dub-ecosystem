@@ -18,6 +18,8 @@ import { NoopRealtimePublisher, DoRealtimePublisher } from "./realtime";
 import { AUDIT_TOPIC, buildPublisherEnv, outboxQueue } from "./outbox";
 import { createUnfurler } from "./unfurl";
 import { SlackImporter } from "./slack-import";
+import { SlackChannelMap } from "./slack-channel-map";
+import { rosterPageFetcher } from "./expected-members";
 import { CustomEmojis } from "./custom-emoji";
 import { Times, readTimesConfig } from "./times";
 import { SlackBots } from "./slack-bots";
@@ -242,6 +244,15 @@ export function buildDeps(env: Env, requestId?: string, ctx?: ExecutionContext):
         }
       },
     }),
+    // T-1167: 対応表・ロール結び (D1 だけ)。
+    slackChannelMap: new SlackChannelMap({
+      db: env.DB,
+      orgId: env.DUB_DEFAULT_ORG_ID ?? common.DUB_DEFAULT_ORG_ID,
+      now: nowIso,
+      newId: () => newId("csmap"),
+    }),
+    // T-1167 PR3: 期待メンバー (identity-roster の /internal/users を読むだけ)。
+    rosterPage: (rc) => rosterPageFetcher(env.SVC_IDENTITY, rc),
     // times channels in chat (#850): raw D1 for the roster / record reads; channels are
     // created through ChatService (createApp passes it in).
     times: new Times({

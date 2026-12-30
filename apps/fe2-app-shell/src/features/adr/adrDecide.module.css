@@ -1,0 +1,5 @@
+.form { display: flex; flex-direction: column; gap: 16px; }
+.alert { margin: 0; color: var(--dub-danger, #b91c1c); font-size: 14px; }
+.note { margin: 0; color: var(--dub-text-muted, #6b7280); font-size: 14px; }
+.panel { border: 1px solid var(--dub-border, #e5e7eb); border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+.actions { display: flex; gap: 8px; }

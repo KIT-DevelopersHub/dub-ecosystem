@@ -18,6 +18,8 @@ export const eventRoutes = {
   settings: (eventId: Eid): string => `/events/${eventId}/settings`,
   /** Delegated to FE4; FE3 only exposes the builder. */
   tasks: (eventId: Eid): string => `/events/${eventId}/tasks`,
+  /** 決定記録（ADR）。画面は FE2 の features/adr（T-1240）。FE3 は入口の builder だけ持つ。 */
+  adrs: (eventId: Eid): string => `/events/${eventId}/adrs`,
 } as const;
 
 /** The "open chat" affordance target (FE6 resolves eventId); not a child route. */

@@ -1,7 +1,7 @@
 // 定例 Meeting の api アダプタと runtime provider。読み書きは /api/v1/meetings/teirei (パスは @dub/types teirei が SoT)
 // → gateway (segment meetings) → drive-share-service。カレンダーの定例と Drive の議事録・資料の対応だけを扱う。
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { teirei } from "@dub/types";
+import { meeting, teirei } from "@dub/types";
 import type { ApiClient } from "../../lib/api-client.tsx";
 
 export interface TeireiApi {
@@ -12,6 +12,8 @@ export interface TeireiApi {
   saveSettings(meetingId: string, body: teirei.UpdateSettingsRequest): Promise<teirei.TeireiSettings>;
   getAgenda(meetingId: string, date: string): Promise<teirei.AgendaResponse>;
   saveAgenda(meetingId: string, date: string, body: teirei.UpdateAgendaRequest): Promise<teirei.AgendaResponse>;
+  /** カレンダー側の議事録 (Meet の文字起こし・Gemini のメモ)。招待された人・作った人・ミーティング編集の権限者だけが読める。 */
+  listCalendarMinutes(meetingId: string): Promise<meeting.ListMeetingMinutesResponse>;
 }
 
 const api1 = (path: string) => `/api/v1${path}` as `/api/v1/${string}`;
@@ -28,6 +30,7 @@ export function createTeireiApi(api: ApiClient): TeireiApi {
     getAgenda: (m, d) => api.request<teirei.AgendaResponse>({ method: "GET", path: api1(teirei.agendaPath(m, d)) }),
     saveAgenda: (m, d, body) =>
       api.request<teirei.AgendaResponse, teirei.UpdateAgendaRequest>({ method: "PUT", path: api1(teirei.agendaPath(m, d)), body }),
+    listCalendarMinutes: (m) => api.request<meeting.ListMeetingMinutesResponse>({ method: "GET", path: api1(`/meetings/${encodeURIComponent(m)}/minutes`) }),
   };
 }
 

@@ -122,7 +122,15 @@ export const POLICY_TABLE = definePolicyTable({
   // admin information too. No channel-scoped half: job rows are org-scoped (org_id in every
   // query) and the imported channel is created, not read.
   "GET /chat/slack-import/channels": appLevel("chat", "edit", "chat:slack_import"),
+  "GET /chat/slack-sync/map": appLevel("chat", "edit", "chat:slack_import"),
+  "POST /chat/slack-sync/map": appLevel("chat", "edit", "chat:slack_import"),
+  "PUT /chat/slack-sync/map/:id": appLevel("chat", "edit", "chat:slack_import"),
+  "DELETE /chat/slack-sync/map/:id": appLevel("chat", "edit", "chat:slack_import"),
+  "GET /chat/slack-sync/channel-roles/:channelId": appLevel("chat", "edit", "chat:slack_import"),
+  "PUT /chat/slack-sync/channel-roles/:channelId": appLevel("chat", "edit", "chat:slack_import"),
   // T-1167 (Slack 照合 段階A): read-only auth.test, admin information like the picker above.
+  "GET /chat/slack-sync/expected-members/:channelId": appLevel("chat", "edit", "chat:slack_import"),
+  "GET /chat/slack-sync/diff/:channelId": appLevel("chat", "edit", "chat:slack_import"),
   "GET /chat/slack-sync/whoami": appLevel("chat", "edit", "chat:slack_import"),
   "GET /chat/slack-import/jobs": appLevel("chat", "edit", "chat:slack_import"),
   "POST /chat/slack-import/jobs": appLevel("chat", "edit", "chat:slack_import"),

@@ -46,6 +46,9 @@ import type { SlackImporter } from "./slack-import";
 import type { CustomEmojis } from "./custom-emoji";
 import type { Times } from "./times";
 import type { SlackBots } from "./slack-bots";
+import type { SlackChannelMap } from "./slack-channel-map";
+import { expectedMembers } from "./expected-members";
+import { diffMembers } from "./slack-sync-diff";
 import type { DubEventEnvelope } from "@dub/events";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -338,6 +341,66 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   app.get("/chat/slack-import/channels", async (c) => {
     reqCtx(c);
     return c.json(await importer().listSlackChannels());
+  });
+  // T-1167: 対応表・ロール結び (D1 だけ・Slack に触れない・管理者のみ)。
+  const chanMap = (): SlackChannelMap => {
+    if (!deps.slackChannelMap) throw errors.preconditionFailed("slack_channel_map_not_configured");
+    return deps.slackChannelMap;
+  };
+  app.get("/chat/slack-sync/map", async (c) => {
+    reqCtx(c);
+    return c.json(await chanMap().list());
+  });
+  app.post("/chat/slack-sync/map", async (c) => {
+    const ctx = reqCtx(c);
+    return c.json(await chanMap().create(await readJson<unknown>(c), ctx.userId), 201);
+  });
+  app.put("/chat/slack-sync/map/:id", async (c) => {
+    reqCtx(c);
+    return c.json(await chanMap().update(c.req.param("id"), await readJson<unknown>(c)));
+  });
+  app.delete("/chat/slack-sync/map/:id", async (c) => {
+    reqCtx(c);
+    await chanMap().remove(c.req.param("id"));
+    return c.body(null, 204);
+  });
+  app.get("/chat/slack-sync/channel-roles/:channelId", async (c) => {
+    reqCtx(c);
+    return c.json(await chanMap().listRoles(c.req.param("channelId")));
+  });
+  app.put("/chat/slack-sync/channel-roles/:channelId", async (c) => {
+    const ctx = reqCtx(c);
+    return c.json(await chanMap().setRoles(c.req.param("channelId"), await readJson<unknown>(c), ctx.userId));
+  });
+  // T-1167 PR3: 結んだロールから「期待するメンバー」を出す (読むだけ・Slack に触れない)。
+  // 取れなかったら 502 相当で止める (0人扱いにしない)。
+  app.get("/chat/slack-sync/expected-members/:channelId", async (c) => {
+    const ctx = reqCtx(c);
+    if (!deps.rosterPage) throw errors.preconditionFailed("roster_not_configured");
+    const { channelId, roleIds } = await chanMap().listRoles(c.req.param("channelId"));
+    const members = await expectedMembers(roleIds, deps.rosterPage(ctx));
+    return c.json({ channelId, roleIds, members });
+  });
+  // T-1237: 照合 (読むだけ)。結んだロールの人と、対応表の Slack チャンネルの今のメンバーを比べる。
+  // 保存しない・Slack に書かない (users.list と conversations.members だけ読む)。外す予定とは書かない。
+  app.get("/chat/slack-sync/diff/:channelId", async (c) => {
+    const ctx = reqCtx(c);
+    if (!deps.rosterPage) throw errors.preconditionFailed("roster_not_configured");
+    const channelId = c.req.param("channelId");
+    const entry = (await chanMap().list()).items.find((e) => e.dubChannelId === channelId);
+    if (!entry) throw errors.notFound("slack_channel_map", channelId);
+    const { roleIds } = await chanMap().listRoles(channelId);
+    const members = await expectedMembers(roleIds, deps.rosterPage(ctx));
+    const snap = await importer().readSyncSnapshot(entry.slackChannelId);
+    return c.json({
+      channelId,
+      slackChannelId: entry.slackChannelId,
+      slackChannelName: entry.slackChannelName,
+      roleIds,
+      expectedCount: members.length,
+      slackMemberCount: snap.memberIds.length,
+      ...diffMembers(members, snap.users, snap.memberIds),
+    });
   });
   // T-1167: read-only auth.test (team / bot / scopes). Same gate as the picker; no Slack write.
   app.get("/chat/slack-sync/whoami", async (c) => {
