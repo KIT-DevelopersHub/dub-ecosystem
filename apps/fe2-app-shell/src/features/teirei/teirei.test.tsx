@@ -6,7 +6,7 @@ import { ToastProvider } from "@dub/ui";
 import type { identity, teirei } from "@dub/types";
 import { describe, expect, it, vi } from "vitest";
 import { editorPermissions, FakeAuthProvider, viewerPermissions } from "../../auth/test-support.tsx";
-import { createApiClient } from "../../lib/api-client.tsx";
+import { ApiError, createApiClient } from "../../lib/api-client.tsx";
 import { createDemoFetch } from "../../lib/demo-seed.tsx";
 import { createTeireiApi, TeireiApiProvider, type TeireiApi } from "./TeireiProvider.tsx";
 import { TeireiScreen } from "./TeireiScreen.tsx";
@@ -39,6 +39,7 @@ function fakeApi(over: Partial<TeireiApi> = {}, items = [meetingOf()]): TeireiAp
     saveSettings: vi.fn(async () => ({ minutesTemplateId: null, slidesTemplateId: null, folderId: null })),
     getAgenda: vi.fn(async (m, d) => ({ meetingId: m, date: d, items: [] })),
     saveAgenda: vi.fn(async (m, d, b) => ({ meetingId: m, date: d, items: b.items.map((i: teirei.UpdateAgendaRequest["items"][number], n: number) => ({ id: i.id ?? `agd_${n}`, title: i.title, minutes: i.minutes ?? null, slidePageId: i.slidePageId ?? null, status: i.status ?? ("todo" as const) })) })),
+    listCalendarMinutes: vi.fn(async () => ({ items: [] })),
     ...over,
   };
 }
@@ -166,5 +167,36 @@ describe("TeireiScreen", () => {
     pick("2020-01-06");
     expect(await screen.findByTestId("fe2-teirei-embed")).toBeInTheDocument();
     expect(screen.getByTestId("fe2-teirei-unlink-slides")).toBeDisabled();
+  });
+
+  it("Meet の記録: shows only the selected occurrence's notes (folded transcript), and a pending badge", async () => {
+    const item = (date: string, over: Record<string, unknown> = {}) => ({ date, conferenceRecord: `conferenceRecords/${date}`, notes: null, transcript: null, pending: false, ...over });
+    const api = fakeApi({
+      listCalendarMinutes: vi.fn(async () => ({
+        items: [item("2020-01-06", { notes: "決定: 来週リリース", transcript: "山田：お願いします" }), item("2020-01-13", { pending: true }), item("2019-12-30", { notes: "別の回のメモ" })],
+      })),
+    });
+    mount(api);
+    await screen.findByTestId("fe2-teirei-occurrence");
+    pick("2020-01-06");
+    expect(await screen.findByTestId("fe2-teirei-meetrecord-notes")).toHaveTextContent("決定: 来週リリース");
+    expect(screen.queryByText("別の回のメモ")).toBeNull();
+    expect((screen.getByTestId("fe2-teirei-meetrecord-transcript") as HTMLDetailsElement).open).toBe(false);
+    expect(api.listCalendarMinutes).toHaveBeenCalledWith("mtg_all");
+    pick("2020-01-13");
+    expect(await screen.findByTestId("fe2-teirei-meetrecord-pending")).toBeInTheDocument();
+  });
+
+  it("Meet の記録: empty message, and a 403 says who can see it (not an error)", async () => {
+    mount(fakeApi());
+    await screen.findByTestId("fe2-teirei-occurrence");
+    expect(await screen.findByTestId("fe2-teirei-meetrecord-empty")).toBeInTheDocument();
+  });
+
+  it("Meet の記録: 403 says who can see it", async () => {
+    const forbidden = new ApiError(403, { error: { code: "FORBIDDEN", message: "forbidden" } } as never);
+    mount(fakeApi({ listCalendarMinutes: vi.fn(async () => Promise.reject(forbidden)) }), VIEWER);
+    expect(await screen.findByTestId("fe2-teirei-meetrecord-forbidden")).toBeInTheDocument();
+    expect(screen.queryByTestId("fe2-teirei-meetrecord-error")).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import { useAppCapability } from "../../auth/AuthProvider.tsx";
 import { useTeirei } from "./teireiHooks.ts";
 import { AgendaPanel } from "./parts/AgendaPanel.tsx";
 import { DocPanel } from "./parts/DocPanel.tsx";
+import { MeetRecordPanel } from "./parts/MeetRecordPanel.tsx";
 import { SettingsDrawer } from "./parts/SettingsDrawer.tsx";
 import styles from "./teirei.module.css";
 
@@ -76,6 +77,7 @@ function MeetingBody({ meeting, canEdit, onSettings }: { meeting: teirei.TeireiM
             items={teirei.DOC_KINDS.map((k) => ({ id: k, label: `${teirei.DOC_KIND_LABELS[k]}${occurrence[k] ? "" : "（未作成）"}` }))}
           />
           <DocPanel key={`${occurrence.date}-${kind}`} meeting={meeting} occurrence={occurrence} kind={kind} canEdit={canEdit} />
+          <MeetRecordPanel key={`record-${occurrence.date}`} meeting={meeting} occurrence={occurrence} />
         </>
       )}
     </Stack>
