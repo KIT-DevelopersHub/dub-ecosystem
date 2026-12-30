@@ -235,18 +235,26 @@ describe("LpVisitLogScreen", () => {
   });
 
   it("サイト全体: the referrer filter asks for that referrer's totals", async () => {
-    const api = demoLpApi();
-    const getSiteTraffic = vi.fn(api.getSiteTraffic);
-    render(wrap({ ...api, getSiteTraffic }));
-    fireEvent.click(screen.getByTestId("fe2-lp-range-90"));
-    await waitFor(() => expect(screen.getByTestId("fe2-lp-site-body")).toBeInTheDocument());
-    fireEvent.change(screen.getByTestId("fe2-lp-site-referrer-filter"), { target: { value: "X (Twitter)" } });
-    await waitFor(() =>
-      expect(getSiteTraffic).toHaveBeenLastCalledWith(expect.objectContaining({ referrer: "X (Twitter)" })),
-    );
-    await waitFor(() =>
-      expect(within(screen.getByTestId("fe2-lp-site-kpi-pv")).getByText(/X \(Twitter\)/)).toBeInTheDocument(),
-    );
+    // デモの流入元は 2026-10-01 を含む期間にしか出ない。直近90日は今日が 12/30 を過ぎると
+    // 10/01 を外れるので、日付だけ固定する（waitFor が使うタイマーは本物のまま）。
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-15T12:00:00"));
+    try {
+      const api = demoLpApi();
+      const getSiteTraffic = vi.fn(api.getSiteTraffic);
+      render(wrap({ ...api, getSiteTraffic }));
+      fireEvent.click(screen.getByTestId("fe2-lp-range-90"));
+      await waitFor(() => expect(screen.getByTestId("fe2-lp-site-body")).toBeInTheDocument());
+      fireEvent.change(screen.getByTestId("fe2-lp-site-referrer-filter"), { target: { value: "X (Twitter)" } });
+      await waitFor(() =>
+        expect(getSiteTraffic).toHaveBeenLastCalledWith(expect.objectContaining({ referrer: "X (Twitter)" })),
+      );
+      await waitFor(() =>
+        expect(within(screen.getByTestId("fe2-lp-site-kpi-pv")).getByText(/X \(Twitter\)/)).toBeInTheDocument(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders KPIs, source breakdown and raw log from the demo transport", async () => {
