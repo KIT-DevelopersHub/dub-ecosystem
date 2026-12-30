@@ -380,6 +380,17 @@ export class SlackImporter {
     return this.callSlack(() => slack.authTest());
   }
 
+  /**
+   * T-1237: 照合用の読み取り。Slack の users.list と、1チャンネルの conversations.members だけを読む
+   * (読むだけ・書き込み系は呼ばない)。bot が入っていない非公開チャンネルは not_in_channel で止まる。
+   */
+  async readSyncSnapshot(slackChannelId: string): Promise<{ users: SlackUser[]; memberIds: string[] }> {
+    const slack = this.requireSlack();
+    const memberIds = await this.callSlack(() => slack.membersOfChannel(slackChannelId));
+    const users = await this.callSlack(() => slack.listUsers());
+    return { users, memberIds };
+  }
+
   /** Channels the bot can see, for the picker. Private ones appear only once LMB is invited. */
   async listSlackChannels(): Promise<{ items: SlackChannelOption[] }> {
     const slack = this.requireSlack();
