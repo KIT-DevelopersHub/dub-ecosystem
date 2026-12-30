@@ -54,6 +54,7 @@
       "GET /chat/slack-import/jobs",
       "GET /chat/slack-import/jobs/{}",
       "GET /chat/slack-sync/channel-roles/{}",
+      "GET /chat/slack-sync/diff/{}",
       "GET /chat/slack-sync/expected-members/{}",
       "GET /chat/slack-sync/map",
       "GET /chat/slack-sync/whoami",

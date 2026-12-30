@@ -130,4 +130,31 @@ describe("slack-sync routes", () => {
     });
     expect((await call(failing, "GET", "/chat/slack-sync/expected-members/chan_a", { userId: ADMIN })).status).toBeGreaterThanOrEqual(500);
   });
+
+  it("diff: roles vs Slack channel (read-only); 404 unmapped; 403 without the key; 412 unwired", async () => {
+    const user = (id: string, email: string) => ({ id, email, displayName: id, status: "active", roleIds: ["role_a"] });
+    const rosterPage = () => async () => ({ items: [user("u1", "a@x.jp"), user("u2", "b@x.jp")], nextCursor: null });
+    const reads: string[] = [];
+    const slackImport = {
+      readSyncSnapshot: async (id: string) => {
+        reads.push(id);
+        return { users: [{ id: "S1", profile: { email: "a@x.jp" } }, { id: "S7", profile: { email: "q@x.jp" } }], memberIds: ["S1", "S7"] };
+      },
+    } as any;
+    const wired = (keys = KEYS, extra: any = {}) =>
+      createApp(makeDeps({ slackChannelMap: map, rosterPage, slackImport, authz: fakeAuthz(new Set(keys)), ...extra }));
+    const a = wired();
+    expect((await call(a, "GET", "/chat/slack-sync/diff/chan_a", { userId: ADMIN })).status).toBe(404);
+    await call(a, "POST", "/chat/slack-sync/map", { userId: ADMIN, body: input });
+    await call(a, "PUT", "/chat/slack-sync/channel-roles/chan_a", { userId: ADMIN, body: { roleIds: ["role_a"] } });
+    const ok = await call(a, "GET", "/chat/slack-sync/diff/chan_a", { userId: ADMIN });
+    expect(ok.status).toBe(200);
+    expect(ok.json).toMatchObject({ slackChannelId: "C0DUBA", expectedCount: 2, slackMemberCount: 2, inBoth: 1 });
+    expect(ok.json.toAdd).toEqual([]);
+    expect(ok.json.unmatched.map((p: { dubUserId: string }) => p.dubUserId)).toEqual(["u2"]);
+    expect(ok.json.outside.map((p: { slackUserId: string }) => p.slackUserId)).toEqual(["S7"]);
+    expect(reads).toEqual(["C0DUBA"]);
+    expect((await call(wired(ALL_CHAT_KEYS), "GET", "/chat/slack-sync/diff/chan_a", { userId: ADMIN })).status).toBe(403);
+    expect((await call(wired(KEYS, { slackImport: undefined }), "GET", "/chat/slack-sync/diff/chan_a", { userId: ADMIN })).status).toBe(412);
+  });
 });
