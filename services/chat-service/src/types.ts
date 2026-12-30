@@ -8,6 +8,7 @@
 // The @dub/events chat payloads ARE frozen and are used verbatim by the service.
 import type { Times } from "./times";
 import type { SlackBots } from "./slack-bots";
+import type { SlackChannelMap } from "./slack-channel-map";
 import type { common, auditLog, chat } from "@dub/types";
 import type { PermissionGranter } from "@dub/policy-gate";
 import type { DubEventName, DubEventPayloadMap } from "@dub/events";
@@ -432,4 +433,6 @@ export interface AppDeps {
   times?: Times;
   /** Slack bot アプリ (/chat/events/:eventId/slack-bots). Absent => list answers empty, writes 412. */
   slackBots?: SlackBots;
+  /** T-1167: Dub チャンネル ⇄ Slack dub- チャンネルの対応表・ロール結び (D1 だけ・Slack に触れない)。 */
+  slackChannelMap?: SlackChannelMap;
 }

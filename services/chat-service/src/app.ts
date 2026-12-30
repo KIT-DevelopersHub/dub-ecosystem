@@ -46,6 +46,7 @@ import type { SlackImporter } from "./slack-import";
 import type { CustomEmojis } from "./custom-emoji";
 import type { Times } from "./times";
 import type { SlackBots } from "./slack-bots";
+import type { SlackChannelMap } from "./slack-channel-map";
 import type { DubEventEnvelope } from "@dub/events";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -338,6 +339,36 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   app.get("/chat/slack-import/channels", async (c) => {
     reqCtx(c);
     return c.json(await importer().listSlackChannels());
+  });
+  // T-1167: 対応表・ロール結び (D1 だけ・Slack に触れない・管理者のみ)。
+  const chanMap = (): SlackChannelMap => {
+    if (!deps.slackChannelMap) throw errors.preconditionFailed("slack_channel_map_not_configured");
+    return deps.slackChannelMap;
+  };
+  app.get("/chat/slack-sync/map", async (c) => {
+    reqCtx(c);
+    return c.json(await chanMap().list());
+  });
+  app.post("/chat/slack-sync/map", async (c) => {
+    const ctx = reqCtx(c);
+    return c.json(await chanMap().create(await readJson<unknown>(c), ctx.userId), 201);
+  });
+  app.put("/chat/slack-sync/map/:id", async (c) => {
+    reqCtx(c);
+    return c.json(await chanMap().update(c.req.param("id"), await readJson<unknown>(c)));
+  });
+  app.delete("/chat/slack-sync/map/:id", async (c) => {
+    reqCtx(c);
+    await chanMap().remove(c.req.param("id"));
+    return c.body(null, 204);
+  });
+  app.get("/chat/slack-sync/channel-roles/:channelId", async (c) => {
+    reqCtx(c);
+    return c.json(await chanMap().listRoles(c.req.param("channelId")));
+  });
+  app.put("/chat/slack-sync/channel-roles/:channelId", async (c) => {
+    const ctx = reqCtx(c);
+    return c.json(await chanMap().setRoles(c.req.param("channelId"), await readJson<unknown>(c), ctx.userId));
   });
   // T-1167: read-only auth.test (team / bot / scopes). Same gate as the picker; no Slack write.
   app.get("/chat/slack-sync/whoami", async (c) => {

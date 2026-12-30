@@ -6,6 +6,7 @@ const S = "chat-service";
 const VIEW = { keys: [], appLevel: { app: "chat", level: "view" } } as const;
 const EDIT = { keys: [], appLevel: { app: "chat", level: "edit" } } as const;
 const CREATE = { keys: ["chat:create"], appLevel: { app: "chat", level: "edit" } } as const;
+const SLACK_SYNC = "Dub チャンネルと Slack の dub- チャンネルの対応づけ・ロール結びは、運営が確認しながら管理者が行う設定で、ボットの操作対象ではない";
 const SLACK = { keys: ["chat:slack_import"], appLevel: { app: "chat", level: "edit" } } as const;
 const EMOJI_IMPORT = { keys: ["chat:emoji_import"], appLevel: { app: "chat", level: "edit" } } as const;
 const SIDEBAR = "ボット自身のサイドバーのセクション分けで、Dub のデータではない";
@@ -419,6 +420,12 @@ export const CHAT: AreaSpec = {
       route: "POST /chat/slack-import/jobs/:id/step",
       reason: "取り込みの進行はチャットの取り込み画面が担う。開くと自動で再開する",
     },
+    { service: S, route: "GET /chat/slack-sync/map", reason: SLACK_SYNC },
+    { service: S, route: "POST /chat/slack-sync/map", reason: SLACK_SYNC },
+    { service: S, route: "PUT /chat/slack-sync/map/:id", reason: SLACK_SYNC },
+    { service: S, route: "DELETE /chat/slack-sync/map/:id", reason: SLACK_SYNC },
+    { service: S, route: "GET /chat/slack-sync/channel-roles/:channelId", reason: SLACK_SYNC },
+    { service: S, route: "PUT /chat/slack-sync/channel-roles/:channelId", reason: SLACK_SYNC },
     {
       service: S,
       route: "GET /chat/slack-sync/whoami",

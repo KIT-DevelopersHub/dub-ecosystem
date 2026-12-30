@@ -45,6 +45,7 @@
   "chat-service": {
     "missingInSpec": [
       "DELETE /chat/events/{}/slack-bots/{}",
+      "DELETE /chat/slack-sync/map/{}",
       "GET /chat/custom-emojis",
       "GET /chat/custom-emojis/{}/image",
       "GET /chat/events/{}/slack-bots",
@@ -52,6 +53,8 @@
       "GET /chat/slack-import/channels",
       "GET /chat/slack-import/jobs",
       "GET /chat/slack-import/jobs/{}",
+      "GET /chat/slack-sync/channel-roles/{}",
+      "GET /chat/slack-sync/map",
       "GET /chat/slack-sync/whoami",
       "GET /chat/times/preview",
       "POST /chat/custom-emojis/slack-import",
@@ -59,9 +62,12 @@
       "POST /chat/events/{}/slack-bots/{}/send",
       "POST /chat/slack-import/jobs",
       "POST /chat/slack-import/jobs/{}/step",
+      "POST /chat/slack-sync/map",
       "POST /chat/times/bulk",
       "POST /internal/events-async",
-      "PUT /chat/events/{}/slack-bots/{}"
+      "PUT /chat/events/{}/slack-bots/{}",
+      "PUT /chat/slack-sync/channel-roles/{}",
+      "PUT /chat/slack-sync/map/{}"
     ],
     "missingInCode": []
   },
