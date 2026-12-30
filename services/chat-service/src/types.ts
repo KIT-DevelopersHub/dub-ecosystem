@@ -402,6 +402,7 @@ export interface ChatRepo {
 
 import type { SlackImporter } from "./slack-import";
 import type { CustomEmojis } from "./custom-emoji";
+import type { FetchRosterPage } from "./expected-members";
 
 export interface AppDeps {
   repo: ChatRepo;
@@ -435,4 +436,6 @@ export interface AppDeps {
   slackBots?: SlackBots;
   /** T-1167: Dub チャンネル ⇄ Slack dub- チャンネルの対応表・ロール結び (D1 だけ・Slack に触れない)。 */
   slackChannelMap?: SlackChannelMap;
+  /** T-1167 PR3: 期待メンバーを出すための identity-roster の読み取り口。無ければ 412。 */
+  rosterPage?: (rc: { requestId: string; userId?: string }) => FetchRosterPage;
 }
