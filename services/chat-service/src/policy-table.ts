@@ -129,6 +129,7 @@ export const POLICY_TABLE = definePolicyTable({
   "GET /chat/slack-sync/channel-roles/:channelId": appLevel("chat", "edit", "chat:slack_import"),
   "PUT /chat/slack-sync/channel-roles/:channelId": appLevel("chat", "edit", "chat:slack_import"),
   // T-1167 (Slack 照合 段階A): read-only auth.test, admin information like the picker above.
+  "GET /chat/slack-sync/expected-members/:channelId": appLevel("chat", "edit", "chat:slack_import"),
   "GET /chat/slack-sync/whoami": appLevel("chat", "edit", "chat:slack_import"),
   "GET /chat/slack-import/jobs": appLevel("chat", "edit", "chat:slack_import"),
   "POST /chat/slack-import/jobs": appLevel("chat", "edit", "chat:slack_import"),

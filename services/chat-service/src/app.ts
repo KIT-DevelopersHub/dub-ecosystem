@@ -47,6 +47,7 @@ import type { CustomEmojis } from "./custom-emoji";
 import type { Times } from "./times";
 import type { SlackBots } from "./slack-bots";
 import type { SlackChannelMap } from "./slack-channel-map";
+import { expectedMembers } from "./expected-members";
 import type { DubEventEnvelope } from "@dub/events";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -369,6 +370,15 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   app.put("/chat/slack-sync/channel-roles/:channelId", async (c) => {
     const ctx = reqCtx(c);
     return c.json(await chanMap().setRoles(c.req.param("channelId"), await readJson<unknown>(c), ctx.userId));
+  });
+  // T-1167 PR3: 結んだロールから「期待するメンバー」を出す (読むだけ・Slack に触れない)。
+  // 取れなかったら 502 相当で止める (0人扱いにしない)。
+  app.get("/chat/slack-sync/expected-members/:channelId", async (c) => {
+    const ctx = reqCtx(c);
+    if (!deps.rosterPage) throw errors.preconditionFailed("roster_not_configured");
+    const { channelId, roleIds } = await chanMap().listRoles(c.req.param("channelId"));
+    const members = await expectedMembers(roleIds, deps.rosterPage(ctx));
+    return c.json({ channelId, roleIds, members });
   });
   // T-1167: read-only auth.test (team / bot / scopes). Same gate as the picker; no Slack write.
   app.get("/chat/slack-sync/whoami", async (c) => {

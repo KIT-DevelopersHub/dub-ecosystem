@@ -426,6 +426,7 @@ export const CHAT: AreaSpec = {
     { service: S, route: "DELETE /chat/slack-sync/map/:id", reason: SLACK_SYNC },
     { service: S, route: "GET /chat/slack-sync/channel-roles/:channelId", reason: SLACK_SYNC },
     { service: S, route: "PUT /chat/slack-sync/channel-roles/:channelId", reason: SLACK_SYNC },
+    { service: S, route: "GET /chat/slack-sync/expected-members/:channelId", reason: SLACK_SYNC },
     {
       service: S,
       route: "GET /chat/slack-sync/whoami",

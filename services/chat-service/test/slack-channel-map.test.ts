@@ -109,4 +109,25 @@ describe("slack-sync routes", () => {
     const unwired = createApp(makeDeps({ authz: fakeAuthz(new Set(KEYS)) }));
     expect((await call(unwired, "GET", "/chat/slack-sync/map", { userId: ADMIN })).status).toBe(412);
   });
+
+  it("expected-members: roles -> members (scoped-only users dropped); 403 without the key; 412 unwired; 502 when roster fails", async () => {
+    const user = (id: string, roleIds: string[]) => ({ id, email: `${id}@x.jp`, displayName: id, status: "active", roleIds });
+    const rosterPage = () => async (roleId: string) => ({
+      items: roleId === "role_a" ? [user("u2", ["role_a"]), user("u1", ["role_a"]), user("scoped", [])] : [],
+      nextCursor: null,
+    });
+    const wired = (keys = KEYS, page: any = rosterPage) => createApp(makeDeps({ slackChannelMap: map, rosterPage: page, authz: fakeAuthz(new Set(keys)) }));
+    const a = wired();
+    await call(a, "PUT", "/chat/slack-sync/channel-roles/chan_a", { userId: ADMIN, body: { roleIds: ["role_a"] } });
+    const ok = await call(a, "GET", "/chat/slack-sync/expected-members/chan_a", { userId: ADMIN });
+    expect(ok.status).toBe(200);
+    expect(ok.json.members.map((m: { id: string }) => m.id)).toEqual(["u1", "u2"]);
+    expect((await call(wired(ALL_CHAT_KEYS), "GET", "/chat/slack-sync/expected-members/chan_a", { userId: ADMIN })).status).toBe(403);
+    const unwired = createApp(makeDeps({ slackChannelMap: map, authz: fakeAuthz(new Set(KEYS)) }));
+    expect((await call(unwired, "GET", "/chat/slack-sync/expected-members/chan_a", { userId: ADMIN })).status).toBe(412);
+    const failing = wired(KEYS, () => async () => {
+      throw new Error("down");
+    });
+    expect((await call(failing, "GET", "/chat/slack-sync/expected-members/chan_a", { userId: ADMIN })).status).toBeGreaterThanOrEqual(500);
+  });
 });
