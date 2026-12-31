@@ -83,3 +83,26 @@ export function sortLeads(rows: readonly Lead[], key: string, direction: "asc" |
     return a.companyName.localeCompare(b.companyName, "ja");
   });
 }
+
+/** 追加行・ドロワーで企業名を入れたとき、同じ照合キー (法人格・表記ゆれを除いた名前) の営業先。無ければ null。 */
+export function findDuplicateLead<T extends Pick<Lead, "companyName">>(leads: readonly T[], name: string): T | null {
+  const key = sponsor.companyKey(name);
+  if (key === "") return null;
+  return leads.find((l) => sponsor.companyKey(l.companyName) === key) ?? null;
+}
+
+/** 入力中の企業名に近い (照合キーが含まれる) 既存の営業先の名前。同じ名前そのものは重複側で扱うので含めない。 */
+export function similarLeadNames(leads: readonly Pick<Lead, "companyName">[], name: string, limit = 3): string[] {
+  const key = sponsor.companyKey(name);
+  if (key === "") return [];
+  return leads
+    .map((l) => l.companyName)
+    .filter((n) => {
+      const k = sponsor.companyKey(n);
+      return k !== key && k.includes(key);
+    })
+    .slice(0, limit);
+}
+
+/** 画面で先に知らせる長さの上限 (サーバ側の検査と同じ値)。 */
+export const isTooLong = (value: string): boolean => value.trim().length > sponsor.CARD_FIELD_MAX;

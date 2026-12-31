@@ -1,6 +1,6 @@
 // スポンサー → 営業。声をかけた企業の進捗の表 (旧 スプレッドシート)。
 // 上に集計 (登録企業数・接触済・提案済・内諾/契約)、ステータスと営業担当で絞り込み、企業名/担当者/次回アクション/メモで検索。
-// ステータスは表の中で直接変えられる。行を押すと全項目の詳細ドロワー。
+// 表の上の追加行で企業を 1 社ずつ足せる (LeadQuickAddRow)。ステータスは表の中で直接変えられる。行を押すと全項目の詳細ドロワー。
 import { useMemo, useState } from "react";
 import {
   Badge,
@@ -22,6 +22,7 @@ import { sponsor } from "@dub/types";
 import { isTempLead, useLeads, useUpdateLead } from "./leadHooks.ts";
 import { formatAmount, formatOn, isOverdue, sortLeads, STATUS_TONE, summarizeLeads, todayIso } from "./leads.ts";
 import { LeadCreateDrawer, LeadDrawer } from "./LeadDrawer.tsx";
+import { LeadQuickAddRow } from "./LeadQuickAddRow.tsx";
 import { LeadImportDialog } from "./LeadImportDialog.tsx";
 import { MailBackfillDialog } from "./MailBackfillDialog.tsx";
 import { memberOptions, UNKNOWN_MEMBER, useSponsorCapability } from "./SponsorShared.tsx";
@@ -301,6 +302,7 @@ export function SponsorLeadsScreen(): JSX.Element {
             </div>
           </div>
         ) : null}
+        {canWrite && list.data ? <LeadQuickAddRow leads={all} onOpen={setOpenId} /> : null}
         {body}
         <LeadDrawer lead={opened} onClose={() => setOpenId(null)} />
         <LeadCreateDrawer open={creating} onClose={() => setCreating(false)} />

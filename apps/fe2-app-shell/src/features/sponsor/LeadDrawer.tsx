@@ -80,7 +80,7 @@ function formFromLead(l: Lead): LeadFormValues {
   return Object.fromEntries(ALL_KEYS.map((k) => [k, l[k] === null ? "" : String(l[k])])) as LeadFormValues;
 }
 
-function fieldsFromForm(v: LeadFormValues): sponsor.LeadFields {
+export function fieldsFromForm(v: LeadFormValues): sponsor.LeadFields {
   const out = Object.fromEntries(ALL_KEYS.map((k) => [k, v[k].trim() === "" ? null : v[k].trim()])) as Record<Key, unknown>;
   out.expectedAmount = parseAmount(v.expectedAmount);
   return out as unknown as sponsor.LeadFields;

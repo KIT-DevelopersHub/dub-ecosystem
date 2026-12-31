@@ -15,7 +15,7 @@ import { SponsorApiProvider } from "./SponsorProvider.tsx";
 import { SponsorLeadsScreen } from "./SponsorLeadsScreen.tsx";
 import { SponsorGoalsScreen } from "./SponsorGoalsScreen.tsx";
 import { undatedLeads } from "./goals.ts";
-import { isOverdue, sortLeads, summarizeLeads, todayIso } from "./leads.ts";
+import { findDuplicateLead, isOverdue, isTooLong, similarLeadNames, sortLeads, summarizeLeads, todayIso } from "./leads.ts";
 import { parseAmount, parseDate, parseLeadSheet, parseTsv } from "./leadImport.ts";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useRouter: () => null }));
@@ -373,5 +373,80 @@ describe("月間目標", () => {
     const updated = await api.updateLead(target.id, { status: "提案済", expectedVersion: target.version });
     const today = sponsor.jstDate(new Date().toISOString());
     expect(updated).toMatchObject({ firstContactOn: today, proposedOn: today, agreedOn: null });
+  });
+});
+
+describe("追加行 (表の上で直接足す)", () => {
+  const input = (k: string) => screen.getByTestId(`fe2-sponsor-quickadd-${k}`) as HTMLInputElement;
+  const apiWith = (create = vi.fn((f: sponsor.LeadFields) => Promise.resolve(lead({ ...f, id: "lead_new" }) as sponsor.SponsorLead))) =>
+    ({ api: { ...demoApi(), listLeads: () => Promise.resolve({ leads: [lead()] }), createLead: create as never } as SponsorApi, create });
+
+  it("finds duplicates by the same company key and suggests near names", () => {
+    const rows = [lead({ companyName: "株式会社北陸テック" }), lead({ id: "b", companyName: "北陸テック西日本" })];
+    expect(findDuplicateLead(rows, "（株）北陸テック")?.id).toBe("lead_1");
+    expect(findDuplicateLead(rows, "")).toBeNull();
+    expect(findDuplicateLead(rows, "別の会社")).toBeNull();
+    expect(similarLeadNames(rows, "北陸テック")).toEqual(["北陸テック西日本"]);
+    expect(isTooLong("x".repeat(201))).toBe(true);
+    expect(isTooLong("x".repeat(200))).toBe(false);
+  });
+
+  it("does not add with an empty name: shows the message and keeps the focus on the name", async () => {
+    const { api, create } = apiWith();
+    renderScreen(api);
+    await screen.findByTestId("fe2-sponsor-lead-quickadd");
+    expect((screen.getByTestId("fe2-sponsor-quickadd-submit") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(screen.getByTestId("fe2-sponsor-lead-quickadd"));
+    expect(await screen.findByText("企業名を入れてください")).toBeTruthy();
+    expect(document.activeElement).toBe(input("companyName"));
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("prefills the owner with me, adds with the entered columns, then clears and refocuses the name", async () => {
+    const { api, create } = apiWith();
+    renderScreen(api);
+    await screen.findByTestId("fe2-sponsor-lead-quickadd");
+    expect(input("owner").value).toBe("Test User");
+    fireEvent.change(input("companyName"), { target: { value: "  新規株式会社 " } });
+    fireEvent.change(input("priority"), { target: { value: "A" } });
+    fireEvent.change(input("nextAction"), { target: { value: "資料送付" } });
+    expect(screen.getByText("日付も入れると期限切れの知らせが出ます")).toBeTruthy();
+    fireEvent.submit(screen.getByTestId("fe2-sponsor-lead-quickadd"));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]![0]).toMatchObject({ companyName: "新規株式会社", status: "未接触", priority: "A", owner: "Test User", nextAction: "資料送付", nextActionOn: null });
+    expect(input("companyName").value).toBe("");
+    expect(input("nextAction").value).toBe("");
+    expect(input("owner").value).toBe("Test User");
+    await waitFor(() => expect(document.activeElement).toBe(input("companyName")));
+    await waitFor(() => expect(names()).toContain("新規株式会社"));
+  });
+
+  it("warns on a duplicate and lets the person open it or add anyway (Enter alone does not add)", async () => {
+    const { api, create } = apiWith();
+    renderScreen(api);
+    await screen.findByTestId("fe2-sponsor-lead-quickadd");
+    fireEvent.change(input("companyName"), { target: { value: "（株）北陸テック" } });
+    expect(screen.getByTestId("fe2-sponsor-quickadd-duplicate").textContent).toContain("登録済みです");
+    fireEvent.submit(screen.getByTestId("fe2-sponsor-lead-quickadd"));
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("fe2-sponsor-quickadd-force"));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    fireEvent.change(input("companyName"), { target: { value: "株式会社北陸テック" } });
+    fireEvent.click(screen.getByTestId("fe2-sponsor-quickadd-open"));
+    expect(await screen.findByTestId("fe2-sponsor-lead-drawer")).toBeTruthy();
+  });
+
+  it("blocks over-long values before the server does, and hides the row from viewers", async () => {
+    const { api, create } = apiWith();
+    const { unmount } = renderScreen(api);
+    await screen.findByTestId("fe2-sponsor-lead-quickadd");
+    fireEvent.change(input("companyName"), { target: { value: "x".repeat(201) } });
+    expect(screen.getByText("200字までです")).toBeTruthy();
+    fireEvent.submit(screen.getByTestId("fe2-sponsor-lead-quickadd"));
+    expect(create).not.toHaveBeenCalled();
+    unmount();
+    renderScreen(api, VIEWER);
+    await screen.findByTestId("fe2-sponsor-leads-table");
+    expect(screen.queryByTestId("fe2-sponsor-lead-quickadd")).toBeNull();
   });
 });
