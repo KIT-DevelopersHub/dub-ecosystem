@@ -421,6 +421,20 @@ describe("追加行 (表の上で直接足す)", () => {
     await waitFor(() => expect(names()).toContain("新規株式会社"));
   });
 
+  it("puts the entered values back when the save fails", async () => {
+    const create = vi.fn(() => Promise.reject(new Error("boom")));
+    const { api } = apiWith(create as never);
+    renderScreen(api);
+    await screen.findByTestId("fe2-sponsor-lead-quickadd");
+    fireEvent.change(input("companyName"), { target: { value: "失敗株式会社" } });
+    fireEvent.change(input("nextAction"), { target: { value: "電話" } });
+    fireEvent.submit(screen.getByTestId("fe2-sponsor-lead-quickadd"));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(input("companyName").value).toBe("失敗株式会社"));
+    expect(input("nextAction").value).toBe("電話");
+    expect(names()).not.toContain("失敗株式会社");
+  });
+
   it("warns on a duplicate and lets the person open it or add anyway (Enter alone does not add)", async () => {
     const { api, create } = apiWith();
     renderScreen(api);

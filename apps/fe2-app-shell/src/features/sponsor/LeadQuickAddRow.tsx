@@ -38,7 +38,14 @@ export function LeadQuickAddRow({ leads, onOpen }: { leads: readonly Lead[]; onO
   const focusName = () => document.getElementById(id("companyName"))?.focus();
 
   const add = () => {
-    create.mutate(fieldsFromForm(form));
+    const submitted = form;
+    // 続けて足せるよう先に空へ戻す。保存に失敗したら (トーストは hook 側が出す)、次の入力を始めていなければ入れた中身を戻す。
+    create.mutate(fieldsFromForm(submitted), {
+      onError: () => {
+        setForm((cur) => (cur.companyName.trim() === "" ? submitted : cur));
+        setTimeout(focusName, 0);
+      },
+    });
     setForm(initial);
     setEmptyError(false);
     // 再描画のあとに企業名へ戻す (続けて何社も足せる)。
