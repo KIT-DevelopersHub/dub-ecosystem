@@ -451,7 +451,7 @@ describe("lane-A mapping", () => {
     const input = mappingToIngest(rule, env);
     expect(input.title).toBe("Task due soon: 運営スタッフ確保");
     expect(input.body).toBe(
-      "Task: 運営スタッフ確保\nDue: 2027-01-01 09:00 JST\nOpen: https://app.developershub.jp/events/ev_1/tasks/task_1",
+      "Task: 運営スタッフ確保\nDue: 2027-01-01 09:00 JST\nOpen: https://dub-fe2-app-shell.developershub-site.workers.dev/events/ev_1/tasks/task_1",
     );
   });
 
@@ -460,7 +460,7 @@ describe("lane-A mapping", () => {
     const env = envelope("task.due_soon", { taskId: "task_1", dueAt: "2026-12-31T15:30:00Z" });
     const input = mappingToIngest(rule, env);
     expect(input.title).toBe("Task due soon");
-    expect(input.body).toBe("Due: 2027-01-01 00:30 JST\nOpen: https://app.developershub.jp/me/tasks");
+    expect(input.body).toBe("Due: 2027-01-01 00:30 JST\nOpen: https://dub-fe2-app-shell.developershub-site.workers.dev/me/tasks");
   });
 
   it("T-1872 other task.* titles include the task name", () => {

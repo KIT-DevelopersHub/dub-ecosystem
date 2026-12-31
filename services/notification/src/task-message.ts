@@ -3,7 +3,7 @@
 // in JST, and the body carries a link to the task screen so a mail reader can open it.
 
 /** Public web origin of the app shell used for links in message bodies. */
-export const APP_WEB_ORIGIN = "https://app.developershub.jp";
+export const APP_WEB_ORIGIN = "https://dub-fe2-app-shell.developershub-site.workers.dev";
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
