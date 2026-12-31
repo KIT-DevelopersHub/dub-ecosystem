@@ -27,7 +27,7 @@ describe("担当チーム (assigneeTeamId)", () => {
     expect(t.assigneeId).toBeNull();
     const assigned = h.events.byName("task.assigned");
     expect(assigned).toHaveLength(1);
-    expect(assigned[0]!.payload).toEqual({ taskId: t.id, eventId: "evt_1", assigneeId: null, assigneeTeamId: "team_ops" });
+    expect(assigned[0]!.payload).toEqual({ taskId: t.id, eventId: "evt_1", title: "T", assigneeId: null, assigneeTeamId: "team_ops" });
   });
 
   it("400 assignee_conflict when both a person and a team are given", async () => {

@@ -26,6 +26,7 @@ import type {
 } from "@dub/events";
 import type { EventMappingRule, NotifyRecipients } from "./types";
 import { CHAT_MENTION_NOTIFY_TYPE } from "./config";
+import { taskBody, withTitle } from "./task-message";
 
 // Admin-audience fan-out: whoever holds notif:receive_admin in ロール管理 (「管理者向け通知を
 // 受け取る」). These rules used to name role keys "admin"/"organizer", which never matched a
@@ -44,7 +45,10 @@ export const EVENT_MAPPINGS: Partial<Record<DubEventName, EventMappingRule>> = {
     channels: ["in_app"],
     priority: "normal",
     buildRecipients: (p) => byEvent((p as TaskCreatedPayload).eventId),
-    buildContent: (p) => ({ title: "New task created", resourceType: "task", resourceId: (p as TaskCreatedPayload).taskId }),
+    buildContent: (p) => {
+      const t = p as TaskCreatedPayload;
+      return { title: withTitle("New task created", t.title), body: taskBody(t), resourceType: "task", resourceId: t.taskId };
+    },
   },
   "task.assigned": {
     type: "task.assigned",
@@ -54,7 +58,10 @@ export const EVENT_MAPPINGS: Partial<Record<DubEventName, EventMappingRule>> = {
       const a = (p as TaskAssignedPayload).assigneeId;
       return a ? { userIds: [a] } : {};
     },
-    buildContent: (p) => ({ title: "A task was assigned to you", resourceType: "task", resourceId: (p as TaskAssignedPayload).taskId }),
+    buildContent: (p) => {
+      const t = p as TaskAssignedPayload;
+      return { title: withTitle("A task was assigned to you", t.title), body: taskBody(t), resourceType: "task", resourceId: t.taskId };
+    },
   },
   "task.status_changed": {
     type: "task.status_changed",
@@ -63,7 +70,7 @@ export const EVENT_MAPPINGS: Partial<Record<DubEventName, EventMappingRule>> = {
     buildRecipients: (p) => byEvent((p as TaskStatusChangedPayload).eventId),
     buildContent: (p) => {
       const t = p as TaskStatusChangedPayload;
-      return { title: `Task status: ${t.status}`, resourceType: "task", resourceId: t.taskId };
+      return { title: withTitle(`Task status: ${t.status}`, t.title), body: taskBody(t), resourceType: "task", resourceId: t.taskId };
     },
   },
   "task.due_soon": {
@@ -73,7 +80,7 @@ export const EVENT_MAPPINGS: Partial<Record<DubEventName, EventMappingRule>> = {
     buildRecipients: (p) => byEvent((p as TaskDueSoonPayload).eventId),
     buildContent: (p) => {
       const t = p as TaskDueSoonPayload;
-      return { title: "Task due soon", body: `Due at ${t.dueAt}`, resourceType: "task", resourceId: t.taskId };
+      return { title: withTitle("Task due soon", t.title), body: taskBody(t, t.dueAt), resourceType: "task", resourceId: t.taskId };
     },
     buildDedupKey: (p) => `task.due_soon:${(p as TaskDueSoonPayload).taskId}`,
   },
@@ -82,7 +89,10 @@ export const EVENT_MAPPINGS: Partial<Record<DubEventName, EventMappingRule>> = {
     channels: ["in_app"],
     priority: "normal",
     buildRecipients: (p) => byEvent((p as TaskArchivedPayload).eventId),
-    buildContent: (p) => ({ title: "Task archived", resourceType: "task", resourceId: (p as TaskArchivedPayload).taskId }),
+    buildContent: (p) => {
+      const t = p as TaskArchivedPayload;
+      return { title: withTitle("Task archived", t.title), body: taskBody(t), resourceType: "task", resourceId: t.taskId };
+    },
   },
 
   // ---- event ----

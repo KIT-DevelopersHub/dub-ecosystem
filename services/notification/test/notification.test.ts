@@ -445,6 +445,33 @@ describe("lane-A mapping", () => {
     expect(input.channels).toEqual(["in_app", "email"]);
   });
 
+  it("T-1872 task.due_soon body carries the task name, JST due date and a link", () => {
+    const rule = EVENT_MAPPINGS["task.due_soon"]!;
+    const env = envelope("task.due_soon", { taskId: "task_1", eventId: "ev_1", title: "運営スタッフ確保", dueAt: "2027-01-01T00:00:00.000Z" });
+    const input = mappingToIngest(rule, env);
+    expect(input.title).toBe("Task due soon: 運営スタッフ確保");
+    expect(input.body).toBe(
+      "Task: 運営スタッフ確保\nDue: 2027-01-01 09:00 JST\nOpen: https://app.developershub.jp/events/ev_1/tasks/task_1",
+    );
+  });
+
+  it("T-1872 task.due_soon without title/eventId (old queued event) still has due + link", () => {
+    const rule = EVENT_MAPPINGS["task.due_soon"]!;
+    const env = envelope("task.due_soon", { taskId: "task_1", dueAt: "2026-12-31T15:30:00Z" });
+    const input = mappingToIngest(rule, env);
+    expect(input.title).toBe("Task due soon");
+    expect(input.body).toBe("Due: 2027-01-01 00:30 JST\nOpen: https://app.developershub.jp/me/tasks");
+  });
+
+  it("T-1872 other task.* titles include the task name", () => {
+    const base = { taskId: "task_1", eventId: "ev_1", title: "会場" };
+    expect(mappingToIngest(EVENT_MAPPINGS["task.created"]!, envelope("task.created", base)).title).toBe("New task created: 会場");
+    expect(mappingToIngest(EVENT_MAPPINGS["task.archived"]!, envelope("task.archived", base)).title).toBe("Task archived: 会場");
+    expect(
+      mappingToIngest(EVENT_MAPPINGS["task.status_changed"]!, envelope("task.status_changed", { ...base, previousStatus: "todo", status: "done" })).title,
+    ).toBe("Task status: done: 会場");
+  });
+
   it("task.archived uses the renamed event name (no task.deleted)", () => {
     expect(EVENT_MAPPINGS["task.archived"]).toBeDefined();
     expect((EVENT_MAPPINGS as Record<string, unknown>)["task.deleted"]).toBeUndefined();

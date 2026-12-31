@@ -400,13 +400,14 @@ export function buildApp(deps: Deps): Hono<{ Variables: PolicyGateVars }> {
     });
 
     const evt = eventId ? { eventId } : {};
-    const specs: EventSpec[] = [{ name: "task.created", payload: { taskId: id, ...evt } }];
+    const specs: EventSpec[] = [{ name: "task.created", payload: { taskId: id, ...evt, title: created.title } }];
     if (created.assigneeId || created.assigneeTeamId) {
       specs.push({
         name: "task.assigned",
         payload: {
           taskId: id,
           ...evt,
+          title: created.title,
           assigneeId: created.assigneeId,
           ...(created.assigneeTeamId ? { assigneeTeamId: created.assigneeTeamId } : {}),
         },
@@ -575,7 +576,7 @@ export function buildApp(deps: Deps): Hono<{ Variables: PolicyGateVars }> {
     if (statusChanged) {
       specs.push({
         name: "task.status_changed",
-        payload: { taskId: id, ...evt, previousStatus: current.status, status: updated.status },
+        payload: { taskId: id, ...evt, title: updated.title, previousStatus: current.status, status: updated.status },
       });
     }
     if (assigneeChanged) {
@@ -584,6 +585,7 @@ export function buildApp(deps: Deps): Hono<{ Variables: PolicyGateVars }> {
         payload: {
           taskId: id,
           ...evt,
+          title: updated.title,
           assigneeId: updated.assigneeId,
           ...(updated.assigneeTeamId ? { assigneeTeamId: updated.assigneeTeamId } : {}),
         },
@@ -613,7 +615,7 @@ export function buildApp(deps: Deps): Hono<{ Variables: PolicyGateVars }> {
     const actorId = actorIdOf(principal);
     const evt = current.eventId ? { eventId: current.eventId } : {};
     await emit(deps.events, { requestId: ctx.requestId, actorId }, [
-      { name: "task.archived", payload: { taskId: id, ...evt } },
+      { name: "task.archived", payload: { taskId: id, ...evt, title: current.title } },
     ]);
     await deps.audit.record(
       auditRecord("task.task.archived", actorId, config.orgId, ctx.requestId, id, { eventId: current.eventId ?? null }),

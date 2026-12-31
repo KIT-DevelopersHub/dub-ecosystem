@@ -109,6 +109,7 @@ export interface ListFilter {
 export interface DueSoonRow {
   taskId: common.TaskId;
   eventId: common.EventId | null;
+  title: string;
   dueAt: common.ISODateTime;
 }
 
@@ -489,8 +490,8 @@ export function createD1TaskRepo(db: DbClient): TaskRepo {
     async scanDueSoon(nowMs: number, windowMs: number, now: string): Promise<DueSoonRow[]> {
       const windowEnd = new Date(nowMs + windowMs).toISOString();
       const nowIsoStr = new Date(nowMs).toISOString();
-      const rows = await db.all<{ id: string; event_id: string | null; due_at: string }>(
-        `SELECT id, event_id, due_at FROM task_tasks
+      const rows = await db.all<{ id: string; event_id: string | null; title: string; due_at: string }>(
+        `SELECT id, event_id, title, due_at FROM task_tasks
          WHERE archived_at IS NULL AND due_at IS NOT NULL AND due_soon_notified_at IS NULL
            AND status NOT IN ('done','cancelled')
            AND due_at >= ? AND due_at <= ?`,
@@ -503,7 +504,7 @@ export function createD1TaskRepo(db: DbClient): TaskRepo {
         binds: [now, r.id] as unknown[],
       }));
       await db.batch(stmts);
-      return rows.map((r) => ({ taskId: r.id, eventId: r.event_id, dueAt: r.due_at }));
+      return rows.map((r) => ({ taskId: r.id, eventId: r.event_id, title: r.title, dueAt: r.due_at }));
     },
 
     async addAttachment(input: InsertAttachmentInput): Promise<task.TaskAttachment> {
