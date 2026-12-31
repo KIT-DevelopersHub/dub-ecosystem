@@ -36,7 +36,7 @@ describe("POST /tasks", () => {
     const created = h.events.byName("task.created");
     expect(created).toHaveLength(1);
     expect(created[0]!.id).toMatch(ULID_RE);
-    expect(created[0]!.payload).toEqual({ taskId: body.id, eventId: "evt_1" });
+    expect(created[0]!.payload).toEqual({ taskId: body.id, eventId: "evt_1", title: "Hello" });
     expect(created[0]!.actorId).toBe("usr_alice");
   });
 
@@ -45,7 +45,7 @@ describe("POST /tasks", () => {
     const body = await create(app, { assigneeId: "usr_bob" });
     const assigned = h.events.byName("task.assigned");
     expect(assigned).toHaveLength(1);
-    expect(assigned[0]!.payload).toEqual({ taskId: body.id, eventId: "evt_1", assigneeId: "usr_bob" });
+    expect(assigned[0]!.payload).toEqual({ taskId: body.id, eventId: "evt_1", title: body.title, assigneeId: "usr_bob" });
   });
 
   it("404 TASK_EVENT_NOT_FOUND when the event does not exist (no event emitted)", async () => {
@@ -97,7 +97,7 @@ describe("PATCH /tasks/:id", () => {
     expect(res.status).toBe(200);
     const assigned = h.events.byName("task.assigned");
     expect(assigned).toHaveLength(1);
-    expect(assigned[0]!.payload).toEqual({ taskId: t.id, eventId: "evt_1", assigneeId: "usr_bob" });
+    expect(assigned[0]!.payload).toEqual({ taskId: t.id, eventId: "evt_1", title: t.title, assigneeId: "usr_bob" });
   });
 
   it("status transition todo -> in_progress -> done emits task.status_changed", async () => {

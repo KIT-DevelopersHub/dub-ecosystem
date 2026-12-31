@@ -32,7 +32,7 @@ describe("cron due-soon scan", () => {
     expect(n).toBe(1);
     const emitted = h.events.byName("task.due_soon");
     expect(emitted).toHaveLength(1);
-    expect(emitted[0]!.payload).toEqual({ taskId: "task_soon", eventId: "evt_1", dueAt: "2026-08-09T18:00:00Z" });
+    expect(emitted[0]!.payload).toEqual({ taskId: "task_soon", eventId: "evt_1", title: "T", dueAt: "2026-08-09T18:00:00Z" });
     expect(emitted[0]!.actorId).toBeNull();
 
     // second scan: already notified -> nothing new.

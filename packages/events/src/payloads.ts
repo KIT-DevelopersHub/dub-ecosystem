@@ -26,7 +26,13 @@ export interface ActionArchivedPayload { actionId: ActionId; eventId: EventId }
 // eventId is optional: a task may be unlinked to any event (判断44). Consumers that
 // fan out by event (notification recipients, gantt cache purge) must treat an absent
 // eventId as "no event scope" rather than assume it is always present.
-export interface TaskEventContext { taskId: TaskId; eventId?: EventId }
+export interface TaskEventContext {
+  taskId: TaskId;
+  eventId?: EventId;
+  /** Task title at emit time (T-1872, additive/optional: events queued before this field existed have none).
+   *  Lets notification put the task name in the message without a cross-service lookup. */
+  title?: string;
+}
 export interface TaskCreatedPayload extends TaskEventContext {}
 export interface TaskUpdatedPayload extends TaskEventContext { changed: string[] }
 export interface TaskAssignedPayload extends TaskEventContext {

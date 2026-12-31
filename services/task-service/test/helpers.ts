@@ -237,7 +237,7 @@ export class InMemoryTaskRepo implements TaskRepo {
         r.dueAt <= end
       ) {
         r.dueSoonNotifiedAt = now;
-        out.push({ taskId: r.id, eventId: r.eventId ?? null, dueAt: r.dueAt });
+        out.push({ taskId: r.id, eventId: r.eventId ?? null, title: r.title, dueAt: r.dueAt });
       }
     }
     return out;
