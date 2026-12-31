@@ -258,7 +258,7 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   });
 
   app.delete("/meetings/:id", async (c) => {
-    await (await deps.meetings()).remove(c.req.param("id"));
+    await (await deps.meetings()).remove(c.req.param("id"), c.get("userId"));
     return c.body(null, 204);
   });
 

@@ -10,6 +10,7 @@ import { common } from "@dub/types";
 import { createGoogleAccountService, type GoogleAccountService } from "../src/google-account";
 import { createInMemoryGoogleAccountStore } from "../src/google-account-store";
 import type { Env } from "../src/env";
+import type { MeetingNotifier } from "../src/meeting-notify";
 import { createMeetingsService } from "../src/meetings-service";
 import type { MeetingSyncState } from "../src/meeting-sync-state";
 import { createInMemoryMeetingStore } from "../src/meetings-store";
@@ -151,6 +152,7 @@ export function buildMeetings(opts: {
   attendance?: ReturnType<typeof createInMemoryAttendanceStore>;
   background?: (work: Promise<unknown>) => void;
   syncState?: MeetingSyncState;
+  notifier?: MeetingNotifier;
 } = {}) {
   const store = opts.store ?? createInMemoryMeetingStore();
   const calendar = opts.calendar ?? createMockCalendarClient();
@@ -181,6 +183,7 @@ export function buildMeetings(opts: {
     ...(opts.syncTimeLimitMs ? { syncTimeLimitMs: opts.syncTimeLimitMs } : {}),
     ...(opts.background ? { background: opts.background } : {}),
     ...(opts.syncState ? { syncState: opts.syncState } : {}),
+    ...(opts.notifier ? { notifier: opts.notifier } : {}),
   });
   return { service, store, calendar, kicks, attendance };
 }
