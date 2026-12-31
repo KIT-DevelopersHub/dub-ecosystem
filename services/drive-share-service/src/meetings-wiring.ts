@@ -23,6 +23,7 @@ import { createD1MeetingStore } from "./meetings-store";
 import { createD1AttendanceStore } from "./attendance-store";
 import { createAttendanceService, type AttendanceService, type MeetRecordsAccess } from "./attendance-service";
 import { createRemoteSyncState, type MeetingSyncState } from "./meeting-sync-state";
+import { createOutboxMeetingNotifier } from "./meeting-notify";
 import { createMeetingsService, type MeetingAccount, type MeetingsService } from "./meetings-service";
 import { createIdentityRoleMembership } from "./role-membership";
 import { createGoogleDriveShareClient } from "./google/client";
@@ -121,6 +122,9 @@ export async function buildMeetingsService(
     now: nowIso,
     newId: () => newId("dsm"),
     openedMeets,
+    requestId: ctx.requestId,
+    // 受信箱・push への通知 (freeq_outbox → freeq-drain → notification)。新しい binding は要らない。
+    notifier: createOutboxMeetingNotifier(env.DB),
     // The alarm reschedules itself; only request-path writes kick it.
     ...(opts.system ? {} : { kick: (soonMs?: number) => kickMeetingSync(env, soonMs) }),
     ...(opts.googleBudget ? { googleBudget: opts.googleBudget } : {}),

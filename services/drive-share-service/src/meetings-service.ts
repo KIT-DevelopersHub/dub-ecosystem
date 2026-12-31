@@ -55,6 +55,7 @@ import { GoogleQuotaError, isCalendarQuota } from "./drive-client";
 import type { AttendanceStore } from "./attendance-store";
 import type { MemberDirectory, MemberGoogleInfo } from "./member-directory";
 import type { MeetingRow, MeetingStore } from "./meetings-store";
+import { withoutActor, type MeetingNotifier, type MeetingNoticeKind } from "./meeting-notify";
 import { DESCRIPTION_MAX, DURATION_MAX, DURATION_MIN, endsAt, fromRecurrence, lastEndMs, TITLE_MAX, toRecurrence, validateMeeting, type MeetingFields } from "./meeting-rules";
 import { createInMemorySyncState, type CalendarAclState, type MeetingSyncSnapshot, type MeetingSyncState } from "./meeting-sync-state";
 import { meetingRoleIds, type ActiveUser, type RoleMembership } from "./role-membership";
@@ -154,6 +155,10 @@ export interface MeetingsDeps {
   background?: (work: Promise<unknown>) => void;
   /** The quota pause (MeetingSyncDO). Absent = per isolate. */
   syncState?: MeetingSyncState;
+  /** 作成・変更・中止を受信箱 (と push) へ知らせる。Absent = 通知しない。失敗してもミーティングの操作は失敗させない。 */
+  notifier?: MeetingNotifier;
+  /** notifier に渡す request id。 */
+  requestId?: string;
 }
 
 export interface SyncResult extends meeting.SyncMeetingsResponse {
@@ -172,7 +177,7 @@ export interface MeetingsService {
   targets(userId: string | undefined): Promise<meeting.ListMeetingTargetsResponse>;
   create(userId: string, body: unknown): Promise<meeting.Meeting>;
   update(id: string, body: unknown, userId?: string): Promise<meeting.Meeting>;
-  remove(id: string): Promise<void>;
+  remove(id: string, userId?: string): Promise<void>;
   /** Invitees and their answers in Google Calendar; `date` (JST) = one occurrence of a series. */
   attendees(id: string, date?: string): Promise<meeting.ListMeetingAttendeesResponse>;
   /** opts.system = the alarm: a not-ready account is skipped instead of a 409.
@@ -368,6 +373,28 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
   const syncState = deps.syncState ?? createInMemorySyncState();
 
   /** Start the pause. Never throws: the limit itself is what the caller must report. */
+  /** 受信箱への通知の宛先: 対象の全員 (Dub の利用者)。Google の有無は問わない (招待の宛先とは別)。 */
+  async function noticeRecipientIds(targets: readonly meeting.MeetingTargetRef[]): Promise<string[]> {
+    const lone = targets.length === 1 && targets[0]!.kind === "role" ? targets[0]!.id : undefined;
+    const users = await deps.roster.listActiveUsers(lone);
+    return users.filter((u) => meeting.isInMeetingTargets({ id: u.id, roleIds: meetingRoleIds(u) }, targets)).map((u) => u.id);
+  }
+
+  /** 受信箱への通知。付け足しなので、失敗しても操作は失敗させない (log だけ)。宛先が空で書かないときも log を1行出す。 */
+  async function notifyMeeting(kind: MeetingNoticeKind, m: Pick<MeetingRow, "id" | "title" | "startsAt" | "durationMinutes" | "targets">, actorId: string | null | undefined): Promise<void> {
+    if (!deps.notifier) return;
+    try {
+      const ids = withoutActor(await noticeRecipientIds(m.targets), actorId);
+      if (ids.length === 0) {
+        log("meeting_notify_skipped", { meetingId: m.id, kind, reason: "no_recipients" });
+        return;
+      }
+      await deps.notifier.notify({ kind, title: m.title, startsAt: m.startsAt, durationMinutes: m.durationMinutes, recipientIds: ids, actorId: actorId ?? null, requestId: deps.requestId ?? "meeting-notify" });
+    } catch (err) {
+      log("meeting_notify_failed", { meetingId: m.id, kind, message: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   async function pauseSync(err: GoogleQuotaError): Promise<number | null> {
     try {
       const now = Date.parse(deps.now());
@@ -1006,6 +1033,8 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       }
       await openMeetAfterResponse(account, done.meetUrl);
       if (track) await deps.attendance.setRegular(orgId, done.id, true, userId, deps.now());
+      // 対象の全員 (今回招待した先頭の人だけでなく、同期であとから招待される人も) に知らせる。
+      await notifyMeeting("created", done, userId);
       log("meeting_invites_sent", { meetingId: id, via: "create", count: members.length, day: inviteDay(), waiting: everyone.length - members.length });
       log("meeting_create_timing", { meetingId: id, attendees: members.length, prepareMs: preparedAt - began, calendarMs: calendarAt - preparedAt, insertEventMs: insertMs, totalMs: Date.now() - began });
       return toMeeting(done, infos, members.length, track);
@@ -1107,15 +1136,22 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         attendeeCount = invites ? invites.ledger.length : (await store.listInvites(row.id)).length;
       }
       await kick(SOON_MS);
+      // 日時・タイトル・繰り返しが変わったときだけ (説明・出欠管理だけの変更では鳴らさない)。終わったミーティングは出さない。
+      const scheduleChanged = f.title !== row.title || f.startsAt !== row.startsAt || f.durationMinutes !== row.durationMinutes || f.recurrence !== row.recurrence || f.until !== row.until;
+      if (scheduleChanged && !isOver(fieldsOf(next), Date.parse(at))) {
+        await notifyMeeting("updated", next, userId);
+      }
       if (track !== undefined) await deps.attendance.setRegular(orgId, row.id, track, userId ?? row.createdBy, deps.now());
       const regular = track ?? (await deps.attendance.listRegularIds(orgId)).has(row.id);
       return toMeeting(next, infos, attendeeCount, regular);
     },
 
-    async remove(id) {
+    async remove(id, userId) {
       const row = await store.getMeeting(orgId, id);
       if (!row) throw errors.notFound("meeting", id);
       await assertNotPaused(); // a delete mails a cancellation to everyone
+      // 終わったミーティングの中止は知らせない。宛先は対象 (row.targets) から引くので、消したあとでも読める。
+      const notifyCancel = !isOver(fieldsOf(row), Date.parse(deps.now()));
       const account = await readyAccount();
       if (account.accountId === row.accountId) {
         await account.calendar.deleteEvent(row.calendarId, row.googleEventId);
@@ -1123,6 +1159,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         log("meeting_delete_other_account", { meetingId: id, accountId: row.accountId });
       }
       await store.deleteMeeting(id);
+      if (notifyCancel) await notifyMeeting("cancelled", row, userId);
     },
 
     async attendees(id, date) {
@@ -1378,6 +1415,6 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
     ...service,
     create: (userId, body) => pausingOnQuota(() => service.create(userId, body)),
     update: (id, body, userId) => pausingOnQuota(() => service.update(id, body, userId)),
-    remove: (id) => pausingOnQuota(() => service.remove(id)),
+    remove: (id, userId) => pausingOnQuota(() => service.remove(id, userId)),
   };
 }
