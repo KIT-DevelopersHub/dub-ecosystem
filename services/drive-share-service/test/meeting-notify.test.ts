@@ -11,6 +11,7 @@ import {
   type MeetingNotice,
   type MeetingNotifier,
 } from "../src/meeting-notify";
+import { staticMemberDirectory } from "../src/member-directory";
 import { fakeRoster } from "./helpers";
 import { buildMeetings } from "./helpers";
 import type { ActiveUser } from "../src/role-membership";
@@ -129,5 +130,27 @@ describe("ミーティングの操作と通知", () => {
     const { service } = buildMeetings({ roster: roster() });
     const m = await service.create("usr_admin", BASE);
     await service.remove(m.id);
+  });
+});
+
+describe("Google が無い人にも知らせる (T-1880)", () => {
+  it("作成・変更・中止とも、名簿に Google が無い対象の全員に（本人を除いて）届く", async () => {
+    const { sent, notifier } = recorder();
+    const { service } = buildMeetings({ roster: roster(), notifier, directory: staticMemberDirectory({}), now: () => "2026-10-14T00:00:00.000Z" });
+    const m = await service.create("usr_a", BASE);
+    await service.update(m.id, { startsAt: "2026-10-21T10:00:00.000Z" }, "usr_a");
+    await service.remove(m.id, "usr_a");
+    expect(sent.map((n) => [n.kind, n.recipientIds])).toEqual([["created", ["usr_b"]], ["updated", ["usr_b"]], ["cancelled", ["usr_b"]]]);
+  });
+
+  it("宛先が空なら書かず、meeting_notify_skipped を log に出す", async () => {
+    const { sent, notifier } = recorder();
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { service } = buildMeetings({ roster: roster(), notifier });
+    await service.create("usr_c", { ...BASE, targetId: "role_pr" }); // 対象は広報＝本人だけ
+    const logged = spy.mock.calls.map((c) => String(c[0])).join("\n");
+    spy.mockRestore();
+    expect(sent).toHaveLength(0);
+    expect(logged).toContain("meeting_notify_skipped");
   });
 });

@@ -373,12 +373,22 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
   const syncState = deps.syncState ?? createInMemorySyncState();
 
   /** Start the pause. Never throws: the limit itself is what the caller must report. */
-  /** 受信箱への通知。付け足しなので、失敗しても操作は失敗させない (log だけ)。 */
-  async function notifyMeeting(kind: MeetingNoticeKind, m: Pick<MeetingRow, "id" | "title" | "startsAt" | "durationMinutes">, recipientIds: readonly (string | null)[], actorId: string | null | undefined): Promise<void> {
+  /** 受信箱への通知の宛先: 対象の全員 (Dub の利用者)。Google の有無は問わない (招待の宛先とは別)。 */
+  async function noticeRecipientIds(targets: readonly meeting.MeetingTargetRef[]): Promise<string[]> {
+    const lone = targets.length === 1 && targets[0]!.kind === "role" ? targets[0]!.id : undefined;
+    const users = await deps.roster.listActiveUsers(lone);
+    return users.filter((u) => meeting.isInMeetingTargets({ id: u.id, roleIds: meetingRoleIds(u) }, targets)).map((u) => u.id);
+  }
+
+  /** 受信箱への通知。付け足しなので、失敗しても操作は失敗させない (log だけ)。宛先が空で書かないときも log を1行出す。 */
+  async function notifyMeeting(kind: MeetingNoticeKind, m: Pick<MeetingRow, "id" | "title" | "startsAt" | "durationMinutes" | "targets">, actorId: string | null | undefined): Promise<void> {
     if (!deps.notifier) return;
-    const ids = withoutActor(recipientIds, actorId);
-    if (ids.length === 0) return;
     try {
+      const ids = withoutActor(await noticeRecipientIds(m.targets), actorId);
+      if (ids.length === 0) {
+        log("meeting_notify_skipped", { meetingId: m.id, kind, reason: "no_recipients" });
+        return;
+      }
       await deps.notifier.notify({ kind, title: m.title, startsAt: m.startsAt, durationMinutes: m.durationMinutes, recipientIds: ids, actorId: actorId ?? null, requestId: deps.requestId ?? "meeting-notify" });
     } catch (err) {
       log("meeting_notify_failed", { meetingId: m.id, kind, message: err instanceof Error ? err.message : String(err) });
@@ -1024,7 +1034,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       await openMeetAfterResponse(account, done.meetUrl);
       if (track) await deps.attendance.setRegular(orgId, done.id, true, userId, deps.now());
       // 対象の全員 (今回招待した先頭の人だけでなく、同期であとから招待される人も) に知らせる。
-      await notifyMeeting("created", done, everyone.map((m) => m.userId), userId);
+      await notifyMeeting("created", done, userId);
       log("meeting_invites_sent", { meetingId: id, via: "create", count: members.length, day: inviteDay(), waiting: everyone.length - members.length });
       log("meeting_create_timing", { meetingId: id, attendees: members.length, prepareMs: preparedAt - began, calendarMs: calendarAt - preparedAt, insertEventMs: insertMs, totalMs: Date.now() - began });
       return toMeeting(done, infos, members.length, track);
@@ -1129,7 +1139,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       // 日時・タイトル・繰り返しが変わったときだけ (説明・出欠管理だけの変更では鳴らさない)。終わったミーティングは出さない。
       const scheduleChanged = f.title !== row.title || f.startsAt !== row.startsAt || f.durationMinutes !== row.durationMinutes || f.recurrence !== row.recurrence || f.until !== row.until;
       if (scheduleChanged && !isOver(fieldsOf(next), Date.parse(at))) {
-        await notifyMeeting("updated", next, (await store.listInvites(row.id)).map((r) => r.userId), userId);
+        await notifyMeeting("updated", next, userId);
       }
       if (track !== undefined) await deps.attendance.setRegular(orgId, row.id, track, userId ?? row.createdBy, deps.now());
       const regular = track ?? (await deps.attendance.listRegularIds(orgId)).has(row.id);
@@ -1140,8 +1150,8 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
       const row = await store.getMeeting(orgId, id);
       if (!row) throw errors.notFound("meeting", id);
       await assertNotPaused(); // a delete mails a cancellation to everyone
-      // 消す前に宛先を控える (招待の記録は削除と一緒に消える)。終わったミーティングの中止は知らせない。
-      const toNotify = isOver(fieldsOf(row), Date.parse(deps.now())) ? [] : (await store.listInvites(row.id)).map((r) => r.userId);
+      // 終わったミーティングの中止は知らせない。宛先は対象 (row.targets) から引くので、消したあとでも読める。
+      const notifyCancel = !isOver(fieldsOf(row), Date.parse(deps.now()));
       const account = await readyAccount();
       if (account.accountId === row.accountId) {
         await account.calendar.deleteEvent(row.calendarId, row.googleEventId);
@@ -1149,7 +1159,7 @@ export function createMeetingsService(deps: MeetingsDeps): MeetingsService {
         log("meeting_delete_other_account", { meetingId: id, accountId: row.accountId });
       }
       await store.deleteMeeting(id);
-      await notifyMeeting("cancelled", row, toNotify, userId);
+      if (notifyCancel) await notifyMeeting("cancelled", row, userId);
     },
 
     async attendees(id, date) {
